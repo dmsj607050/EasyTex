@@ -1,4 +1,4 @@
-import { AlertTriangle, BookOpen, Database, ExternalLink, Eye, FileText, KeyRound, LoaderCircle, RefreshCw, Sparkles } from 'lucide-react';
+import { AlertTriangle, BookOpen, Database, ExternalLink, Eye, FileText, KeyRound, LoaderCircle, RefreshCw } from 'lucide-react';
 import type { LiteratureDocument } from '@shared/aiContracts';
 import { Badge, Button } from '@/components/ui';
 import { useI18n } from '@/i18n';
@@ -21,8 +21,6 @@ interface ReadingViewProps {
   linkedDocMissing?: boolean;
   onOpenPersistedDoc?: (page?: number) => void;
   onRetryUpload?: () => void;
-  onExtractDoc?: () => void;
-  extractingDoc?: boolean;
 }
 
 export function ReadingView({
@@ -34,8 +32,6 @@ export function ReadingView({
   linkedDocMissing = false,
   onOpenPersistedDoc,
   onRetryUpload,
-  onExtractDoc,
-  extractingDoc = false,
 }: ReadingViewProps) {
   if (persistedDoc) {
     return (
@@ -44,8 +40,6 @@ export function ReadingView({
         document={persistedDoc}
         uploadState={uploadState}
         onOpenPersistedDoc={onOpenPersistedDoc}
-        onExtractDoc={onExtractDoc}
-        extractingDoc={extractingDoc}
       />
     );
   }
@@ -78,15 +72,11 @@ function PersistedPdfView({
   document: doc,
   uploadState,
   onOpenPersistedDoc,
-  onExtractDoc,
-  extractingDoc,
 }: {
   reference: Reference;
   document: LiteratureDocument;
   uploadState: PdfUploadState;
   onOpenPersistedDoc?: (page?: number) => void;
-  onExtractDoc?: () => void;
-  extractingDoc: boolean;
 }) {
   const { t } = useI18n();
   const statusLabel = t(`literature.pdfReader.textStatusValue.${doc.textStatus}`);
@@ -172,20 +162,6 @@ function PersistedPdfView({
           >
             {savedPage ? t('literature.reader.continueReading', { page: savedPage }) : t('literature.reader.openReader')}
           </Button>
-          {onExtractDoc ? (
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={Sparkles}
-              data-testid="lit-reading-extract-terms"
-              disabled={!textOk || extractingDoc}
-              loading={extractingDoc}
-              title={textOk ? undefined : t('literature.kb.docExtractDisabled')}
-              onClick={onExtractDoc}
-            >
-              {extractingDoc ? t('literature.reader.extractingTerms') : t('literature.reader.extractTerms')}
-            </Button>
-          ) : null}
           <span className="text-[10.5px] text-faint">
             {t('literature.reader.persistedHint')}
           </span>

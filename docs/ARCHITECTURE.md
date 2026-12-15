@@ -517,7 +517,7 @@ V0.4 在 V0.3 的真实编译/PDF/POM/补丁事务/试编译验证之上，新�
 
 - `visualContracts` 增加 TextEditSummary 与 textEdit 字段；V0.3 图表 trial/apply/undo/validation 语义保持；layoutValidation 增加 textEdit 分支与表格区域检查。
 - `sourcePatches`/`visualStore`/`visualService` 支持 textEdit 事务与 compile-fix 无/旧基线试编译；候选提升仍以 candidateFingerprint 与 apply 后指纹一致为前提。
-- V0.1–V0.3 演示 AI 助手、BilingualModal、TermBankTab 演示术语表、智能表格/V0.3 排版模式、PDF 预览、Problems、同步、文件树等全部保留；V0.2 66 + V0.3 22 E2E 不回归。
+- V0.1–V0.3 演示 AI 助手、智能表格/V0.3 排版模式、PDF 预览、Problems、同步、文件树等保留；V0.4.1 界面去重移除了旧演示术语库标签（TermBankTab）、旧 BilingualModal、Dashboard 重复 AI 建议区与重复侧栏/按钮等（见 §19.9）；V0.2 66 + V0.3 22 E2E 不回归（旧双语/术语库检查已替换为对应 V0.4 能力检查）。
 
 ### 19.6 安全边界与限制（摘要）
 
@@ -532,6 +532,16 @@ V0.4 在 V0.3 的真实编译/PDF/POM/补丁事务/试编译验证之上，新�
 - 真实 DeepSeek 验证发现并修复：`allowTools:false`/空允许集曾使 `toolSchemasForModel([])` 回退为全部 20 工具；现显式空列表 = 不发送 tools/tool_choice，chat/literature-qa 仅 9 只读，agent/compile-assist 20 工具；`tests/ai-chat.test.ts` 增加边界回归。
 - 编译修复空建议：仅当目标行除受保护 token 外无其他文本时允许模型返回空 suggestedText（整行删除）；含正文时拒绝（`tests/ai-compile-assist.test.ts` 2 项安全测试）；空建议同样经保护/试编译/确认/事务。
 - 写作输出 token 下限 2048（上限 4096）；环境探测超时 9000ms。证据与限制见 [V04_VERIFICATION.md](V04_VERIFICATION.md) §6–7 与 docs/verification/v04-real-deepseek.log。
+
+### 19.9 界面去重（V0.4.1，2026-12-15）
+
+- **术语**：删除旧演示术语库标签与 `TermBankTab`/`TermModal`/`TermRow`；文献工作台只保留“文献库 / 项目术语库”，Research 菜单、命令面板、AI 引用与事件桥统一指向 `project-terms`；移除头部重复“术语库”按钮与 Literature 侧栏计数/待审核/快捷入口；术语数量随项目加载。
+- **双语写作**：删除 `BilingualModal`、`bilingualDrafts.ts`、工具栏“双语”按钮、Edit/Tools 菜单双语项、editor action/bus 与相关 CSS/i18n；统一到 `AIWritingPanel`（含双语互译、双语草稿、实时翻译）。V0.2 E2E 检查替换为“AI 写作抽屉 + 双语模式”。
+- **Dashboard**：删除重复的“AI 研究建议”区（其 CTA 复用 AI 助手快捷动作 ID；`AiRecommendations`/`recs.ts`/`aiBridge.ts` 与 70 条 i18n 移除）；移除顶部重复“继续写作/论文模板”、RecentProjects 重复“从模板新建”与虚线新建卡、Dashboard 侧栏（当前项目/快捷入口/最近项目/新建/统计）。Dashboard 现为自包含全宽布局，仅保留 Hero 主按钮、顶部新建/导入与 TemplatesStrip 模板入口。
+- **自包含模块隐藏外层侧栏**：仅 Editor（文件树/大纲/表格/图表 + 项目文件）与 Literature（阅读队列）显示左栏；Dashboard/Settings/Experiment/Figure/Venue/Review 不再渲染重复侧栏（`SIDEBAR_MODULES`/`moduleHasSidebar`）；ActivityBar/StatusBar/MenuBar/CommandPalette/Ctrl+B 的侧栏开关按模块可用性禁用或隐藏。
+- **模块内重复操作**：Figure 移除重复的“打开排版”×2 与“复制 LaTeX”×1（保留 EditorHeader 的 `figure-copy-latex`/`figure-open-layout-editor`）；Venue 移除头部“日历/添加目标”重复入口（保留目录页签内的 `venue-tab-calendar` 与目标页 `venue-target-add-cta`）；Experiment/Review/Figure/Venue/Settings 侧栏重复列表/统计随侧栏移除。
+- **AI 与文献局部**：AIAssistant 移除欢迎页重复快捷样例（保留 `ai-quick-actions`）与失效的 `eastex:ai-prompt` 桥；删除不可达的旧 `ImportPdfModal` 与 `eastex:literature-import`；Literature ReadingView 移除重复“提取术语”按钮（保留持久化文档条 `lit-extract-terms`）；NotesView 移除与阅读器头部重复的状态/评分控件；SmartTable CodePanel 移除与工具栏重复的复制按钮（保留 `st-copy`）。
+- **未改动（有意保留）**：参考文献元数据阅读视图（阅读/笔记/BibTeX）与 V0.4 PDF 阅读器模态服务不同数据（示例文献元数据 vs 持久化 PDF）；“添加文献”与“导入 PDF”分别管理手动文献记录与持久化 PDF；菜单栏/命令面板是快捷访问路径；AI 助手（全局对话）与 AI 写作（编辑器内改写/试编译）职责不同；Dashboard 任务/截止/文献/实验面板各自独立。
 
 ### 19.8 测试与验证策略（V0.4）
 

@@ -44,6 +44,7 @@ import { useAppStore } from '@/store/useAppStore';
 import { useProjectStore } from '@/store/useProjectStore';
 import { useToastStore } from '@/store/useToastStore';
 import { useI18n } from '@/i18n';
+import { moduleHasSidebar } from '@/config/modules';
 import { prettyCombo } from '@/lib/shortcuts';
 import { cn } from '@/lib/cn';
 import { Kbd } from '@/components/ui';
@@ -94,6 +95,7 @@ export function MenuBar() {
   const activeProjectId = useAppStore((s) => s.activeProjectId);
   const settings = useAppStore((s) => s.settings);
   const sidebarCollapsed = useAppStore((s) => s.layout.sidebarCollapsed);
+  const supportsSidebar = moduleHasSidebar(activeModule);
   const aiOpen = useAppStore((s) => s.layout.aiOpen);
   const editorUi = useAppStore((s) => s.editorUi);
   const projects = useProjectStore((s) => s.projects);
@@ -125,7 +127,7 @@ export function MenuBar() {
   const shortcut = (action: keyof typeof settings.shortcuts) =>
     settings.shortcutsEnabled ? prettyCombo(settings.shortcuts[action]) : undefined;
 
-  const actionShortcut = (action: 'find' | 'formula' | 'bilingual' | 'compile') =>
+  const actionShortcut = (action: 'find' | 'formula' | 'compile') =>
     action === 'find'
       ? shortcut('find')
       : action === 'formula'
@@ -139,7 +141,7 @@ export function MenuBar() {
     setOpenMenu(null);
   };
 
-  const openEditorAction = (action: 'find' | 'formula' | 'bilingual' | 'compile') => {
+  const openEditorAction = (action: 'find' | 'formula' | 'compile') => {
     triggerEditorAction(action);
     setOpenMenu(null);
   };
@@ -149,7 +151,7 @@ export function MenuBar() {
     setOpenMenu(null);
   };
 
-  const goLiterature = (tab: 'library' | 'terms') => {
+  const goLiterature = (tab: 'library' | 'project-terms') => {
     navigateTo('literature');
     dispatchLiteratureEvent({ tab });
     setOpenMenu(null);
@@ -254,7 +256,6 @@ export function MenuBar() {
           LABEL('edit-editor', t('menu.editGroupEditor')),
           { id: 'find', label: t('menu.find'), icon: Search, shortcut: actionShortcut('find'), onSelect: () => openEditorAction('find') },
           { id: 'formula', label: t('menu.formula'), icon: Sigma, shortcut: actionShortcut('formula'), onSelect: () => openEditorAction('formula') },
-          { id: 'bilingual', label: t('menu.bilingual'), icon: Languages, onSelect: () => openEditorAction('bilingual') },
           DIVIDER('d1'),
           LABEL('edit-layout', t('menu.editGroupLayout')),
           { id: 'table', label: t('menu.smartTable'), icon: Table2, description: tableCount ? undefined : t('toast.noTable'), onSelect: () => navigate(() => openFirstSmartTable()) },
@@ -266,7 +267,7 @@ export function MenuBar() {
         label: t('menu.view'),
         entries: [
           LABEL('view-panels', t('menu.viewGroupPanels')),
-          { id: 'sidebar', label: t('menu.toggleSidebar'), icon: PanelLeft, shortcut: shortcut('toggleSidebar'), checked: !sidebarCollapsed, onSelect: () => navigate(() => useAppStore.getState().toggleSidebar()) },
+          { id: 'sidebar', label: t('menu.toggleSidebar'), icon: PanelLeft, shortcut: shortcut('toggleSidebar'), checked: supportsSidebar && !sidebarCollapsed, disabled: !supportsSidebar, onSelect: () => navigate(() => useAppStore.getState().toggleSidebar()) },
           { id: 'ai', label: t('menu.toggleAi'), icon: Sparkles, shortcut: shortcut('toggleAi'), checked: aiOpen, onSelect: () => navigate(() => useAppStore.getState().toggleAi()) },
           { id: 'theme', label: settings.theme === 'dark' ? t('top.themeLight') : t('top.themeDark'), icon: settings.theme === 'dark' ? Sun : Moon, shortcut: shortcut('toggleTheme'), onSelect: () => { switchTheme(); setOpenMenu(null); } },
           { id: 'language', label: t('menu.toggleLanguage'), icon: Languages, onSelect: switchLanguage },
@@ -286,7 +287,7 @@ export function MenuBar() {
           LABEL('research-ws', t('menu.researchGroup')),
           { id: 'res-dashboard', label: t('nav.dashboard'), icon: LayoutDashboard, onSelect: () => navigate(() => navigateTo('dashboard')) },
           { id: 'res-literature', label: t('nav.literature'), icon: Library, onSelect: () => navigate(() => navigateTo('literature')) },
-          { id: 'res-terms', label: t('sidebar.openTerms'), icon: BookMarked, onSelect: () => goLiterature('terms') },
+          { id: 'res-terms', label: t('sidebar.openTerms'), icon: BookMarked, onSelect: () => goLiterature('project-terms') },
           { id: 'res-add-ref', label: t('menu.newLiterature'), icon: FilePlus2, onSelect: addReference },
           { id: 'res-experiment', label: t('nav.experiment'), icon: FlaskConical, onSelect: () => navigate(() => navigateTo('experiment')) },
           { id: 'res-figure', label: t('nav.figure'), icon: ImageIcon, onSelect: () => navigate(() => navigateTo('figure')) },
@@ -303,7 +304,6 @@ export function MenuBar() {
           { id: 'auto-compile', label: t('settings.latex.autoCompile'), icon: Play, checked: settings.latex.autoCompile, description: t('settings.latex.autoCompileDesc'), onSelect: toggleAutoCompile },
           { id: 'clean-cache', label: t('settings.latex.cleanCache'), icon: Trash2, description: t('settings.latex.cacheDesc'), onSelect: cleanBuildCache },
           { id: 'formula-t', label: t('menu.formula'), icon: Sigma, shortcut: actionShortcut('formula'), onSelect: () => openEditorAction('formula') },
-          { id: 'bilingual-t', label: t('menu.bilingual'), icon: Languages, onSelect: () => openEditorAction('bilingual') },
           { id: 'table-t', label: t('menu.smartTable'), icon: Table2, onSelect: () => navigate(() => openFirstSmartTable()) },
           { id: 'layout-t', label: t('menu.layoutStudio'), icon: PanelTop, onSelect: () => navigate(() => openLayoutTab(activeProjectId)) },
           DIVIDER('d1'),
@@ -320,7 +320,7 @@ export function MenuBar() {
         ],
       },
     ];
-  }, [t, locale, settings.theme, settings.shortcuts, settings.shortcutsEnabled, editorUi.mode, sidebarCollapsed, aiOpen, activeModule, activeProjectId]);
+  }, [t, locale, settings.theme, settings.shortcuts, settings.shortcutsEnabled, editorUi.mode, sidebarCollapsed, supportsSidebar, aiOpen, activeModule, activeProjectId]);
 
   const renderMenu = (id: MenuId, label: string, entries: MenuEntry[], align: 'left' | 'right' = 'left') => {
     const isOpen = openMenu === id;

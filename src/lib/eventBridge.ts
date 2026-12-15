@@ -27,7 +27,7 @@ export function waitForElement(
 export const LITERATURE_WORKSPACE_SELECTOR = '[data-testid="literature-workspace"]';
 
 export function dispatchLiteratureEvent(
-  detail: { tab?: 'library' | 'terms'; id?: string; add?: boolean },
+  detail: { tab?: 'library' | 'project-terms'; id?: string; add?: boolean },
 ): void {
   waitForElement(LITERATURE_WORKSPACE_SELECTOR, () => {
     const fire = () => {

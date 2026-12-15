@@ -2,7 +2,7 @@
   "passed": 119,
   "failed": 0,
   "failures": [],
-  "startedAt": "2026-12-15T08:17:01.183Z",
+  "startedAt": "2026-12-15T09:09:52.620Z",
   "isolation": {
     "mode": "isolated",
     "baseUrl": null,
@@ -11,37 +11,37 @@
     "url": "http://127.0.0.1:4183",
     "webPort": 4183,
     "servicePort": 4327,
-    "tempDataDir": "C:\\Users\\cgs\\AppData\\Local\\Temp\\eastex-e2e-OXnl0J\\.eastex",
-    "tempRoot": "C:\\Users\\cgs\\AppData\\Local\\Temp\\eastex-e2e-OXnl0J",
-    "stackStartupMs": 4058,
+    "tempDataDir": "C:\\Users\\cgs\\AppData\\Local\\Temp\\eastex-e2e-DR3sk9\\.eastex",
+    "tempRoot": "C:\\Users\\cgs\\AppData\\Local\\Temp\\eastex-e2e-DR3sk9",
+    "stackStartupMs": 4066,
     "startupTimingsMs": {
-      "rootMs": 1969,
-      "authMs": 1981,
-      "healthMs": 1988,
-      "envMs": 2069,
-      "envTotalMs": 4057,
-      "totalStartupMs": 4058
+      "rootMs": 1562,
+      "authMs": 1575,
+      "healthMs": 1582,
+      "envMs": 2483,
+      "envTotalMs": 4065,
+      "totalStartupMs": 4066
     },
     "tempDataUsed": true,
     "projectDirs": [
       "ai-agent-table",
       "ai-agent-untrusted",
-      "proj-09t9oe9ew",
-      "proj-6g81zjtja",
-      "proj-8vuaj4m29",
+      "proj-0g6vf31xx",
+      "proj-8s80vyk3x",
+      "proj-9dnvfhxxv",
+      "proj-ahpiqxnjb",
+      "proj-cn4f29lpp",
+      "proj-f6d7e6izg",
+      "proj-fvxwm9p48",
       "proj-geoanchor",
-      "proj-gim88c20b",
-      "proj-jjdbdbpe3",
-      "proj-kvgd6a9lv",
-      "proj-lqirmkd64",
       "proj-lumina",
-      "proj-ofs12xu0e",
-      "proj-scku3v64x",
+      "proj-mo7uh1yf2",
+      "proj-rw6g22459",
+      "proj-scyrqc3pz",
       "proj-sketchmesh",
-      "proj-w64ag8qef",
-      "proj-we5bxxuh7",
-      "proj-yovb0ct7t",
-      "proj-z5zi90w6q"
+      "proj-u3ff47nnk",
+      "proj-u8jyjckhm",
+      "proj-xl12ov3xv"
     ],
     "runtimePort": 4327,
     "tempCleaned": true,
@@ -49,13 +49,13 @@
     "portsReleased": true,
     "repoDataBefore": {
       "exists": true,
-      "fileCount": 58,
-      "fingerprint": "ed6ddba30582703c6c9b1283b95447939e85298a91d54a9ebd33e7a9dc99510d"
+      "fileCount": 59,
+      "fingerprint": "8d88a2d6cabc1f9453248f8d9eaed9911ea2c32b397fc8df03f57467c1e1ddaa"
     },
     "repoDataAfter": {
       "exists": true,
-      "fileCount": 58,
-      "fingerprint": "ed6ddba30582703c6c9b1283b95447939e85298a91d54a9ebd33e7a9dc99510d"
+      "fileCount": 59,
+      "fingerprint": "8d88a2d6cabc1f9453248f8d9eaed9911ea2c32b397fc8df03f57467c1e1ddaa"
     },
     "repoDataUnchanged": true,
     "changes": [],
@@ -75,6 +75,6 @@
       "failed": 0
     }
   },
-  "finishedAt": "2026-12-15T08:30:04.016Z",
-  "elapsedMs": 782832
+  "finishedAt": "2026-12-15T09:22:49.405Z",
+  "elapsedMs": 776784
 }

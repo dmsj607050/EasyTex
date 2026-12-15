@@ -17,7 +17,7 @@ import { useToastStore, toast } from '@/store/useToastStore';
 import { useI18n } from '@/i18n';
 import { cn } from '@/lib/cn';
 import { formatNumber } from '@/lib/format';
-import { MODULE_META } from '@/config/modules';
+import { MODULE_META, moduleHasSidebar } from '@/config/modules';
 import { openMainEditor } from '@/lib/navigation';
 import { saveAllWithToast } from '@/lib/editorActions';
 import { ensureProjectEditorTabs, findMainDocument } from '@/lib/sourceInsert';
@@ -136,17 +136,19 @@ export function StatusBar() {
       className="relative z-40 flex h-6 shrink-0 select-none items-center justify-between gap-2 border-t border-line bg-[var(--statusbar)] pl-1 pr-1.5 text-[10.5px] text-muted"
     >
       <div className="flex min-w-0 items-center gap-0.5">
-        <button
-          type="button"
-          onClick={() => toggleSidebar()}
-          title={sidebarCollapsed ? t('sidebar.expand') : t('sidebar.collapse')}
-          aria-label={sidebarCollapsed ? t('sidebar.expand') : t('sidebar.collapse')}
-          aria-pressed={!sidebarCollapsed}
-          data-testid="status-sidebar-toggle"
-          className="flex h-[20px] w-6 items-center justify-center rounded-sm text-muted transition-colors hover:bg-surface-2 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
-        >
-          <PanelLeft className="h-3.5 w-3.5" aria-hidden="true" />
-        </button>
+        {moduleHasSidebar(activeModule) ? (
+          <button
+            type="button"
+            onClick={() => toggleSidebar()}
+            title={sidebarCollapsed ? t('sidebar.expand') : t('sidebar.collapse')}
+            aria-label={sidebarCollapsed ? t('sidebar.expand') : t('sidebar.collapse')}
+            aria-pressed={!sidebarCollapsed}
+            data-testid="status-sidebar-toggle"
+            className="flex h-[20px] w-6 items-center justify-center rounded-sm text-muted transition-colors hover:bg-surface-2 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
+          >
+            <PanelLeft className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        ) : null}
         {project ? (
           <button
             type="button"

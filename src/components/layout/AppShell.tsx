@@ -3,7 +3,7 @@ import { LoaderCircle, Sparkles } from 'lucide-react';
 import type { ModuleId } from '@/types';
 import { useAppStore } from '@/store/useAppStore';
 import { useI18n } from '@/i18n';
-import { MODULE_META } from '@/config/modules';
+import { MODULE_META, moduleHasSidebar } from '@/config/modules';
 import { eventToCombo } from '@/lib/shortcuts';
 import { MenuBar } from './MenuBar';
 import { ActivityBar } from './ActivityBar';
@@ -134,7 +134,7 @@ export function AppShell() {
       }
       if (combo === sc.toggleSidebar.toLowerCase()) {
         event.preventDefault();
-        state.toggleSidebar();
+        if (moduleHasSidebar(state.activeModule)) state.toggleSidebar();
         return;
       }
       if (combo === sc.toggleAi.toLowerCase()) {
@@ -160,7 +160,7 @@ export function AppShell() {
       <MenuBar />
       <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
         <ActivityBar />
-        {!layout.sidebarCollapsed ? (
+        {moduleHasSidebar(activeModule) && !layout.sidebarCollapsed ? (
           <>
             <Sidebar />
             <ResizeHandle

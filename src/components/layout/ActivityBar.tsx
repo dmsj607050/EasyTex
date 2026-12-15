@@ -1,5 +1,5 @@
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
-import { MODULE_META, MODULE_ORDER, PRIMARY_MODULES } from '@/config/modules';
+import { MODULE_META, MODULE_ORDER, PRIMARY_MODULES, moduleHasSidebar } from '@/config/modules';
 import { useAppStore } from '@/store/useAppStore';
 import { useI18n } from '@/i18n';
 import { cn } from '@/lib/cn';
@@ -10,6 +10,7 @@ export function ActivityBar() {
   const sidebarCollapsed = useAppStore((s) => s.layout.sidebarCollapsed);
   const toggleSidebar = useAppStore((s) => s.toggleSidebar);
   const { t } = useI18n();
+  const supportsSidebar = moduleHasSidebar(activeModule);
 
   const renderItem = (id: (typeof MODULE_ORDER)[number]) => {
     const meta = MODULE_META[id];
@@ -61,21 +62,23 @@ export function ActivityBar() {
       <div className="my-1.5 h-px w-6 bg-line" aria-hidden="true" />
       {renderItem('settings')}
       <div className="my-1 h-px w-6 bg-line" aria-hidden="true" />
-      <button
-        type="button"
-        onClick={() => toggleSidebar()}
-        aria-label={sidebarCollapsed ? t('sidebar.expand') : t('sidebar.collapse')}
-        aria-pressed={!sidebarCollapsed}
-        title={sidebarCollapsed ? t('sidebar.expand') : t('sidebar.collapse')}
-        data-testid="activity-sidebar-toggle"
-        className="flex h-8 w-8 items-center justify-center rounded-md text-faint transition-colors hover:bg-surface-2 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
-      >
-        {sidebarCollapsed ? (
-          <PanelLeftOpen className="h-[16px] w-[16px]" aria-hidden="true" />
-        ) : (
-          <PanelLeftClose className="h-[16px] w-[16px]" aria-hidden="true" />
-        )}
-      </button>
+      {supportsSidebar ? (
+        <button
+          type="button"
+          onClick={() => toggleSidebar()}
+          aria-label={sidebarCollapsed ? t('sidebar.expand') : t('sidebar.collapse')}
+          aria-pressed={!sidebarCollapsed}
+          title={sidebarCollapsed ? t('sidebar.expand') : t('sidebar.collapse')}
+          data-testid="activity-sidebar-toggle"
+          className="flex h-8 w-8 items-center justify-center rounded-md text-faint transition-colors hover:bg-surface-2 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
+        >
+          {sidebarCollapsed ? (
+            <PanelLeftOpen className="h-[16px] w-[16px]" aria-hidden="true" />
+          ) : (
+            <PanelLeftClose className="h-[16px] w-[16px]" aria-hidden="true" />
+          )}
+        </button>
+      ) : null}
     </nav>
   );
 }

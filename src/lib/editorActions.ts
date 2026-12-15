@@ -7,7 +7,7 @@ import { ensureProjectEditorTabs, findMainDocument } from './sourceInsert';
 import { openDocumentTab, openTableTab } from './navigation';
 import { saveProjectFilesNow } from './projectFiles';
 
-export type EditorAction = 'find' | 'formula' | 'bilingual' | 'compile';
+export type EditorAction = 'find' | 'formula' | 'compile';
 
 /** Navigate to the editor and ask EditorWorkspace to run an action. */
 export function triggerEditorAction(action: EditorAction): boolean {

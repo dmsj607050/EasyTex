@@ -329,22 +329,6 @@ export default function VenueWorkspace() {
               </span>
             </>
           }
-          actions={
-            <>
-              <Button
-                variant="secondary"
-                icon={CalendarDays}
-                data-testid="venue-action-calendar"
-                active={tab === 'calendar'}
-                onClick={() => setTab('calendar')}
-              >
-                {t('venue.action.calendar')}
-              </Button>
-              <Button variant="primary" icon={Plus} data-testid="venue-add-target" onClick={() => setAddOpen(true)}>
-                {t('venue.action.addTarget')}
-              </Button>
-            </>
-          }
         />
 
         <div

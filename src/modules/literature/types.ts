@@ -1,10 +1,9 @@
 import type { ReadingStatus, ReferenceType, TermStatus } from '@/types';
 
-export type WorkspaceTab = 'library' | 'terms' | 'project-terms';
+export type WorkspaceTab = 'library' | 'project-terms';
 export type ReaderTab = 'reading' | 'notes' | 'bibtex';
 export type LibrarySort = 'recent' | 'added' | 'year' | 'title';
 export type StatusFilter = 'all' | ReadingStatus;
-export type TermStatusFilter = 'all' | TermStatus;
 
 export interface LibraryFilters {
   query: string;

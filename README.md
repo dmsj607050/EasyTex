@@ -23,7 +23,7 @@ EasyTex 是面向科研人员的 AI 原生科研集成开发环境（AI-Native R
 | 编译诊断助手 | Problems 面板 AI 修复 → 最小修复候选（诊断感知保护）→ Diff → 隔离试编译（无基线也可验证编译修复）→ 确认应用 → 真实编译成功 → 可撤销；无法定位/失败如实提示 | `tests/ai-compile-assist.test.ts`、E2E 套件 D/F |
 | AiToolRegistry 与排版 Agent | `server/ai/tools.ts`（9 只读 + 6 提案 + 5 验证）、`plans.ts`、`orchestrator.ts`：白名单 + JSON Schema + 项目绑定；计划状态机；方向确认（不确定指标列强制确认 → confirm-directions 重跑提案/试编译）；试编译、验证、确认应用、弃用、重复应用/过期拒绝；未信任项目禁自动编译 | `tests/ai-tools.test.ts`（40）、`tests/ai-chat.test.ts`（表格 Agent 确认→试编译→应用→PDF 区域验证）、`tests/ai-security.test.ts`、E2E 套件 E |
 | 文献问答、引用核实与提示注入防护 | 只读工具检索文献；tool 命中引用 verified（页码/片段/chunk）；模型自造引用核对文献库 → unverified + 警告；文献/PDF 文本视为不可信数据；注入内容不获得工具权限/不泄露 Key/不自动应用 | `tests/ai-context.test.ts`、`tests/ai-chat.test.ts`（文献问答/假引用/注入）、E2E F |
-| AI 助手与设置升级 | AIAssistant：模型切换/状态、范围、上下文来源、@ 引用、流式/停止/重试、工具步骤、计划卡片（Diff/方向确认/验证/候选 PDF/应用/弃用）、引用跳转、按项目历史；AiSection：多配置/真实测试连接/Key 会话与环境变量/演示模式/隐私说明；保留 V0.1–V0.3 演示助手与全部旧 testid | 组件/纯函数测试 + E2E 套件 A–F + V0.2 66 + V0.3 22 回归 |
+| AI 助手与设置升级 | AIAssistant：模型切换/状态、范围、上下文来源、@ 引用、流式/停止/重试、工具步骤、计划卡片（Diff/方向确认/验证/候选 PDF/应用/弃用）、引用跳转、按项目历史；AiSection：多配置/真实测试连接/Key 会话与环境变量/演示模式/隐私说明；**界面去重**：统一项目术语库（移除旧演示术语库标签/侧栏重复项）、统一 AI 写作（移除旧 BilingualModal 与“双语”按钮）、移除 Dashboard 重复 AI 建议/侧栏/重复按钮、自包含模块隐藏重复侧栏、移除各模块重复操作按钮（详见 [V04_VERIFICATION.md](docs/V04_VERIFICATION.md) §10） | 组件/纯函数测试 + E2E 套件 A–F + V0.2 66 + V0.3 22 回归 |
 | 开发前检查修复 | 表格指标方向字典 + `directionCertain/directionBasis/directionReason`（未知数值列确认门禁）；PDF 表格 `table-region` 验证范围；会议模板 `eastexconf.cls` 真实编译/映射/试编译；AI 文本修改（textEdit）复用 V0.3 事务/试编译/验证；Key 清理与脱敏 | `shared/latexTables.test.ts`（170）、`tests/visual-layout.test.ts`（12）、`tests/visual-conference.test.ts`（6）、`tests/ai-text-edit-trial.test.ts`（5） |
 | 真实夹具与文档 | `tests/fixtures/ai/`（knowledge-paper/injection-paper/scanned-paper/writing-paper/agent-table，真实 pdflatex PDF）、`scripts/ai-stub-server.mjs`、`scripts/e2e-v04.mjs`、`docs/AI_RESEARCH_COPILOT.md`、`docs/V04_PLAN.md`、`docs/V04_VERIFICATION.md`、V0.4 截图 | 夹具真实编译；全部测试与 E2E 实测见验证文档 |
 
@@ -178,7 +178,7 @@ npm run capture    # 默认隔离运行并重新生成 docs/screenshots（V0.2 +
 | 会议/期刊目录 | 模拟 | 离线模拟数据，未连接 CCFDDL；详情显示模拟数据源与更新时间 |
 | 文献/实验/审稿/项目内容 | 示例数据 | 示例论文、实验、审稿意见与决定不对应真实研究或投稿；表格数值为演示数据 |
 | 文献 PDF 导入与阅读 | **真实持久化** | V0.4 导入的 PDF 持久化到项目文献库（真实页渲染/阅读位置/全文检索/引用跳页/扫描版 needs-ocr）；服务不可达时回退会话对象 URL 并明确标注 |
-| 术语库 | **真实项目库 + 保留演示术语表** | V0.4 项目术语库按项目持久化（来源可追溯/审核/冲突/一致性/导入导出），AI 使用已确认术语；V0.1 演示术语表保留并同步手动新增 |
+| 术语库 | **真实项目库（唯一术语入口）** | V0.4 项目术语库按项目持久化（来源可追溯/审核/冲突/一致性/CSV·JSON 导入导出/AI 提取），AI 使用已确认术语；旧演示术语库标签与侧栏重复项已移除（手动单条录入可通过 CSV/JSON 导入或由文献提取） |
 | Shell Escape | **强制禁用** | `-no-shell-escape` + `shell_escape=f`；不提供开关，无法通过设置开启 |
 
 ## 功能总览
@@ -186,8 +186,8 @@ npm run capture    # 默认隔离运行并重新生成 docs/screenshots（V0.2 +
 ### 全局工作台
 - **菜单栏**：File / Edit / View / Research / Tools / Help；File 支持新建、导入（文件/文件夹/ZIP/粘贴）、导出项目 ZIP；Tools 提供自动编译开关与清理项目构建缓存；其余菜单项连接到真实操作或明确提示。
 - **Activity Bar**：Dashboard、Editor、Literature、Experiment、Figure、Venue、Review、Settings 八个模块。
-- **左侧工作区**：Editor 中为真实项目文件树（含嵌套目录、主入口/生成镜像徽标、资源预览、导入/导出、本地保存状态）+ 章节大纲 + 智能表格/图表入口；其余模块保留各自的导航与概览。
-- **右侧 AI 研究助手**：上下文、快捷操作、对话、引用与跨模块桥接；明确标注模拟。
+- **左侧工作区**：仅 Editor（真实项目文件树 + 章节大纲 + 智能表格/图表入口）与 Literature（阅读队列）显示；Dashboard/Settings/Experiment/Figure/Venue/Review 自包含，不再重复渲染侧栏（避免与主区域/Activity Bar 重复）。
+- **右侧 AI 研究助手**：上下文、快捷操作、对话、引用与跨模块桥接；快捷操作只保留在助手面板（Dashboard 重复 AI 建议卡片已移除）；真实模型/演示模式明确标注。
 - **底部状态栏**：真实项目/文件上下文、光标行列、真实/演示编译状态、错误/警告计数、当前页/总页数、过期 PDF 标记、字数、语言、AI 面板与真实文件保存状态。
 - **命令面板 / 快捷键 / 主题 / 语言**：保留 V0.1 行为；主题与语言即时切换并持久化。
 - **本地服务状态**：启动时握手 `/api/auth` 与 `/api/health`；设置页显示本地 LaTeX 服务在线状态与真实环境检测结果。
@@ -204,7 +204,7 @@ npm run capture    # 默认隔离运行并重新生成 docs/screenshots（V0.2 +
 - **V0.3 PDF 排版编辑模式与检查器**：PDF 头部三模式（浏览 / 定位 / 排版）；排版模式下真实对象覆盖层（高/中/低置信度、歧义/未映射提示）、对象列表手动选择、源码精确范围高亮、检查器编辑宽度/题注/单双栏/居中/placement（受模板约束）、拖拽到页顶/页底/栏位/锚点落区（ghost + 模板阻止提示）；修改仅进入 draft，不写源码。
 - **V0.3 试编译、候选 PDF 与验证**：试编译在隔离候选副本真实编译；候选 PDF 原位显示并可叠加候选覆盖层；显示真实几何/页数/其他浮动体/新增诊断/模板/表格值与高亮逐项检查（`satisfied/partial/unsatisfied/compile-failed/unverifiable`）、源码 Diff、应用确认、取消/重试；应用后候选指纹匹配则复用 PDF 提升为 official，否则保留旧 PDF 标 stale 并提示重新编译；支持撤销/重做（冲突安全）与冲突弹窗；候选/官方/过期徽标明确区分。
 - **V0.3 视图控制**：最大化源码/PDF/还原、快速隐藏项目侧栏/AI 面板，最大化与隐藏状态保持编辑器可用；中英双语与深浅色覆盖新增界面。
-- **Layout Studio / 可视化模式 / 公式 / 双语**：保留 V0.1 全部交互；公式（KaTeX）与双语写作仍为本地辅助（双语明确标注演示）；Layout Studio 的拖拽/意图/LaTeX 片段与可视化编辑写回源码。
+- **Layout Studio / 可视化模式 / 公式 / AI 写作**：公式（KaTeX）与 Layout Studio、可视化编辑保留；旧 BilingualModal（工具栏“双语”按钮/菜单）已移除，双语写作统一到 V0.4 **AI 写作** 面板（中→英、双语互译、双语草稿、学习解释与实时翻译）。
 - **导入与信任**：导入项目（文件/文件夹/ZIP/粘贴）默认标记 `origin: imported` 与 `trust: untrusted`，首次编译弹出确认；查看/编辑源码不需要确认，但编译外部工程前必须确认；确认后信任状态持久化。未信任项目编译时限 30 秒并显示提示。
 
 ### 2. Smart Table（Editor 内）
@@ -216,10 +216,10 @@ npm run capture    # 默认隔离运行并重新生成 docs/screenshots（V0.2 +
 ### 3. Settings 设置中心
 - **LaTeX 环境（真实）**：检测并展示 TeX 发行版/版本、操作系统、可用引擎（pdfLaTeX/XeLaTeX/LuaLaTeX）、文献工具（BibTeX/Biber）、SyncTeX、扫描到的工具路径与缺失状态、本地服务地址与状态；支持“重新检测环境”；引擎（XeLaTeX/pdfLaTeX/LuaLaTeX）、文献工具（自动/BibTeX/Biber）、SyncTeX 开关真实生效；Shell Escape 强制关闭且不可开启；自动编译开关与延迟；编译超时（5–180 秒）；清理项目构建缓存；说明工作目录与源文件隔离。
 - **信任模型与安全说明**：说明项目来源/信任状态、首次编译确认、Shell Escape 禁用与“非容器级沙箱”的边界。
-- **外观 / 编辑器 / AI / 文献数据源 / 快捷键 / 存储与备份**：保留 V0.1；AI 与文献数据源仍为接口预留并明确标注；恢复演示数据现在会同时清理本地项目文件、构建缓存并重新导入种子项目。
+- **外观 / 编辑器 / AI / 文献数据源 / 快捷键 / 存储与备份**：设置页自带导航，不再重复渲染外层侧栏；AI 设置（多配置/真实测试连接/会话与环境变量 Key/演示模式）为 V0.4 真实实现；文献数据源为接口预留并明确标注；恢复演示数据现在会同时清理本地项目文件、构建缓存并重新导入种子项目。
 
 ### 4. Dashboard / Literature / Experiment / Figure / Venue / Review
-- 保留 V0.1 全部交互与视觉；数据声明保持诚实：示例论文、表格数值、实验、文献、审稿与投稿均为演示/示例数据；会议目录为离线模拟；图表导出为真实文件；论文首页、工作台快捷操作与事件桥接保持可用。
+- 保留核心 V0.1 交互与视觉，并清理重复界面：Dashboard 移除重复侧栏/AI 建议/重复按钮；Experiment/Review 移除重复侧栏；Figure 移除重复“打开排版/复制 LaTeX”按钮；Venue 移除重复头部“日历/添加目标”入口（目标页内保留添加）；数据声明保持诚实：示例论文、表格数值、实验、文献、审稿与投稿均为演示/示例数据；会议目录为离线模拟；图表导出为真实文件；论文首页与事件桥接保持可用。
 - 恢复演示数据后，Dashboard、大纲（跟随主入口）、计数与项目内容从真实文件/种子重新计算或还原。
 
 ## 架构概览
@@ -253,15 +253,16 @@ npm run capture    # 默认隔离运行并重新生成 docs/screenshots（V0.2 +
 最近一次验证（2026-12-15，Windows 11 + Node 22.17 + TeX Live 2025 + Edge headless；V0.4 工作树；完整记录、真实数字与未验证项见 [docs/V04_VERIFICATION.md](docs/V04_VERIFICATION.md)，V0.3 基线见 [docs/V03_VERIFICATION.md](docs/V03_VERIFICATION.md)，原始日志见 [docs/verification/](docs/verification/)）：
 
 - **类型检查**：`npx tsc --noEmit` 通过，0 错误（src / shared / server / tests / scripts）。
-- **单元与集成测试**：`npm test` —— **33 个测试文件 / 929 项全部通过**（929/929，0 failed / 0 skipped；89.60s；日志 [docs/verification/v04-vitest.log](docs/verification/v04-vitest.log)）。
+- **单元与集成测试**：`npm test` —— **33 个测试文件 / 929 项全部通过**（929/929，0 failed / 0 skipped；界面去重后 84.48s；日志 [docs/verification/v04-vitest.log](docs/verification/v04-vitest.log)）。
   - **V0.4 新增/更新（约 520 项新增，含真实模型验证触发的 3 项回归）**：模型/Provider 55（本地 HTTP stub 真实请求 + eastex-test）、LaTeX 保护 99、写作 65、术语 48、工具/计划 40、PDF 知识库 15、写作 API 4、编译助手 3（含空建议安全 2）、路由 7、上下文 6、聊天/工具/引用/注入/工具边界 6、安全 4、textEdit 试编译 5、工作流 A–D 6、AI 助手纯函数 17、AI 按项目历史 5、写作面板工具 22、会议模板 6、表格方向启发式 107（latexTables 63→170）等。
   - **V0.1–V0.3 回归（全部通过）**：真实编译集成 23、V0.3 映射 22、V0.3 工作流 12、quality-v03 3、POM 37、layoutPatches 30、日志解析 37、Smart Table 68、编辑器核心 14+8、实验对比 21 / CSV 17、回退冲突 26 / 信任 28 等（V0.2 66 + V0.3 22 E2E 见下）。
   - **诚实记录**：开发中首次全量运行为 903/904；唯一失败是 `tests/real-compile.test.ts` 环境检测在并行负载下 `pdflatex --version` 超过版本探测 4s 超时（非功能回归）。已将 `server/environment.ts` 探测超时提高到 9000ms（不放宽断言），单跑 23/23、全量通过。真实 DeepSeek 验证随后触发 3 项修复/测试（工具暴露边界、编译修复空建议安全、写作 token 下限），最终全量 929/929 通过。
 - **真实 TeX 编译验证要点**：V0.2/V0.3 全部真实编译与试编译保持通过；AI 文本改写/编译修复/表格 Agent 的候选均由真实隔离试编译 + 真实 PDF/源码验证（`protected-content`/`text-target`/`template`/`table-region`/`cell-values`/`highlight-styles`/回归检查），确认后经 V0.3 事务提升并可撤销；保护违规、模板违规、过期补丁、未信任项目、跨项目工具/计划均被拒绝且不覆盖用户源码。
-- **端到端验收（隔离）**：`npm run test:e2e` 默认使用 `mkdtemp` 临时数据目录 + 独立端口（4183/4327，动态回退）启动独立 preview 栈；V0.4 专项 7 套件 **31/31 通过**（首次 4m39.0s / 复跑 3m46.6s），全量 V0.2 66 + V0.3 22 + V0.4 31 = **119/119 通过**（V0.2 66 passed / V0.3 22 passed / V0.4 31 passed；最新复跑 13m02.8s，首次 13m45.5s；隔离 PASS；报告 docs/verification/v04-e2e-report.json）；结束后验证临时数据被使用并清理、端口释放、仓库 `.eastex`（58 files / 21 dirs，`ed6ddba3…`）指纹前后一致、live 4173/4317 未被触碰。V0.4 覆盖：表格方向确认/第二次 trial/undo-redo；AI 设置/Key 卫生/真实 HTTP stub SSE/401/429/500/慢流取消；AI 表格计划/信任门禁；AI 助手流式/上下文来源/工具时间线/计划卡片/候选 PDF/应用/注入拒绝/未核实引用/停止；写作面板 Diff/保护/应用/撤销/违规拒绝/改数值拒绝；文献 PDF 持久化/阅读器/阅读位置/全文检索/跳页/术语提取审核/冲突/一致性/CSV 导出/扫描版 needs-ocr；Problems AI 编译修复（错误→计划→试编译→显式应用→干净重编译）。
+- **端到端验收（隔离）**：`npm run test:e2e` 默认使用 `mkdtemp` 临时数据目录 + 独立端口（4183/4327，动态回退）启动独立 preview 栈；V0.4 专项 7 套件 **31/31 通过**（首次 4m39.0s / 复跑 3m46.6s），全量 V0.2 66 + V0.3 22 + V0.4 31 = **119/119 通过**（V0.2 66 passed / V0.3 22 passed / V0.4 31 passed；界面去重后最新复跑 12m56.8s；隔离 PASS；报告 docs/verification/v04-e2e-report.json）；结束后验证临时数据被使用并清理、端口释放、仓库 `.eastex`（59 files / 22 dirs，`8d88a2d6…`，含用户实机 DeepSeek 配置且无 Key）指纹前后一致、live 4173/4317 未被触碰。去重后 V0.2 的旧双语/术语/模板/侧栏/AI 桥检查按新统一入口改写（数量仍 66），V0.3/V0.4 断言未改；详见 [V04_VERIFICATION.md](docs/V04_VERIFICATION.md) §10。V0.4 覆盖：表格方向确认/第二次 trial/undo-redo；AI 设置/Key 卫生/真实 HTTP stub SSE/401/429/500/慢流取消；AI 表格计划/信任门禁；AI 助手流式/上下文来源/工具时间线/计划卡片/候选 PDF/应用/注入拒绝/未核实引用/停止；写作面板 Diff/保护/应用/撤销/违规拒绝/改数值拒绝；文献 PDF 持久化/阅读器/阅读位置/全文检索/跳页/术语提取审核/冲突/一致性/CSV 导出/扫描版 needs-ocr；Problems AI 编译修复（错误→计划→试编译→显式应用→干净重编译）。
 - **真实模型联调（DeepSeek）**：已用真实 DeepSeek 凭据对 **deepseek-flash** 完成连接测试（real-http，232ms）、流式聊天、真实工具 Agent（表格方向确认 → 试编译 satisfied 10 项 → apply → 编译 0 错误）、文献问答（searchLiterature + 10 条 verified 引用/8 条带片段）、双语写作与润色（保护通过、试编译 satisfied 8 项、apply 保留数值/引用、编译 0 错误、undo）、编译修复（孤立坏宏行删除 → 试编译 satisfied 8 项 → apply → 编译成功）。Key 仅经环境变量进入验证进程与会话内存，**未写入仓库/配置/数据目录/日志**；验证后未保留，因曾在对话中共享建议轮换。**OpenAI / Anthropic / 其他模型 / 本地 Ollama 仍未验证**；真实 HTTP/SSE 协议与任务流程继续由本地 stub 与 eastex-test 覆盖。记录：[docs/verification/v04-real-deepseek.log](docs/verification/v04-real-deepseek.log)、[V04_VERIFICATION.md](docs/V04_VERIFICATION.md) §7。
-- **构建**：`npm run build` 通过（`tsc --noEmit && vite build`，最终构建 4.15s；Editor 懒加载分包约 4.92 MB / gzip ≈1.27 MB，首屏不加载；仅 1 条非阻断动态导入提示）。
-- **视觉走查与截图**：`npm run capture` 在最终 dist 上刷新 V0.2/V0.3 共 25 张；`npm run capture:v04` 生成 V0.4 10 张（`v04-ai-settings.png`、`v04-ai-assistant.png`、`v04-ai-citations.png`、`v04-ai-tools.png`、`v04-ai-plan-draft.png`、`v04-plan-confirm.png`、`v04-ai-writing.png`、`v04-lit-fulltext.png`、`v04-lit-reader.png`、`v04-project-terms.png`）；全部在隔离栈 + 临时数据目录生成，测试模型/模拟来源明确标注。
+- **构建**：`npm run build` 通过（`tsc --noEmit && vite build`，界面去重后最终构建 3.69s；index 1,243.53 kB / gzip 367.90 kB（较去重前减少约 48 kB）；Editor 懒加载分包约 4.91 MB / gzip ≈1.27 MB，首屏不加载；仅 1 条非阻断动态导入提示）。
+- **视觉走查与截图**：界面去重后重新生成 V0.2/V0.3 共 25 张（`npm run capture`，2m47.0s）与 V0.4 10 张（`npm run capture:v04`，1m41.4s；`v04-ai-settings.png`、`v04-ai-assistant.png`、`v04-ai-citations.png`、`v04-ai-tools.png`、`v04-ai-plan-draft.png`、`v04-plan-confirm.png`、`v04-ai-writing.png`、`v04-lit-fulltext.png`、`v04-lit-reader.png`、`v04-project-terms.png`）；全部在隔离栈 + 临时数据目录生成，测试模型/模拟来源明确标注。
+- **界面去重走查（V0.4.2）**：独立审计 + 8 模块实测；删除 9 个重复/失效组件与约 3,700 行重复 UI/样式/i18n；术语统一到项目术语库、双语写作统一到 AI 写作、自包含模块（Dashboard/Settings/Experiment/Figure/Venue/Review）隐藏重复侧栏、Dashboard 移除重复 AI 建议/按钮、Figure/Venue/Literature/SmartTable 重复操作归并；`tsc` 0、Vitest 929/929、E2E 119/119、35 张截图重建；详见 [V04_VERIFICATION.md](docs/V04_VERIFICATION.md) §10。
 
 复现：`npm run build && npm run test:e2e`（自启动隔离栈；不触碰仓库 `.eastex`）；`npm test` 可独立运行；`npm run capture` / `npm run capture:v04` 重生成截图。V0.4 专项：`$env:E2E_V04_ONLY='1'; npm run test:e2e`（可加 `E2E_V04_SUITES=1,2`）。显式 legacy 模式 `E2E_BASE_URL`/`CAPTURE_BASE_URL` 才会针对已有服务并重置演示数据。
 

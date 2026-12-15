@@ -1,7 +1,7 @@
 import type { BadgeVariant } from '@/components/ui/Badge';
 import type { LiteratureTextStatus, TermReviewStatus } from '@shared/aiContracts';
 import type { ReadingStatus, Reference, ReferenceType, Term, TermStatus } from '@/types';
-import type { LibraryFilters, LibrarySort, StatusFilter, TermStatusFilter } from './types';
+import type { LibraryFilters, LibrarySort, StatusFilter } from './types';
 
 /* ----------------------------- Constants ----------------------------- */
 
@@ -9,7 +9,6 @@ export const MAX_PDF_BYTES = 30 * 1024 * 1024;
 export const COMPACT_BREAKPOINT = 700;
 
 export const READING_STATUSES: ReadingStatus[] = ['unread', 'reading', 'read', 'cited'];
-export const TERM_STATUSES: TermStatus[] = ['approved', 'pending', 'needs_review'];
 export const REFERENCE_TYPES: ReferenceType[] = ['conference', 'journal', 'preprint', 'workshop', 'book'];
 export const LIBRARY_SORTS: LibrarySort[] = ['recent', 'added', 'year', 'title'];
 
@@ -389,18 +388,6 @@ export function collectTags(refs: Reference[]): string[] {
   return Array.from(counts.entries())
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
     .map(([tag]) => tag);
-}
-
-export function matchesTerm(term: Term, query: string): boolean {
-  const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  if (!tokens.length) return true;
-  const abbr = term.abbr && term.abbr !== '—' ? term.abbr : '';
-  const haystack = [term.zh, term.en, abbr, term.sourcePaper, term.note ?? ''].join(' ').toLowerCase();
-  return tokens.every((token) => haystack.includes(token));
-}
-
-export function filterTerms(terms: Term[], query: string, status: TermStatusFilter): Term[] {
-  return terms.filter((term) => (status === 'all' || term.status === status) && matchesTerm(term, query));
 }
 
 export function termLabel(term: Pick<Term, 'zh' | 'en'>): string {

@@ -33,10 +33,8 @@ interface LibraryTabProps {
   persistedDocs: LiteratureDocument[];
   uploadStateByRef: Record<string, PdfUploadState>;
   uploadErrorByRef: Record<string, string>;
-  extractingDocId: string | null;
   onOpenPersistedDoc: (doc: LiteratureDocument, page?: number) => void;
   onRetryUpload: (ref: Reference) => void;
-  onExtractDoc: (doc: LiteratureDocument) => void;
 }
 
 interface ToolbarProps {
@@ -197,10 +195,8 @@ export function LibraryTab({
   persistedDocs,
   uploadStateByRef,
   uploadErrorByRef,
-  extractingDocId,
   onOpenPersistedDoc,
   onRetryUpload,
-  onExtractDoc,
 }: LibraryTabProps) {
   const { t } = useI18n();
   const hasFilters = filters.query.trim() !== '' || filters.status !== 'all' || filters.tag !== null;
@@ -222,8 +218,6 @@ export function LibraryTab({
           ? (page?: number) => onOpenPersistedDoc(selectedPersistedDoc, page ?? selectedPersistedDoc.readPosition?.page)
           : undefined,
         onRetryUpload: () => onRetryUpload(selectedRef),
-        onExtractDoc: selectedPersistedDoc ? () => onExtractDoc(selectedPersistedDoc) : undefined,
-        extractingDoc: Boolean(selectedPersistedDoc && extractingDocId === selectedPersistedDoc.id),
       }
     : {};
 

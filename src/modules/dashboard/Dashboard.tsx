@@ -3,7 +3,6 @@ import {
   Info,
   LayoutDashboard,
   LayoutTemplate,
-  PenLine,
   Plus,
   Upload,
 } from 'lucide-react';
@@ -14,7 +13,6 @@ import { navigateTo, openMainEditor } from '@/lib/navigation';
 import { findMainDocument } from '@/lib/sourceInsert';
 import { useAppStore } from '@/store/useAppStore';
 import { useProjectStore } from '@/store/useProjectStore';
-import { AiRecommendations } from './components/AiRecommendations';
 import { DeadlinePanel } from './components/DeadlinePanel';
 import { ExperimentPanel } from './components/ExperimentPanel';
 import { LiteraturePanel } from './components/LiteraturePanel';
@@ -49,7 +47,6 @@ export default function Dashboard() {
   const tasks = useProjectStore((state) => state.tasks);
   const figures = useProjectStore((state) => state.figures);
   const tables = useProjectStore((state) => state.tables);
-  const terms = useProjectStore((state) => state.terms);
   const venues = useProjectStore((state) => state.venues);
 
   const project = useMemo(
@@ -67,7 +64,6 @@ export default function Dashboard() {
     const projectTasks = tasks.filter((task) => task.projectId === projectId);
     const projectFigs = figures.filter((fig) => fig.projectId === projectId);
     const projectTables = tables.filter((table) => table.projectId === projectId);
-    const projectTerms = terms.filter((term) => term.projectId === projectId);
     const heroFigure =
       projectFigs.find((fig) => fig.assetUrl && fig.assetUrl.includes('architecture')) ??
       projectFigs.find((fig) => fig.assetUrl && fig.kind === 'diagram') ??
@@ -80,13 +76,12 @@ export default function Dashboard() {
       tasks: projectTasks,
       figs: projectFigs,
       tables: projectTables,
-      terms: projectTerms,
       heroFigure,
       venue: resolveTargetVenue(project, venues),
       deadline: projectDeadline(project, venues),
       venueLabel: targetVenueLabel(project, venues),
     };
-  }, [project, documents, references, experiments, tasks, figures, tables, terms, venues]);
+  }, [project, documents, references, experiments, tasks, figures, tables, venues]);
 
   const [query, setQuery] = useState('');
   const trimmedQuery = query.trim();
@@ -149,11 +144,6 @@ export default function Dashboard() {
     contextText = t('dashboard.context.empty');
   }
 
-  const handleContinue = () => {
-    if (project) openMainEditor(project.id);
-    else setDialog('new-project');
-  };
-
   const sections = scoped ? countSections(scoped.mainDoc?.content) : 0;
   const citedReferences = scoped ? scoped.refs.filter((ref) => ref.status === 'cited').length : 0;
 
@@ -191,15 +181,6 @@ export default function Dashboard() {
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <Button
-                  variant="primary"
-                  size="sm"
-                  icon={PenLine}
-                  onClick={handleContinue}
-                  data-testid="dashboard-continue-writing"
-                >
-                  {t('dashboard.actions.continueWriting')}
-                </Button>
-                <Button
                   variant="secondary"
                   size="sm"
                   icon={Plus}
@@ -216,15 +197,6 @@ export default function Dashboard() {
                   data-testid="dashboard-import-latex"
                 >
                   {t('dashboard.actions.importLatex')}
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  icon={LayoutTemplate}
-                  onClick={() => setDialog('templates')}
-                  data-testid="dashboard-templates"
-                >
-                  {t('dashboard.actions.templates')}
                 </Button>
               </div>
             </div>
@@ -296,25 +268,13 @@ export default function Dashboard() {
                     onClearSearch={clearSearch}
                   />
                 </div>
-                <div className="min-w-0 @2xl:col-span-6 @5xl:col-span-6">
+                <div className="min-w-0 @2xl:col-span-12 @5xl:col-span-12">
                   <ExperimentPanel
                     experiments={filtered.experiments}
                     allExperiments={scoped.exps}
                     searching={searching}
                     searchQuery={trimmedQuery}
                     onClearSearch={clearSearch}
-                  />
-                </div>
-                <div className="min-w-0 @2xl:col-span-12 @5xl:col-span-6">
-                  <AiRecommendations
-                    project={project}
-                    tasks={scoped.tasks}
-                    terms={scoped.terms}
-                    tables={scoped.tables}
-                    experiments={scoped.exps}
-                    references={scoped.refs}
-                    figures={scoped.figs}
-                    venues={venues}
                   />
                 </div>
               </div>

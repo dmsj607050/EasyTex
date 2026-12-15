@@ -427,16 +427,7 @@ function SmartTableEditor({ table }: { table: PaperTable }) {
           style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 552px), 1fr))' }}
         >
           <TablePreview table={table} highlights={highlights} />
-          <CodePanel
-            latex={latex}
-            copied={copied}
-            flash={flash}
-            codeRef={codeRef}
-            sectionRef={codeSectionRef}
-            onCopy={() => {
-              void handleCopy();
-            }}
-          />
+          <CodePanel latex={latex} flash={flash} codeRef={codeRef} sectionRef={codeSectionRef} />
         </div>
 
       </div>

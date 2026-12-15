@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Braces, Copy, Info, LayoutGrid, Trash2, Type } from 'lucide-react';
+import { Braces, Info, LayoutGrid, Trash2, Type } from 'lucide-react';
 import type { Figure } from '@/types';
 import { useI18n } from '@/i18n';
 import { Button } from '@/components/ui';
@@ -10,8 +10,6 @@ export interface FigurePropertiesProps {
   figure: Figure;
   isDemo: boolean;
   onPatch: (patch: Partial<Figure>) => void;
-  onOpenLayout: () => void;
-  onCopyLatex: () => void;
   onRequestDelete: () => void;
 }
 
@@ -25,7 +23,7 @@ const PLACEMENT_KEYS: Record<Figure['placement'], string> = {
 };
 
 /** Caption, LaTeX properties, layout summary, LaTeX snippet and delete action. */
-export function FigureProperties({ figure, isDemo, onPatch, onOpenLayout, onCopyLatex, onRequestDelete }: FigurePropertiesProps) {
+export function FigureProperties({ figure, isDemo, onPatch, onRequestDelete }: FigurePropertiesProps) {
   const { t } = useI18n();
   const [tagsText, setTagsText] = useState(() => (figure.tags ?? []).join(', '));
 
@@ -174,16 +172,6 @@ export function FigureProperties({ figure, isDemo, onPatch, onOpenLayout, onCopy
           ))}
         </div>
         <p className="mt-2 text-[10.5px] leading-relaxed text-faint">{t('figure.props.layoutHint')}</p>
-        <Button
-          variant="subtle"
-          size="sm"
-          icon={LayoutGrid}
-          onClick={onOpenLayout}
-          data-testid="figure-open-layout-props"
-          className="mt-2.5 w-full"
-        >
-          {t('figure.props.openLayout')}
-        </Button>
         <div className="mt-3 border-t border-line pt-3">
           <Button
             variant="ghost"
@@ -198,16 +186,7 @@ export function FigureProperties({ figure, isDemo, onPatch, onOpenLayout, onCopy
         </div>
       </CardSection>
 
-      <CardSection
-        icon={Braces}
-        title={t('figure.props.latex')}
-        testId="figure-latex-card"
-        action={
-          <Button variant="ghost" size="xs" icon={Copy} onClick={onCopyLatex} data-testid="figure-copy-latex-inline">
-            {t('figure.props.copySnippet')}
-          </Button>
-        }
-      >
+      <CardSection icon={Braces} title={t('figure.props.latex')} testId="figure-latex-card">
         <pre className="figure-snippet" data-testid="figure-latex-snippet" tabIndex={0} aria-label={t('figure.props.latex')}>
           {snippet}
         </pre>

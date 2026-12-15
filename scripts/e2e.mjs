@@ -107,7 +107,9 @@ console.log('\n[1/8] Shell, navigation, panels, theme & language');
   await check('app shell renders with all regions', async () => {
     await page.getByTestId('menu-bar').waitFor();
     await page.getByTestId('activity-bar').waitFor();
-    await page.getByTestId('sidebar').waitFor();
+    // Dashboard is self-contained: the shell hides the outer sidebar to avoid duplicating
+    // the project hero, recent projects and activity bar. Sidebar behavior is verified on Editor below.
+    assert((await page.getByTestId('sidebar').count()) === 0, 'dashboard should not render the duplicate outer sidebar');
     await page.getByTestId('ai-panel').waitFor();
     await page.getByTestId('status-bar').waitFor();
     await page.getByTestId('dashboard').waitFor();
@@ -178,8 +180,8 @@ console.log('\n[1/8] Shell, navigation, panels, theme & language');
     await page.getByTestId('menuitem-res-terms').click();
     await page.getByTestId('literature-workspace').waitFor({ timeout: 7000 });
     await page.waitForTimeout(800);
-    assert((await page.getByTestId('lit-tab-terms').getAttribute('aria-selected')) === 'true', 'terms tab not selected');
-    await page.getByTestId('term-table').waitFor({ timeout: 4000 });
+    assert((await page.getByTestId('lit-tab-project-terms').getAttribute('aria-selected')) === 'true', 'project terms tab not selected');
+    await page.getByTestId('lit-panel-project-terms').waitFor({ timeout: 4000 });
   });
   await check('all eight primary modules navigate and render', async () => {
     for (const [mod, testid] of MODULES) {
@@ -188,7 +190,7 @@ console.log('\n[1/8] Shell, navigation, panels, theme & language');
     }
   });
   await check('sidebar & AI panels collapse, expand and resize', async () => {
-    await goModule(page, 'dashboard', 'dashboard', 800);
+    await goModule(page, 'editor', 'editor-workspace', 1600);
     const before = await page.getByTestId('sidebar').evaluate((el) => el.getBoundingClientRect().width);
     const sh = await page.getByTestId('resizer-sidebar').boundingBox();
     await page.mouse.move(sh.x + 2, sh.y + 300); await page.mouse.down(); await page.mouse.move(sh.x + 52, sh.y + 300, { steps: 8 }); await page.mouse.up();
@@ -214,6 +216,8 @@ console.log('\n[1/8] Shell, navigation, panels, theme & language');
     await page.waitForTimeout(500);
     await page.getByTestId('ai-panel').waitFor({ timeout: 3000 });
     await page.waitForTimeout(250);
+    await page.screenshot({ path: path.join(SHOTS, 'editor-resized.png') });
+    await goModule(page, 'dashboard', 'dashboard', 900);
     await page.screenshot({ path: path.join(SHOTS, 'dashboard-resized.png') });
   });
   await check('theme toggle works and persists after reload', async () => {
@@ -286,7 +290,7 @@ console.log('\n[2/8] Project creation, templates, import');
 
   const b = await freshContext(browser);
   await check('templates dialog creates project from template', async () => {
-    await b.page.getByTestId('dashboard-templates').click();
+    await b.page.getByTestId('dashboard-templates-all').click();
     await b.page.waitForTimeout(550);
     await b.page.getByTestId('template-card-neurips').click();
     await b.page.waitForTimeout(350);
@@ -379,14 +383,15 @@ console.log('\n[3/8] Editor: Monaco, find, formula, compile, preview, Smart Tabl
     const store = await readStore(page, 'eastex.project.v1');
     assertIncludes(store.documents.find((d) => d.id === 'doc-geo-main').content, 'E = mc^2', 'main.tex');
   });
-  await check('bilingual modal opens with drafts and term hints', async () => {
-    await page.getByTestId('editor-bilingual').click();
+  await check('AI writing drawer opens with bilingual modes', async () => {
+    await page.getByTestId('editor-ai-writing').click();
+    await page.getByTestId('ai-writing-panel').waitFor({ timeout: 5000 });
     await page.waitForTimeout(500);
-    await page.getByTestId('bilingual-modal').waitFor({ timeout: 4000 });
-    assert((await page.getByTestId('bilingual-zh-input').inputValue()).trim().length > 10, 'empty zh draft');
-    assert((await page.getByTestId('bilingual-en-input').inputValue()).trim().length > 10, 'empty en source');
-    await page.screenshot({ path: path.join(SHOTS, 'editor-bilingual.png') });
-    await page.keyboard.press('Escape');
+    assert((await page.getByTestId('ai-writing-mode').count()) > 0, 'writing mode tabs missing');
+    assert((await page.getByTestId('ai-writing-mode-zh-to-en').count()) > 0, 'zh-to-en mode missing');
+    assert((await page.getByTestId('ai-writing-mode-bilingual').count()) > 0, 'bilingual mode missing');
+    await page.screenshot({ path: path.join(SHOTS, 'editor-ai-writing.png') });
+    await page.getByTestId('ai-writing-close').click();
     await page.waitForTimeout(400);
   });
   await check('real local compile streams logs and renders PDF.js preview', async () => {
@@ -732,7 +737,7 @@ console.log('\n[3/8] Editor: Monaco, find, formula, compile, preview, Smart Tabl
 console.log('\n[4/8] Literature, Experiment, Figure, Venue, Review, Settings');
 {
   const { ctx, page, errors } = await freshContext(browser);
-  await check('Literature search, notes save, citation copy and term add', async () => {
+  await check('Literature search, notes save and citation copy', async () => {
     await goModule(page, 'literature', 'literature-workspace', 1400);
     const before = await page.getByTestId('lit-result-count').innerText();
     await page.getByTestId('lit-search').fill('CLIP');
@@ -758,22 +763,6 @@ console.log('\n[4/8] Literature, Experiment, Figure, Venue, Review, Settings');
     await page.waitForTimeout(500);
     const clip = await page.evaluate(() => navigator.clipboard.readText());
     assertIncludes(clip, '@', 'clipboard bibtex');
-    await page.getByTestId('lit-tab-terms').click();
-    await page.waitForTimeout(500);
-    await page.getByTestId('term-search').fill('anchor');
-    await page.waitForTimeout(400);
-    assertIncludes(await page.getByTestId('term-table').innerText(), 'semantic anchor', 'term search');
-    await page.getByTestId('term-search').fill('');
-    await page.waitForTimeout(300);
-    await page.getByTestId('term-add').click();
-    await page.waitForTimeout(400);
-    await page.getByTestId('term-input-zh').fill('E2E 术语');
-    await page.getByTestId('term-input-en').fill('e2e probe term');
-    await page.getByTestId('term-input-abbr').fill('EPT');
-    await page.getByTestId('term-input-source').fill('E2E Probe');
-    await page.getByTestId('term-modal-submit').click();
-    await page.waitForTimeout(700);
-    assertIncludes(await page.getByTestId('term-table').innerText(), 'E2E 术语', 'new term');
   });
   await check('Experiment CSV import, compare and convert to Smart Table', async () => {
     await goModule(page, 'experiment', 'experiment-workspace', 1400);
@@ -866,7 +855,7 @@ console.log('\n[4/8] Literature, Experiment, Figure, Venue, Review, Settings');
     await page.getByTestId('venue-tab-targets').click();
     await page.getByTestId('venue-targets-list').waitFor({ timeout: 4000 });
     assertIncludes(await page.getByTestId('venue-targets-list').innerText(), 'CVPR 2027', 'targets');
-    await page.getByTestId('venue-add-target').first().click();
+    await page.getByTestId('venue-target-add-cta').click();
     await page.getByTestId('venue-target-add-modal').waitFor({ timeout: 4000 });
     await page.getByTestId('venue-target-add-cancel').click();
     await page.waitForTimeout(350);
@@ -955,7 +944,6 @@ console.log('\n[4/8] Literature, Experiment, Figure, Venue, Review, Settings');
     await page.getByTestId('dashboard').waitFor({ timeout: 8000 });
     store = await readStore(page, 'eastex.project.v1');
     assert(store.projects.length === 3, 'reset demo did not restore 3 projects: ' + store.projects.length);
-    assert(!store.terms.some((t) => t.zh === 'E2E 术语'), 'reset demo did not clear added term');
     assert((await page.evaluate(() => document.documentElement.dataset.theme)) === 'dark', 'reset demo did not reset theme');
     await page.waitForTimeout(700);
     await page.mouse.move(780, 500);
@@ -1012,12 +1000,14 @@ for (const cfg of [
 console.log('\n[6/8] Persistence, AI bridge and panel state');
 {
   const { ctx, page, errors } = await freshContext(browser);
-  await check('AI bridge opens closed panel and answers Dashboard recommendation', async () => {
+  await check('AI rail reopens closed panel and answers quick action', async () => {
     await page.getByTestId('ai-collapse').click();
     await page.waitForTimeout(450);
     assert((await page.getByTestId('ai-panel').count()) === 0, 'AI panel did not close');
-    await page.getByTestId('dashboard-ai-rec-terms-cta').click();
+    await page.getByTestId('ai-rail-open').click();
     await page.getByTestId('ai-panel').waitFor({ timeout: 5000 });
+    await page.waitForTimeout(700);
+    await page.getByTestId('ai-quick-termAudit').click();
     await page.waitForTimeout(2200);
     const messages = await page.getByTestId('ai-messages').innerText();
     assert(/术语|semantic anchor|terminolog/i.test(messages), 'AI reply missing');

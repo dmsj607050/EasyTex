@@ -21,13 +21,14 @@ npm run capture:v04     # V0.4 截图（docs/screenshots）
 | 项目 | 结果 |
 | --- | --- |
 | 类型检查 npx tsc --noEmit | **通过，0 错误**（src / shared / server / tests / scripts） |
-| Vitest npm test | **33 文件 / 929 项全部通过**（929/929，0 failed，0 skipped；89.60s） |
-| 生产构建 npm run build | **通过**（tsc --noEmit && vite build，最终构建 4.15s；仅有 1 条非阻断 Vite 动态导入提示） |
+| Vitest npm test | **33 文件 / 929 项全部通过**（929/929，0 failed，0 skipped；界面去重后最终运行 84.48s） |
+| 生产构建 npm run build | **通过**（tsc --noEmit && vite build，界面去重后最终构建 3.69s；index 1,243.53 kB / gzip 367.90 kB，Editor 4,905.89 kB / gzip 1,266.05 kB；仅有 1 条非阻断 Vite 动态导入提示） |
 | V0.4 专项 E2E（7 套件） | **31 / 31 通过**（首次 4m39.0s / 复跑 3m46.6s；隔离 PASS；临时数据已用并清理；端口释放；仓库 .eastex 不变） |
-| 全量隔离 E2E（V0.2 + V0.3 + V0.4） | **119 / 119 通过**（V0.2 66 + V0.3 22 + V0.4 31；最新复跑 13m02.8s；隔离 PASS；报告 docs/verification/v04-e2e-report.json） |
+| 全量隔离 E2E（V0.2 + V0.3 + V0.4） | **119 / 119 通过**（V0.2 66 + V0.3 22 + V0.4 31；界面去重后最新复跑 12m56.8s；隔离 PASS；报告 docs/verification/v04-e2e-report.json） |
 | 真实模型联调 | **DeepSeek deepseek-flash 已实测通过**（2026-12-15；连接/流式/真实工具 Agent/文献问答/双语写作/润色/编译修复；§7）；OpenAI / Anthropic / 其他模型 / Ollama 未验证；本地 stub 与 eastex-test 已验证 |
-| 截图 | V0.2/V0.3 刷新 25 张 + V0.4 新增 10 张（docs/screenshots/v04-*.png） |
+| 截图 | 界面去重后重新生成：V0.2/V0.3 25 张 + V0.4 10 张（共 35 张；docs/screenshots/） |
 | 开发前检查修复 | 表格指标方向 + 确认、PDF 表格区域验证、真实会议 .cls 编译/映射/试编译、Key 清理/脱敏、项目级隔离、textEdit 复用 V0.3 事务/试编译 —— 均有专项验证（§2） |
+| 界面去重（V0.4.2） | 删除 9 个重复/失效组件与约 3700 行重复 UI/样式/i18n；术语统一到项目术语库、双语写作统一到 AI 写作、自包含模块隐藏重复侧栏、移除 Dashboard AI 建议与重复按钮、Figure/Venue/Literature/SmartTable 重复操作；tsc 0、929/929 Vitest、119/119 E2E、截图重建（§10） |
 
 > 诚实说明：开发过程中首次全量运行（904 项）为 903/904（唯一失败为 tests/real-compile.test.ts 环境检测在并行 TeX 高负载下 pdflatex --version 超过 4s 探测超时，非产品功能回归）；已把 server/environment.ts 版本探测超时从 4000ms 调整为 9000ms，随后全量通过。最终全量 929 项（含真实模型验证后新增的 3 项回归测试）929/929 通过（详见 §6）。
 
@@ -75,7 +76,7 @@ npm run capture:v04     # V0.4 截图（docs/screenshots）
 
 ## 3. 自动化测试（Vitest）明细
 
-最终运行：**npx vitest run → 33 文件 / 929 项全部通过（0 failed / 0 skipped），89.60s**；日志：[docs/verification/v04-vitest.log](verification/v04-vitest.log)。
+最终运行（界面去重后）：**npx vitest run → 33 文件 / 929 项全部通过（0 failed / 0 skipped），84.48s**；日志：[docs/verification/v04-vitest.log](verification/v04-vitest.log)。
 
 V0.4 新增/更新测试（共约 520 项新增；V0.3 基线 409 项保留）：
 
@@ -126,12 +127,13 @@ V0.1–V0.3 回归（全部通过）：tests/real-compile.test.ts 23、tests/pdf
 
 ### 4.2 全量隔离 E2E（V0.2 + V0.3 + V0.4，canonical）
 
-最新复跑（含真实模型验证后的修复：工具暴露边界、编译修复空建议安全、写作 token 下限）：**`E2E RESULT: 119 passed, 0 failed`**（`V0.2: 66 passed, 0 failed | V0.3: 22 passed, 0 failed | V0.4: 31 passed, 0 failed`），EXIT 0；**总耗时 13m02.8s**（栈启动 4.1s；preview 模式，web 4183 / service 4327）；针对修复后最终构建 dist/（npm run build 4.15s）。首次 canonical（提交 0445401 的构建）为 119/119、13m45.5s；两次结果一致，无失败。
+界面去重后最新复跑：**`E2E RESULT: 119 passed, 0 failed`**（`V0.2: 66 passed, 0 failed | V0.3: 22 passed, 0 failed | V0.4: 31 passed, 0 failed`），EXIT 0；**总耗时 12m56.8s**（栈启动 4.1s；preview 模式，web 4183 / service 4327）；针对界面去重后的最终构建 dist/（index 1,243.53 kB）。此前 canonical（真实模型修复后）为 119/119、13m02.8s；两次结果一致，无失败。
 
-- 覆盖：V0.2 66（Shell/导航/项目创建与导入/Editor/文献·实验·图表·投稿·审稿·设置/响应式与主题语言/持久化与 AI 桥/文件系统与 ZIP·信任·自动编译·环境缓存）+ V0.3 22（GeoAnchor 排版编辑/试编译/候选/应用/撤销/冲突；tables 源表编辑与只读；twocol/cross-page 拖拽；restricted-template；dup-missing 歧义；视图/语言）；V0.4 31（表格方向确认/第二次 trial/undo-redo；AI 设置/Key 卫生/stub 真实 HTTP·SSE·401·429·500·慢流取消；表格 Agent 计划/方向确认/自动 trial/显式 apply/信任门禁；AI 助手流式/上下文来源/工具时间线/计划卡片/候选 PDF/应用/注入拒绝/未核实引用/停止；写作面板 Diff/保护/应用/撤销/违规与改数值拒绝；文献持久化/阅读器/全文检索/跳页/术语审核/冲突/一致性/CSV 导出/扫描版 needs-ocr；Problems AI 编译修复）。
-- 隔离：临时数据目录（本次 18 个项目目录，含 ai-agent-table/ai-agent-untrusted 等）被使用并清理；端口释放；仓库 `.eastex` 58 files / 21 dirs，指纹 `ed6ddba30582703c…` 前后一致；正在运行的 4173/4317 preview 未被触碰；`ISOLATION RESULT: PASS`。
-- 证据：日志 [docs/verification/v04-e2e-final.log](verification/v04-e2e-final.log)、报告 [docs/verification/v04-e2e-report.json](verification/v04-e2e-report.json)（passed 119 / failed 0 / suites {v02:66,v03:22,v04:31} / elapsedMs 782832 / repoDataUnchanged true）；V0.3 基线详见 [V03_VERIFICATION.md](V03_VERIFICATION.md)。
-- 另：V0.4 专项（E2E_V04_ONLY=1）复跑 3m46.6s、31/31；V0.2 独立回归（frontend-lit-terms，最终代码）66/66；V0.3 回归 22/22（含在 canonical 中）。
+- 覆盖：V0.2 66（Shell/导航/项目创建与导入/Editor/文献·实验·图表·投稿·审稿·设置/响应式与主题语言/持久化与 AI 桥/文件系统与 ZIP·信任·自动编译·环境缓存）+ V0.3 22（GeoAnchor 排版编辑/试编译/候选/应用/撤销/冲突；tables 源表编辑与只读；twocol/cross-page 拖拽；restricted-template；dup-missing 歧义；视图/语言）+ V0.4 31（表格方向确认/第二次 trial/undo-redo；AI 设置/Key 卫生/stub 真实 HTTP·SSE·401·429·500·慢流取消；表格 Agent 计划/方向确认/自动 trial/显式 apply/信任门禁；AI 助手流式/上下文来源/工具时间线/计划卡片/候选 PDF/应用/注入拒绝/未核实引用/停止；写作面板 Diff/保护/应用/撤销/违规与改数值拒绝；文献持久化/阅读器/全文检索/跳页/术语审核/冲突/一致性/CSV 导出/扫描版 needs-ocr；Problems AI 编译修复）。
+- 去重后的 V0.2 检查适配（数量保持 66）：旧“Research menu opens Terminology bank”改为验证 **项目术语库**（`lit-tab-project-terms` + `lit-panel-project-terms`）；旧“bilingual modal opens”替换为 **AI 写作抽屉 + 双语模式**（`ai-writing-mode-zh-to-en` / `ai-writing-mode-bilingual`）；Literature 检查移除旧演示术语新增；Dashboard 模板按钮改为 `dashboard-templates-all`；AI 桥检查改为“AI rail 重新打开 + 快捷操作”；shell 检查改为断言 Dashboard **不渲染**重复侧栏（侧栏在 Editor 上验证）；侧栏/面板折叠测试移至 Editor；Venue 添加目标使用目标页 `venue-target-add-cta`；Figure 复制使用 `figure-copy-latex`。V0.4 检查无需修改。
+- 隔离：临时数据目录（本次 18 个项目目录，含 ai-agent-table/ai-agent-untrusted 等）被使用并清理；端口释放；仓库 `.eastex` 59 files / 22 dirs（含用户实机 DeepSeek 配置 `ai/config.json`，无 Key），指纹 `8d88a2d6cabc1f94…` 前后一致；正在运行的 4173/4317 未被触碰；`ISOLATION RESULT: PASS`。
+- 证据：日志 [docs/verification/v04-e2e-final.log](verification/v04-e2e-final.log)、报告 [docs/verification/v04-e2e-report.json](verification/v04-e2e-report.json)（passed 119 / failed 0 / suites {v02:66,v03:22,v04:31} / elapsedMs 776784 / repoDataUnchanged true）；V0.3 基线详见 [V03_VERIFICATION.md](V03_VERIFICATION.md)。
+- 另：V0.4 专项（E2E_V04_ONLY=1）复跑 3m46.6s、31/31（去重前）；V0.2 去重前中间态 65/66 仅失败于旧 shell 侧栏断言（已修复并在本次 canonical 中 66/66）。
 
 ### 4.3 说明
 
@@ -144,16 +146,17 @@ V0.1–V0.3 回归（全部通过）：tests/real-compile.test.ts 23、tests/pdf
 - **V0.4 新增 10 张**（npm run capture:v04，隔离栈 + 临时数据；默认写入 docs/screenshots）：
   - 必需 6 张：v04-ai-settings.png、v04-ai-assistant.png、v04-plan-confirm.png、v04-ai-writing.png、v04-lit-reader.png、v04-project-terms.png
   - 额外 4 张：v04-ai-citations.png（已核实/未核实引用 + 上下文来源）、v04-ai-tools.png（工具时间线/计划草稿）、v04-ai-plan-draft.png（草稿计划 + 展开上下文来源）、v04-lit-fulltext.png（全文检索命中 + 片段）
-- **V0.2/V0.3 既有 25 张**通过 npm run capture 在最终 dist 上刷新（含 Editor/Problems/Smart Table/PDF 排版模式/试编译/候选/已应用/源表编辑器/设置/文献/图表/投稿/审稿/浅色/English/1280 等）。
+- **V0.2/V0.3 既有 25 张**通过 npm run capture 在界面去重后的最终 dist 上重新生成（2m47.0s；隔离 PASS；含 Editor/Problems/Smart Table/PDF 排版模式/试编译/候选/已应用/源表编辑器/设置/文献/图表/投稿/审稿/浅色/English/1280 等）。去重后的界面变化已反映在截图中：Dashboard 无重复侧栏/AI 建议区/重复按钮；文献工作台仅“文献库 / 项目术语库”两个页签；Editor 工具栏无旧“双语”按钮（统一为 AI 写作）；Experiment/Figure/Venue/Review/Settings 为自包含全宽布局；Figure/Venue 重复操作入口已移除。
 - 走查要点：V0.4 截图中测试模型徽标明确（“测试模型（模拟）/非真实模型/不联网”或“演示模式”）；计划卡片明确显示“尚未应用/在点击应用前不会改动源码”；候选 PDF 来自真实试编译；方向确认行区分“已确认/需人工确认”；文献引用显示已核实/未核实；术语来源可点击；写作保护与 Diff 可见；无 Key 明文出现在 UI。
-- 截图日志：[docs/verification/v04-capture-v02v03.log](verification/v04-capture-v02v03.log)、[docs/verification/v04-capture-v04.log](verification/v04-capture-v04.log)。
+- 截图日志：V0.2/V0.3 25 张（2m47.0s）[docs/verification/v04-capture-v02v03.log](verification/v04-capture-v02v03.log)；V0.4 10 张（1m41.4s）[docs/verification/v04-capture-v04.log](verification/v04-capture-v04.log)。两次均在隔离栈 + 临时数据目录生成，临时数据清理、端口释放、仓库 `.eastex` 不变（59 files / 22 dirs，`8d88a2d6…`）。
 
 ## 6. 类型检查、构建与偶发失败记录
 
 - **tsc**：npx tsc --noEmit → 0 错误（最终树）；构建日志见 docs/verification/v04-build.log。
-- **构建**：npm run build → 通过，最终构建 4.15s。产物要点：EditorWorkspace 4,919.91 kB（gzip 1,271.27 kB；含 Monaco/PDF.js/latex-utensils/AI 写作与计划 UI）；index 1,291.54 kB（gzip 377.93 kB）；LiteratureWorkspace 184.81 kB（gzip 40.13 kB）；pdfjsSetup 443.83 kB（gzip 133.59 kB）。存在一条非阻断 Vite 提示 INEFFECTIVE_DYNAMIC_IMPORT（aiClient 同时被静态/动态导入；构建成功，不影响产物）——记录为已知构建警告。
+- **构建**：npm run build → 通过，界面去重后最终构建 3.69s。产物要点：EditorWorkspace 4,905.89 kB（gzip 1,266.05 kB）；index 1,243.53 kB（gzip 367.90 kB，较去重前 1,291.54 kB / 377.93 kB 减少约 48 kB）；pdfjsSetup 443.83 kB（gzip 133.59 kB）。存在一条非阻断 Vite 提示 INEFFECTIVE_DYNAMIC_IMPORT（aiClient 同时被静态/动态导入；构建成功，不影响产物）——记录为已知构建警告。
 - **偶发失败与修复（诚实记录）**：开发中第一次全量 npx vitest run 为 32 文件 / 904 项，903 通过、1 失败：tests/real-compile.test.ts 环境检测在并行 TeX 高负载下 pdflatex --version 超过 runVersionAsync 的 4000ms 硬超时导致 version undefined（可用性/路径其余断言均通过；单独运行 23/23）。**根因修复**：server/environment.ts 版本探测超时 4000ms → 9000ms（不放宽测试断言）；随后 tests/real-compile.test.ts 单独 23/23（135.32s；日志 v04-real-compile-rerun.log），全量通过。另有 editor-core 新增测试文件在 15:20–15:24 短暂造成 10 个 tsc 错误，已由其修复；最终 tsc 0。
 - **真实模型验证触发的修复**：① 工具暴露边界（allowTools:false/空允许集曾回退为全部 20 工具；现显式空集 = 无 tools/tool_choice，chat/literature-qa 9 只读，agent 20）；② 编译修复空建议（仅孤立错误 token 行允许整行删除；含正文行拒绝）；③ 写作 maxTokens 下限 800→2048（上限 4096，为推理型模型留余量）；④ 空建议/空响应以 invalid-response 返回并可重试，不伪造成功。新增 3 项回归测试（ai-chat +1、ai-compile-assist +2）。详见 §7。
+- **界面去重后的验证**：tsc 0；Vitest 929/929（84.48s）；全量 E2E 119/119（12m56.8s，V0.2 66 + V0.3 22 + V0.4 31，隔离 PASS）；截图 35 张重新生成（§10）。去重仅删除重复/失效 UI，不改后端 AI/编译/事务行为；V0.2 的 2 项旧 UI 检查按新统一入口改写、1 项检查改为断言 Dashboard 无重复侧栏，V0.3/V0.4 未改断言。
 - 无其他 flake/skip/unhandled rejection 记录；真实 DeepSeek 润色首次尝试曾出现一次空响应（重试成功），已在 §7 如实记录。
 
 ## 7. 真实模型验证状态与未验证项（重要）
@@ -192,6 +195,7 @@ V0.1–V0.3 回归（全部通过）：tests/real-compile.test.ts 23、tests/pdf
 
 ## 8. 已知限制（V0.4 摘要）
 
+- **界面去重后的边界**：左侧栏仅在 Editor（文件树/大纲/表格/图表）与 Literature（阅读队列）显示；Dashboard/Settings/Experiment/Figure/Venue/Review 为自包含全宽页面；Dashboard 不再有独立 AI 建议区，AI 快捷操作统一在右侧 AI 助手中；手动单条术语录入改为 CSV/JSON 导入或文献提取（不再有旧演示术语表表单）；旧 BilingualModal/演示术语库/ImportPdfModal 已移除；旧 V0.2/V0.3 截图与验证文档为历史记录，当前 UI/截图见 §5、§10。
 - **真实模型行为**：非确定输出；可能瞬时返回空响应/格式偏差（服务端报错/可重试/拒绝，不伪造成功）；DeepSeek 实测仅 deepseek-flash（其他模型未测）；真实模型语义正确性需用户审核；Key 仅会话内存/白名单环境变量，若在对话中共享应轮换。
 - **表格方向确认**：会话局部；apply 后重开源码表对未知列再次提示；词典外指标提示人工确认；只读表不提示。
 - **编译修复**：目标为诊断行/最小范围；无法定位行时不生成补丁；不自动安装宏包/改模板/导言区；多行/跨文件复杂修复需手动；空建议（整行删除）仅允许目标行只含错误 token（含正文会被拒绝）。
@@ -206,17 +210,56 @@ V0.1–V0.3 回归（全部通过）：tests/real-compile.test.ts 23、tests/pdf
 
 | 产物 | 路径 |
 | --- | --- |
-| Vitest 全量日志（929/929，89.60s，含真实模型触发的 3 项回归） | [docs/verification/v04-vitest.log](verification/v04-vitest.log) |
+| Vitest 全量日志（929/929，界面去重后 84.48s） | [docs/verification/v04-vitest.log](verification/v04-vitest.log) |
 | 环境探测超时修复后 real-compile 单跑（23/23） | [docs/verification/v04-real-compile-rerun.log](verification/v04-real-compile-rerun.log) |
 | V0.4 专项 E2E 日志（31/31） | [docs/verification/v04-e2e-v04only.log](verification/v04-e2e-v04only.log) |
-| 全量 E2E 日志（最新复跑 119/119，13m02.8s） | [docs/verification/v04-e2e-final.log](verification/v04-e2e-final.log) |
+| 全量 E2E 日志（界面去重后 119/119，12m56.8s） | [docs/verification/v04-e2e-final.log](verification/v04-e2e-final.log) |
 | 全量 E2E 报告（V0.2 66 / V0.3 22 / V0.4 31，隔离 PASS） | [docs/verification/v04-e2e-report.json](verification/v04-e2e-report.json) |
 | **真实模型实测记录（DeepSeek deepseek-flash，sanitized，无 Key）** | [docs/verification/v04-real-deepseek.log](verification/v04-real-deepseek.log) |
-| 构建日志 | [docs/verification/v04-build.log](verification/v04-build.log) |
-| V0.2/V0.3 截图刷新日志（25 张，3m13.4s） | [docs/verification/v04-capture-v02v03.log](verification/v04-capture-v02v03.log) |
-| V0.4 截图日志（10 张，1m40.8s） | [docs/verification/v04-capture-v04.log](verification/v04-capture-v04.log) |
+| 构建日志（界面去重后 3.69s） | [docs/verification/v04-build.log](verification/v04-build.log) |
+| V0.2/V0.3 截图刷新日志（25 张，去重后 2m47.0s） | [docs/verification/v04-capture-v02v03.log](verification/v04-capture-v02v03.log) |
+| V0.4 截图日志（10 张，去重后 1m41.4s） | [docs/verification/v04-capture-v04.log](verification/v04-capture-v04.log) |
 | V0.4 截图（10 张） | docs/screenshots/v04-*.png |
 | V0.2/V0.3 截图（25 张） | docs/screenshots/*.png |
 | AI 架构与安全边界 | [docs/AI_RESEARCH_COPILOT.md](AI_RESEARCH_COPILOT.md) |
 | 开发前检查与计划 | [docs/V04_PLAN.md](V04_PLAN.md) |
 | V0.3 验证记录（回归基线） | [docs/V03_VERIFICATION.md](V03_VERIFICATION.md) |
+
+## 10. 界面去重（V0.4.2，2026-12-15）
+
+目标：检查并删除 V0.1–V0.4 迭代中遗留的**明显重复的功能与界面**，不改变后端 AI/编译/事务/文献/术语能力，也不删除仍服务不同数据或流程的功能。先做独立只读审计（逐模块/侧栏/设置/文献/编辑器/脚本），再按“合并到唯一入口 / 移除重复或失效 UI / 隐藏自包含模块侧栏”实施。
+
+### 10.1 已删除/合并的重复项
+
+| 区域 | 删除的重复/失效 UI | 统一后的唯一入口 / 保留项 |
+| --- | --- | --- |
+| 术语 | 旧“术语库”页签（`TermBankTab`/`TermModal`/`TermRow`）、头部“术语库”按钮、Literature 侧栏“打开术语库/待审核术语/术语计数”、快捷入口 | 文献工作台只保留“文献库 / 项目术语库”；Research 菜单、命令面板、AI 引用跳转、事件桥统一打开 `project-terms`；项目术语数量随项目加载 |
+| 双语写作 | 旧 `BilingualModal`、工具栏“双语”按钮、Edit/Tools 菜单双语项、editor action/bus 与 `bilingualDrafts.ts` 预置草稿 | `AI 写作` 面板（中→英、双语互译、双语草稿、学习解释、实时翻译）+ 真实保护/试编译/确认应用 |
+| Dashboard | “AI 研究建议”区（复用 AI 助手快捷动作 ID；`AiRecommendations`/`recs.ts`/`aiBridge.ts`）、顶部重复“继续写作/论文模板”、RecentProjects 重复“从模板新建”与虚线新建卡、Dashboard 侧栏（当前项目/快捷入口/最近项目/新建/统计） | 全宽 Dashboard：Hero（继续写作/查看投稿目标）、顶部新建项目/导入 LaTeX、TemplatesStrip（全部模板）、AI 快捷操作仅在右侧助手面板；新建入口留在顶部与无项目空状态 |
+| 外层侧栏 | Settings/Experiment/Figure/Venue/Review 侧栏（分别重复设置控件、统计/列表、图列表/按钮、目标/日历/收藏、投稿/任务列表） | 仅 Editor（文件树/大纲/表格/图表）与 Literature（阅读队列）显示左栏；`SIDEBAR_MODULES`/`moduleHasSidebar` 控制；ActivityBar/StatusBar/MenuBar/CommandPalette/Ctrl+B 开关按模块禁用/隐藏 |
+| Figure | 重复“打开排版”×2（PageHeader、属性卡）与“复制 LaTeX”×1（属性卡 LaxTeX 卡） | EditorHeader 的 `figure-copy-latex`、`figure-open-layout-editor`；PageHeader 保留新建图表/导入图片 |
+| Venue | 头部重复“日历”按钮与“添加目标”按钮 | 目录页签 `venue-tab-calendar` 与目标页 `venue-target-add-cta` |
+| AI 助手 | 欢迎页重复快捷样例（与 `ai-quick-actions` 相同动作）、失效的 `eastex:ai-prompt` 桥与监听 | 统一的 `ai-quick-actions`、`ai-quick-*`；保留 copilot/compile-assist 桥 |
+| 文献局部 | 不可达的旧 `ImportPdfModal` 与 `eastex:literature-import` 事件；ReadingView 重复“提取术语”按钮；NotesView 与阅读器头部重复的状态/评分控件 | 持久化文档条 `lit-extract-terms`；阅读器头部统一状态/评分；`Import PDF` 直接触发文件选择 |
+| Smart Table | CodePanel 内重复复制按钮（与工具栏同时可见） | 工具栏 `st-copy` 单一复制入口 |
+| 死代码/死资源 | 上述组件删除；旧 `literature.terms.*`/`editor.bilingual.*`/`dashboard.ai.*`/`sidebar.*` 等 238 条失效 i18n；`modals.css` 中 `.bilingual-*` CSS；`filterTerms`/`matchesTerm`/`TERM_STATUSES`/`TermStatusFilter`；`createTerm` 客户端；旧 `projectTerms.unavailable` 文案 | 保留 API 兼容与仍被引用的键/样式 |
+
+### 10.2 明确保留（不是重复）
+
+- 参考文献元数据阅读视图（阅读/笔记/BibTeX）与 V0.4 持久化 PDF 阅读器模态：前者管理示例文献元数据/笔记/BibTeX，后者渲染项目持久化 PDF/检索/引用跳页；数据源不同。
+- “添加文献”（手动文献记录）与“导入 PDF”（持久化 PDF 知识库）：不同数据与后续操作。
+- 顶部菜单栏 / 命令面板 / 快捷入口：同一操作的常规快捷访问路径，不属于重复面板；保留 Research 菜单打开项目术语库等入口。
+- AI 助手（全局对话/工具/计划）与 AI 写作（编辑器选区改写与写作保护/试编译）：职责与交互不同。
+- Dashboard 任务/截止/文献/实验面板与各模块 Workspace：不同信息与操作；Dashboard 只去掉重复的 AI 建议区与侧栏。
+- 旧浏览器 `terms` 演示数据仍用于演示模式 AI 与上下文快照（不再有可编辑 UI）；真实项目术语以服务端 `ProjectTerminologyPanel` 为唯一可编辑来源，AI 服务端从项目库读取已确认术语。
+- 手动单条术语录入随旧演示表单移除；可通过项目术语库“导入术语（CSV/JSON）”或“从文献提取候选”完成（服务端 POST 术语 API 保留）。
+
+### 10.3 验证结果（去重后）
+
+- **独立审计**：只读审计覆盖 8 个模块、布局/侧栏、Settings、Literature、AI 助手、SmartTable、E2E/capture 脚本与文档；审计识别项均已处理，未发现其他已渲染但不可达的组件（唯一不可达的旧 `ImportPdfModal` 已删除）。
+- **代码规模**：48 个文件变更（+162 / −3,695 行），删除 9 个组件/模块文件（`TermBankTab`/`TermModal`/`TermRow`/`BilingualModal`/`bilingualDrafts`/`AiRecommendations`/`recs`/`aiBridge`/`ImportPdfModal`），删除约 238 条失效 i18n 键与旧 CSS。首屏 JS 由 1,291.54 kB 降至 1,243.53 kB（gzip 377.93 → 367.90 kB）。
+- **类型检查**：npx tsc --noEmit → 0 错误。
+- **Vitest**：33 文件 / 929 项全部通过（84.48s）；去重不改后端，单元/集成断言未修改。
+- **全量隔离 E2E**：**119 / 119 通过**（V0.2 66 + V0.3 22 + V0.4 31；12m56.8s；隔离 PASS；临时数据清理；端口释放；仓库 `.eastex` 不变）。V0.2 的旧双语/术语/模板/侧栏/AI 桥检查按新统一入口改写（数量仍 66），V0.3/V0.4 断言未改。
+- **截图**：35 张全部重新生成（V0.2/V0.3 25 张 2m47.0s；V0.4 10 张 1m41.4s；隔离 PASS）；刷新后的 `dashboard-dark.png`、`literature.png`、`figure.png`、`venue.png`、`experiment.png`、`review.png`、`settings.png` 等体现清理后的界面。
+- **走查结论**：8 个模块无横向溢出、无 console error、无 raw i18n key；Dashboard/Experiment/Figure/Venue/Review/Settings 无侧栏；Editor/Literature 侧栏与面板折叠/调宽正常；模板/导入/新建/添加目标/复制/提取术语/写作/项目术语库等关键入口仍可用。

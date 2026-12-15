@@ -1,26 +1,24 @@
 import type { RefObject } from 'react';
 import { useId } from 'react';
-import { Check, Code2, Copy, Info } from 'lucide-react';
+import { Code2, Info } from 'lucide-react';
 import { useI18n } from '@/i18n';
 import { cn } from '@/lib/cn';
-import { Badge, Button } from '@/components/ui';
+import { Badge } from '@/components/ui';
 import { CODE_FOCUS_CLASS, PANEL_CLASS } from './uiClasses';
 
 export interface CodePanelProps {
   latex: string;
-  copied: boolean;
   flash: boolean;
   codeRef: RefObject<HTMLPreElement | null>;
   sectionRef: RefObject<HTMLElement | null>;
-  onCopy: () => void;
 }
 
 /**
  * Read-only, live-generated LaTeX source panel. Includes line numbers, a horizontal
- * scroll area (with sticky gutter), line/char counts, a copy action and a target hint
- * naming main.tex. The <pre data-testid="st-code"> contains exactly the LaTeX string.
+ * scroll area (with sticky gutter), line/char counts and a target hint naming main.tex.
+ * Copying is handled by the single toolbar action (no duplicate copy button here). The <pre data-testid="st-code"> contains exactly the LaTeX string.
  */
-export function CodePanel({ latex, copied, flash, codeRef, sectionRef, onCopy }: CodePanelProps) {
+export function CodePanel({ latex, flash, codeRef, sectionRef }: CodePanelProps) {
   const { t } = useI18n();
   const headingId = useId();
   const lines = latex.split('\n');
@@ -54,18 +52,6 @@ export function CodePanel({ latex, copied, flash, codeRef, sectionRef, onCopy }:
             {t('smartTable.code.meta', { lines: lineCount, chars: charCount })}
           </span>
         </div>
-        <Button
-          size="xs"
-          variant="secondary"
-          icon={copied ? Check : Copy}
-          onClick={onCopy}
-          data-testid="st-code-copy"
-          aria-label={t('smartTable.code.copyAria')}
-          title={t('smartTable.code.copyAria')}
-          className={cn('st-btn st-btn-xs', copied && 'st-btn-ok border-ok/50')}
-        >
-          {copied ? t('smartTable.copied') : t('smartTable.copyShort')}
-        </Button>
       </div>
 
       <div className="thin-scroll relative max-h-[420px] overflow-auto bg-canvas">

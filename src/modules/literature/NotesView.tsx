@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Check, CircleAlert, Gauge, Lightbulb, Quote, Save } from 'lucide-react';
-import { Button, Segmented } from '@/components/ui';
+import { Check, CircleAlert, Lightbulb, Quote, Save } from 'lucide-react';
+import { Button } from '@/components/ui';
 import { useI18n } from '@/i18n';
 import { cn } from '@/lib/cn';
 import { formatDateTime, formatNumber } from '@/lib/format';
 import { useProjectStore } from '@/store/useProjectStore';
 import { toastSuccess } from '@/store/useToastStore';
-import type { ReadingStatus, Reference } from '@/types';
-import { RatingStars } from './RatingStars';
-import { READING_STATUSES, countWords } from './utils';
+import type { Reference } from '@/types';
+import { countWords } from './utils';
 
 interface NotesViewProps {
   reference: Reference;
@@ -81,12 +80,6 @@ export function NotesView({ reference }: NotesViewProps) {
     };
   }, [updateReference]);
 
-  const handleStatusChange = (next: ReadingStatus) => {
-    const now = new Date().toISOString();
-    updateReference(reference.id, next === 'unread' ? { status: next } : { status: next, lastReadAt: now });
-    toastSuccess(t('literature.toast.statusUpdated'), t(`literature.readingStatus.${next}`));
-  };
-
   const showEmptyHint =
     !reference.notes.trim() && !(reference.summary ?? '').trim() && !notes.trim() && !summary.trim();
 
@@ -94,46 +87,8 @@ export function NotesView({ reference }: NotesViewProps) {
     ? t('literature.notes.lastEdited', { time: formatDateTime(savedAt, locale) })
     : t('literature.notes.neverEdited');
 
-  const statusOptions = READING_STATUSES.map((status) => ({
-    value: status,
-    label: t(`literature.readingStatus.${status}`),
-  }));
-
   return (
     <div className="mx-auto w-full max-w-[760px] space-y-3.5 px-3 py-3 lg:px-4 lg:py-4">
-      {/* Reading progress: status + rating stay accessible inside the Notes tab. */}
-      <section className="rounded-lg border border-line bg-panel/50 px-3.5 py-3">
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5">
-          <div className="min-w-0">
-            <h3 className="eyebrow flex items-center gap-1.5">
-              <Gauge className="h-3 w-3" aria-hidden="true" />
-              {t('literature.notes.progressLabel')}
-            </h3>
-            <p className="mt-1 max-w-md text-[11.5px] leading-relaxed text-muted">{t('literature.notes.progressHint')}</p>
-          </div>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <div className="flex items-center gap-2">
-              <span className="eyebrow">{t('literature.reader.statusLabel')}</span>
-              <Segmented
-                options={statusOptions}
-                value={reference.status}
-                onChange={handleStatusChange}
-                size="sm"
-                ariaLabel={t('literature.reader.statusLabel')}
-              />
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className="eyebrow">{t('literature.reader.ratingLabel')}</span>
-              <RatingStars
-                value={reference.rating}
-                onChange={(next) => updateReference(reference.id, { rating: next })}
-                showValue
-              />
-            </div>
-          </div>
-        </div>
-      </section>
-
       {showEmptyHint ? (
         <div className="flex items-start gap-2.5 rounded-lg border border-dashed border-line-strong bg-surface/40 px-3.5 py-2.5">
           <Lightbulb className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warn" aria-hidden="true" />

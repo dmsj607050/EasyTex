@@ -58,8 +58,6 @@ interface ReferenceReaderProps {
   linkedDocMissing?: boolean;
   onOpenPersistedDoc?: (page?: number) => void;
   onRetryUpload?: () => void;
-  onExtractDoc?: () => void;
-  extractingDoc?: boolean;
 }
 
 const READER_TABS: Array<{ id: ReaderTab; icon: typeof BookOpen; labelKey: string }> = [
@@ -80,8 +78,6 @@ export function ReferenceReader({
   linkedDocMissing = false,
   onOpenPersistedDoc,
   onRetryUpload,
-  onExtractDoc,
-  extractingDoc = false,
 }: ReferenceReaderProps) {
   const { t, locale } = useI18n();
   const copy = useCopyAction();
@@ -515,8 +511,6 @@ export function ReferenceReader({
                 linkedDocMissing={linkedDocMissing}
                 onOpenPersistedDoc={onOpenPersistedDoc}
                 onRetryUpload={onRetryUpload}
-                onExtractDoc={onExtractDoc}
-                extractingDoc={extractingDoc}
               />
             </div>
           ) : (
@@ -534,8 +528,6 @@ export function ReferenceReader({
                 linkedDocMissing={linkedDocMissing}
                 onOpenPersistedDoc={onOpenPersistedDoc}
                 onRetryUpload={onRetryUpload}
-                onExtractDoc={onExtractDoc}
-                extractingDoc={extractingDoc}
               />
             </div>
           )

@@ -287,15 +287,6 @@ export default function FigureWorkspace() {
               >
                 {t('figure.actions.importImage')}
               </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                icon={LayoutGrid}
-                onClick={handleOpenLayout}
-                data-testid="figure-open-layout"
-              >
-                {t('figure.actions.openLayout')}
-              </Button>
             </>
           }
         />
@@ -385,8 +376,6 @@ export default function FigureWorkspace() {
                         figure={selected}
                         isDemo={isDemo}
                         onPatch={handlePatch}
-                        onOpenLayout={handleOpenLayout}
-                        onCopyLatex={handleCopyLatex}
                         onRequestDelete={() => setDeleteTarget(selected)}
                       />
                     </div>

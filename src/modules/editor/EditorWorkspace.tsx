@@ -40,7 +40,6 @@ import type { PdfSyncTarget } from './RealPdfPreview';
 import { CompileLogPanel } from './CompileLogPanel';
 import { FindReplaceBar } from './FindReplaceBar';
 import { FormulaModal } from './FormulaModal';
-import { BilingualModal } from './BilingualModal';
 import { FigureLayoutStudio } from './FigureLayoutStudio';
 import { SmartTable } from './smart-table/SmartTable';
 import { SourceTableEditor } from './smart-table/SourceTableEditor';
@@ -57,7 +56,6 @@ import {
 } from './editorBus';
 import {
   endDocumentInsertionOffset,
-  escapeProseForLatex,
   insertSnippetAtOffset,
   offsetFromLineColumn,
   replaceTableMarkerBlock,
@@ -75,8 +73,8 @@ type EditorMode = EditorUiState['mode'];
  * EasyTex Editor workspace — the center pane of the Paper Editor module.
  *
  * Owns the document tab bar, toolbar, source/visual/split views, demo PDF
- * preview, compile log dock, find & replace, formula & bilingual modals and
- * the figure layout studio. The lead's left sidebar handles the file tree and
+ * preview, compile log dock, find & replace, formula modal, the V0.4 AI writing
+ * drawer and the figure layout studio. The lead's left sidebar handles the file tree and
  * the global AI panel sits on the right; this component coordinates with both
  * through the shared stores and the editor command bus.
  */
@@ -110,7 +108,6 @@ export default function EditorWorkspace() {
   const consumeReveal = useEditorStore((state) => state.consumeReveal);
 
   const [formulaOpen, setFormulaOpen] = useState(false);
-  const [bilingualOpen, setBilingualOpen] = useState(false);
   const [syncTarget, setSyncTarget] = useState<PdfSyncTarget | null>(null);
   const [reverseBusy, setReverseBusy] = useState(false);
   const [trustOpen, setTrustOpen] = useState(false);
@@ -210,7 +207,6 @@ export default function EditorWorkspace() {
     if (prevProjectRef.current === activeProjectId) return;
     prevProjectRef.current = activeProjectId;
     setFormulaOpen(false);
-    setBilingualOpen(false);
     setMaximize('none');
     if (aiWritingOpenRef.current) closeAiWritingRef.current();
     suppressFindCloseRef.current = false;
@@ -918,7 +914,7 @@ export default function EditorWorkspace() {
     };
   }, [activeProjectId, t]);
 
-  /* ----------------------------- Formula & bilingual ----------------------------- */
+  /* ----------------------------- Formula ----------------------------- */
 
   const formulaTargetDoc = activeFileDoc ?? mainDoc ?? null;
 
@@ -934,24 +930,6 @@ export default function EditorWorkspace() {
         projectId: activeProjectId,
         documentId: target.id,
         code: snippet,
-        mode: 'cursor',
-      });
-    },
-    [activeFileDoc, activeProjectId, mainDoc, t],
-  );
-
-  const handleBilingualInsert = useCallback(
-    (english: string) => {
-      const target = mainDoc ?? activeFileDoc;
-      if (!target) {
-        toastWarning(t('editor.bilingual.noTargetNote'));
-        return;
-      }
-      setBilingualOpen(false);
-      useEditorStore.getState().requestInsert({
-        projectId: activeProjectId,
-        documentId: target.id,
-        code: escapeProseForLatex(english),
         mode: 'cursor',
       });
     },
@@ -1083,7 +1061,6 @@ export default function EditorWorkspace() {
     if (document.querySelector('[role="dialog"]')) return;
     if (action === 'find') openFindRef.current();
     else if (action === 'formula') setFormulaOpen(true);
-    else if (action === 'bilingual') setBilingualOpen(true);
     else if (action === 'compile') void triggerCompileRef.current();
   }, []);
 
@@ -1364,7 +1341,6 @@ export default function EditorWorkspace() {
         onSave={handleSave}
         onFind={openFind}
         onFormula={() => setFormulaOpen(true)}
-        onBilingual={() => setBilingualOpen(true)}
         onOpenTable={handleOpenTable}
         onOpenLayout={handleOpenLayout}
         onCompile={handleCompileClick}
@@ -1647,13 +1623,6 @@ export default function EditorWorkspace() {
         onClose={() => setFormulaOpen(false)}
         targetDoc={formulaTargetDoc}
         onInsert={handleFormulaInsert}
-      />
-      <BilingualModal
-        open={bilingualOpen}
-        onClose={() => setBilingualOpen(false)}
-        projectId={activeProjectId}
-        mainDoc={mainDoc ?? null}
-        onInsertEnglish={handleBilingualInsert}
       />
       <Modal
         open={trustOpen}

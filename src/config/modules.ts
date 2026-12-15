@@ -41,3 +41,14 @@ export const MODULE_META: Record<ModuleId, ModuleMeta> = {
 };
 
 export const PRIMARY_MODULES: ModuleId[] = MODULE_ORDER.filter((id) => id !== 'settings');
+
+/**
+ * Modules whose left sidebar adds unique navigation/content. Other modules are
+ * self-contained (their workspace already shows the same projects, lists or
+ * settings), so the shell hides the outer sidebar there to avoid duplicate UI.
+ */
+export const SIDEBAR_MODULES: ModuleId[] = ['editor', 'literature'];
+
+export function moduleHasSidebar(moduleId: ModuleId): boolean {
+  return SIDEBAR_MODULES.includes(moduleId);
+}

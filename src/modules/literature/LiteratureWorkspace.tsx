@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react';
-import { Languages, LibraryBig, Plus, Sparkles, Upload } from 'lucide-react';
+import { LibraryBig, Plus, Sparkles, Upload } from 'lucide-react';
 import type {
   LiteratureDocument,
   LiteratureExtractTermsResponse,
@@ -31,11 +31,9 @@ import type { Reference } from '@/types';
 import { AddReferenceModal } from './AddReferenceModal';
 import { registerLiteratureEventHandler } from './eventBuffer';
 import { useElementWidth } from './hooks';
-import { ImportPdfModal } from './ImportPdfModal';
 import { LibraryTab } from './LibraryTab';
 import { LiteraturePdfReader } from './LiteraturePdfReader';
 import { ProjectTerminologyPanel } from './ProjectTerminologyPanel';
-import { TermBankTab } from './TermBankTab';
 import type { PdfUploadState } from './ReadingView';
 import {
   DEFAULT_LIBRARY_FILTERS,
@@ -63,7 +61,6 @@ export default function LiteratureWorkspace() {
   const { t } = useI18n();
   const activeProjectId = useAppStore((s) => s.activeProjectId);
   const allRefs = useProjectStore((s) => s.references);
-  const allTerms = useProjectStore((s) => s.terms);
   const projects = useProjectStore((s) => s.projects);
   const addReference = useProjectStore((s) => s.addReference);
   const updateReference = useProjectStore((s) => s.updateReference);
@@ -72,10 +69,6 @@ export default function LiteratureWorkspace() {
   const projectRefs = useMemo(
     () => allRefs.filter((ref) => ref.projectId === activeProjectId),
     [allRefs, activeProjectId],
-  );
-  const projectTerms = useMemo(
-    () => allTerms.filter((term) => term.projectId === activeProjectId),
-    [allTerms, activeProjectId],
   );
 
   const [rootRef, width] = useElementWidth<HTMLDivElement>();
@@ -86,7 +79,6 @@ export default function LiteratureWorkspace() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showReader, setShowReader] = useState(false);
   const [addRefOpen, setAddRefOpen] = useState(false);
-  const [importHintOpen, setImportHintOpen] = useState(false);
   const [pdfUrls, setPdfUrls] = useState<Record<string, string>>({});
 
   /* ------------------------- V0.4 persisted literature state ------------------------- */
@@ -281,7 +273,6 @@ export default function LiteratureWorkspace() {
     setSelectedId(null);
     setShowReader(false);
     setAddRefOpen(false);
-    setImportHintOpen(false);
     /* V0.4 resets */
     setDocs([]);
     docsRef.current = [];
@@ -310,12 +301,11 @@ export default function LiteratureWorkspace() {
     void refreshDocs(activeProjectId);
   }, [activeProjectId, refreshDocs]);
 
-  /* Lazy-load the project terminology bank the first time its tab is opened. */
+  /* Load the project terminology bank for the active project (header count + tab). */
   useEffect(() => {
-    if (activeTab !== 'project-terms') return;
     if (termBankLoadedFor === activeProjectId) return;
     void refreshTermBank(activeProjectId);
-  }, [activeTab, activeProjectId, termBankLoadedFor, refreshTermBank]);
+  }, [activeProjectId, termBankLoadedFor, refreshTermBank]);
 
   /* Keep the selection valid as filters change; auto-select the first visible reference. */
   useEffect(() => {
@@ -360,7 +350,6 @@ export default function LiteratureWorkspace() {
         }
       }
       if (payload.addRef) setAddRefOpen(true);
-      if (payload.importHint) setImportHintOpen(true);
       if (payload.open) {
         setActiveTab('library');
         void openLiteratureRef.current(payload.open);
@@ -418,7 +407,7 @@ export default function LiteratureWorkspace() {
   const handleTabKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
     event.preventDefault();
-    const order: WorkspaceTab[] = ['library', 'project-terms', 'terms'];
+    const order: WorkspaceTab[] = ['library', 'project-terms'];
     const index = order.indexOf(activeTab);
     const delta = event.key === 'ArrowRight' ? 1 : -1;
     const next = order[(index + delta + order.length) % order.length];
@@ -628,7 +617,6 @@ export default function LiteratureWorkspace() {
 
     addReference(ref);
     uploadFilesRef.current.set(ref.id, { file, name: file.name });
-    setImportHintOpen(false);
     setActiveTab('library');
     setFilters(DEFAULT_LIBRARY_FILTERS);
     setSelectedId(ref.id);
@@ -658,11 +646,6 @@ export default function LiteratureWorkspace() {
     },
     [t, uploadPdfForRef],
   );
-
-  const handleImportChoose = () => {
-    pdfInputRef.current?.click();
-    setImportHintOpen(false);
-  };
 
   /* ------------------------- V0.4 persisted docs: open / delete ------------------------- */
 
@@ -1001,12 +984,6 @@ export default function LiteratureWorkspace() {
     [refreshTermBank, termBankTerms.length],
   );
 
-  const handleLegacyTermSynced = useCallback(() => {
-    if (termBankLoadedFor === useAppStore.getState().activeProjectId) {
-      void refreshTermBank(undefined, { silent: true });
-    }
-  }, [refreshTermBank, termBankLoadedFor]);
-
   const handleOpenTermSource = useCallback(
     (detail: { literatureId?: string; page?: number }) => {
       setActiveTab('library');
@@ -1049,7 +1026,6 @@ export default function LiteratureWorkspace() {
       count: projectTermsCount,
       ariaKey: 'literature.tabs.projectTermsAria',
     },
-    { id: 'terms', label: t('literature.tabs.terms'), icon: Languages, count: projectTerms.length, ariaKey: 'literature.tabs.termsAria' },
   ];
 
   const kbPanelProps = {
@@ -1120,7 +1096,7 @@ export default function LiteratureWorkspace() {
                   <span className="max-w-[180px] truncate">{project?.name ?? t('literature.noProject')}</span>
                 </span>
                 <span data-testid="lit-counts" className="text-[11.5px] tabular-nums text-muted">
-                  {t('literature.counts', { refs: projectRefs.length, terms: projectTerms.length })}
+                  {t('literature.counts', { refs: projectRefs.length, terms: projectTermsCount ?? 0 })}
                 </span>
                 {hasDemoContent ? (
                   <Badge variant="warn" size="xs" dot>
@@ -1149,16 +1125,6 @@ export default function LiteratureWorkspace() {
                   onClick={() => setAddRefOpen(true)}
                 >
                   {t('literature.actions.addReference')}
-                </Button>
-                <Button
-                  variant={activeTab === 'terms' ? 'subtle' : 'ghost'}
-                  size="sm"
-                  icon={Languages}
-                  data-testid="lit-open-terms"
-                  active={activeTab === 'terms'}
-                  onClick={() => handleTabSelect('terms')}
-                >
-                  {t('literature.actions.openTerms')}
                 </Button>
               </>
             }
@@ -1262,13 +1228,11 @@ export default function LiteratureWorkspace() {
               persistedDocs={docs}
               uploadStateByRef={uploadStateByRef}
               uploadErrorByRef={uploadErrorByRef}
-              extractingDocId={extractingDocId}
               onOpenPersistedDoc={handleOpenDocFromList}
               onRetryUpload={handleRetryUpload}
-              onExtractDoc={handleExtractDoc}
             />
           </div>
-        ) : activeTab === 'project-terms' ? (
+        ) : (
           <div
             id="lit-panel-project-terms"
             data-testid="lit-panel-project-terms"
@@ -1294,23 +1258,6 @@ export default function LiteratureWorkspace() {
               onGoLibrary={() => handleTabSelect('library')}
             />
           </div>
-        ) : (
-          <div
-            id="lit-panel-terms"
-            data-testid="lit-panel-terms"
-            role="tabpanel"
-            aria-labelledby="lit-tab-terms"
-            className="flex min-h-0 flex-1 flex-col"
-          >
-            <TermBankTab
-              key={activeProjectId}
-              projectId={activeProjectId}
-              terms={projectTerms}
-              references={projectRefs}
-              compact={compact}
-              onProjectBankChanged={handleLegacyTermSynced}
-            />
-          </div>
         )}
       </div>
 
@@ -1320,13 +1267,6 @@ export default function LiteratureWorkspace() {
         existingRefs={projectRefs}
         allTags={allTags}
         onSubmit={handleCreateReference}
-      />
-
-      {/* Import hints for the shell's "Import PDF" menu action */}
-      <ImportPdfModal
-        open={importHintOpen}
-        onClose={() => setImportHintOpen(false)}
-        onChoose={handleImportChoose}
       />
 
       {/* V0.4 real PDF reader modal for persisted project literature */}

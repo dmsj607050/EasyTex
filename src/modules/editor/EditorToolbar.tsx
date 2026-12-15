@@ -4,7 +4,6 @@ import {
   Columns2,
   Crosshair,
   Eye,
-  Languages,
   LayoutPanelTop,
   Maximize2,
   Minimize2,
@@ -43,7 +42,6 @@ interface EditorToolbarProps {
   onSave: () => void;
   onFind: () => void;
   onFormula: () => void;
-  onBilingual: () => void;
   onOpenTable: () => void;
   onOpenLayout: () => void;
   onCompile: () => void;
@@ -68,7 +66,7 @@ interface EditorToolbarProps {
 const MODE_TEST_IDS = ['editor-mode-source', 'editor-mode-visual', 'editor-mode-split'];
 
 /**
- * Compact editor toolbar: mode switch, save/find/formula/bilingual tools,
+ * Compact editor toolbar: mode switch, save/find/formula tools,
  * Smart Table & Layout Studio shortcuts and the primary demo Compile button.
  * Shortcut hints come from app settings and are only shown while enabled.
  */
@@ -84,7 +82,6 @@ export function EditorToolbar({
   onSave,
   onFind,
   onFormula,
-  onBilingual,
   onOpenTable,
   onOpenLayout,
   onCompile,
@@ -218,17 +215,6 @@ export function EditorToolbar({
       >
         <span className="ed-tb-label">{t('editor.toolbar.formula')}</span>
         {formulaCombo ? <Kbd className="ed-tb-kbd ed-kbd-hint">{compactCombo(formulaCombo)}</Kbd> : null}
-      </Button>
-
-      <Button
-        size="xs"
-        variant="ghost"
-        icon={Languages}
-        onClick={onBilingual}
-        title={t('editor.toolbar.bilingualTitle')}
-        data-testid="editor-bilingual"
-      >
-        <span className="ed-tb-label">{t('editor.toolbar.bilingual')}</span>
       </Button>
 
       <Button

@@ -395,10 +395,6 @@ export interface TermInput {
   origin?: TermRecord['origin'];
 }
 
-export function createTerm(projectId: string, input: TermInput): Promise<{ term: TermRecord; terms: TermRecord[] }> {
-  return sendJson('POST', AI + '/projects/' + enc(projectId) + '/terms', input);
-}
-
 export function updateTerm(projectId: string, termId: string, patch: TermInput & { version?: number }): Promise<{ term: TermRecord; terms: TermRecord[] }> {
   return sendJson('PATCH', AI + '/projects/' + enc(projectId) + '/terms/' + enc(termId), patch);
 }

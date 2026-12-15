@@ -4,7 +4,6 @@ export interface LiteratureEventPayload {
   tab?: WorkspaceTab;
   selectId?: string;
   addRef?: boolean;
-  importHint?: boolean;
   /** V0.4: open the persisted PDF reader (or select the reference) at a page. */
   open?: LiteratureOpenDetail;
 }
@@ -19,8 +18,8 @@ interface BufferState {
 
 const GLOBAL_KEY = '__eastexLiteratureEventBuffer';
 
-/** Tabs accepted from `eastex:literature-tab` (legacy demo term bank + V0.4 project terms). */
-const KNOWN_TABS: WorkspaceTab[] = ['library', 'terms', 'project-terms'];
+/** Tabs accepted from `eastex:literature-tab` (V0.4 project term bank; legacy 'terms' events map to it). */
+const KNOWN_TABS: WorkspaceTab[] = ['library', 'project-terms'];
 
 function getState(): BufferState | null {
   if (typeof window === 'undefined') return null;
@@ -57,7 +56,7 @@ function normalizeOpenDetail(raw: unknown): LiteratureOpenDetail | null {
 }
 
 function hasPending(pending: LiteratureEventPayload): boolean {
-  return Boolean(pending.tab || pending.selectId || pending.addRef || pending.importHint || pending.open);
+  return Boolean(pending.tab || pending.selectId || pending.addRef || pending.open);
 }
 
 /**
@@ -75,14 +74,14 @@ export function bindLiteratureEvents(): void {
 
   window.addEventListener('eastex:literature-tab', (event) => {
     const tab = (event as CustomEvent<{ tab?: string }>).detail?.tab;
-    if (tab && (KNOWN_TABS as string[]).includes(tab)) deliver({ tab: tab as WorkspaceTab });
+    if (tab === 'terms') deliver({ tab: 'project-terms' });
+    else if (tab && (KNOWN_TABS as string[]).includes(tab)) deliver({ tab: tab as WorkspaceTab });
   });
   window.addEventListener('eastex:literature-select', (event) => {
     const id = (event as CustomEvent<{ id?: string }>).detail?.id;
     if (id) deliver({ selectId: id });
   });
   window.addEventListener('eastex:literature-add', () => deliver({ addRef: true }));
-  window.addEventListener('eastex:literature-import', () => deliver({ importHint: true }));
   window.addEventListener('eastex:literature-open', (event) => {
     const open = normalizeOpenDetail((event as CustomEvent<unknown>).detail);
     if (open) deliver({ open });

@@ -104,8 +104,6 @@ const QUICK_ACTIONS: QuickActionDef[] = [
   { id: 'nextSteps', labelKey: 'ai.quick.nextSteps', promptKey: 'ai.quick.nextStepsPrompt', icon: ListChecks },
 ];
 
-const WELCOME_SAMPLES = ['termAudit', 'experimentAnalysis', 'nextSteps'];
-
 function renderInline(text: string): ReactNode[] {
   const nodes: ReactNode[] = [];
   const regex = /(\*\*[^*]+\*\*|`[^`]+`)/g;
@@ -475,7 +473,6 @@ function hasRealAssistantContent(message: AiUiMessage): boolean {
 /* ========================================================================== */
 
 type AiBridgeEvent =
-  | { type: 'prompt'; detail: { prompt?: string; quickActionId?: string } }
   | { type: 'copilot'; detail: CopilotDetail }
   | { type: 'compile-assist'; detail: CompileAssistDetail };
 
@@ -515,11 +512,6 @@ function ensureAiBridgeBound(): void {
     }
     current.pending = [...current.pending.filter((item) => item.type !== event.type), event].slice(-6);
   };
-  window.addEventListener('eastex:ai-prompt', (event) => {
-    const detail = (event as CustomEvent<{ prompt?: string; quickActionId?: string }>).detail;
-    if (!detail?.prompt) return;
-    deliver({ type: 'prompt', detail });
-  });
   window.addEventListener('eastex:ai-copilot', (event) => {
     const detail = (event as CustomEvent<CopilotDetail>).detail;
     if (!detail || typeof detail !== 'object') return;
@@ -740,7 +732,7 @@ export function AIAssistant() {
         break;
       case 'term':
         navigateTo('literature');
-        dispatchLiteratureEvent({ tab: 'terms' });
+        dispatchLiteratureEvent({ tab: 'project-terms' });
         break;
       case 'venue':
         navigateTo('venue');
@@ -801,7 +793,7 @@ export function AIAssistant() {
       }
       if (module === 'literature') {
         navigateTo('literature');
-        const tab = action.id === 'open-terms' || action.id === 'open-term-bank' ? 'terms' : 'library';
+        const tab = action.id === 'open-terms' || action.id === 'open-term-bank' ? 'project-terms' : 'library';
         dispatchLiteratureEvent({ tab });
         return;
       }
@@ -1319,29 +1311,6 @@ export function AIAssistant() {
   }, [demoMode, pickerMode]);
 
   /* ----------------------------- event handlers (fed by the module bridge) ----------------------------- */
-  const handlePromptEvent = useCallback(
-    (detail: { prompt?: string; quickActionId?: string }) => {
-      if (!detail?.prompt) return;
-      useAppStore.getState().toggleAi(true);
-      updateMode('agent');
-      updateSelection(null);
-      updateDiagnostic(null);
-      updateLiteratureIds([]);
-      window.setTimeout(
-        () =>
-          void sendRef.current(detail.prompt ?? '', {
-            quickActionId: detail.quickActionId,
-            mode: 'agent',
-            selection: null,
-            diagnostic: null,
-            literatureIds: [],
-          }),
-        60,
-      );
-    },
-    [updateDiagnostic, updateLiteratureIds, updateMode, updateSelection],
-  );
-
   const handleCopilotEvent = useCallback(
     (detail: CopilotDetail) => {
       if (!detail || typeof detail !== 'object') return;
@@ -1430,8 +1399,7 @@ export function AIAssistant() {
   useEffect(() => {
     const bridge = getAiBridge();
     const handler = (bridgeEvent: AiBridgeEvent) => {
-      if (bridgeEvent.type === 'prompt') handlePromptEvent(bridgeEvent.detail);
-      else if (bridgeEvent.type === 'copilot') handleCopilotEvent(bridgeEvent.detail);
+      if (bridgeEvent.type === 'copilot') handleCopilotEvent(bridgeEvent.detail);
       else handleCompileAssistEvent(bridgeEvent.detail);
     };
     bridge.handler = handler;
@@ -1455,7 +1423,7 @@ export function AIAssistant() {
       const current = getAiBridge();
       if (current.handler === handler) current.handler = null;
     };
-  }, [handleCompileAssistEvent, handleCopilotEvent, handlePromptEvent]);
+  }, [handleCompileAssistEvent, handleCopilotEvent]);
 
   /* ----------------------------- scroll on new content ----------------------------- */
   useEffect(() => {
@@ -1878,26 +1846,6 @@ export function AIAssistant() {
                   {t('ai.welcomeRealHint', { status: statusLabel })}
                 </p>
               ) : null}
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                {WELCOME_SAMPLES.map((id) => {
-                  const qa = quickActions.find((x) => x.id === id);
-                  if (!qa) return null;
-                  const Icon = qa.icon;
-                  return (
-                    <button
-                      key={id}
-                      type="button"
-                      data-testid={'ai-welcome-sample-' + id}
-                      disabled={pending}
-                      onClick={() => handleQuick(id)}
-                      className="inline-flex h-7 items-center gap-1.5 rounded-md border border-line bg-surface px-2 text-[11px] text-ink-2 transition-colors hover:border-accent-line hover:text-accent disabled:opacity-50"
-                    >
-                      <Icon className="h-3 w-3" aria-hidden="true" />
-                      {qa.label}
-                    </button>
-                  );
-                })}
-              </div>
             </div>
           ) : (
             <div className="space-y-3 pt-2">

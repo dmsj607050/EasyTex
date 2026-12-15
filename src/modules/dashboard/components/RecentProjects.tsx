@@ -1,4 +1,4 @@
-import { ArrowRight, ArrowUpRight, FolderKanban, Plus } from 'lucide-react';
+import { ArrowUpRight, FolderKanban, Plus } from 'lucide-react';
 import { Badge, Button, EmptyState, ProgressBar } from '@/components/ui';
 import { useI18n } from '@/i18n';
 import { cn } from '@/lib/cn';
@@ -7,7 +7,7 @@ import { navigateTo, switchProject } from '@/lib/navigation';
 import { useAppStore } from '@/store/useAppStore';
 import type { Project } from '@/types';
 import { AvatarStack } from './atoms';
-import { ActionLink, DemoTag } from './Panel';
+import { DemoTag } from './Panel';
 import { PROJECT_STATUS_META, clampPct } from '../helpers';
 
 interface RecentProjectsProps {
@@ -41,13 +41,6 @@ export function RecentProjects({ projects, activeProjectId }: RecentProjectsProp
             <DemoTag label={t('dashboard.recent.demo')} tooltip={t('dashboard.demo.tooltip')} />
           ) : null}
         </div>
-        <ActionLink
-          iconRight={ArrowRight}
-          onClick={() => setDialog('templates')}
-          data-testid="dashboard-recent-templates"
-        >
-          {t('dashboard.recent.templates')}
-        </ActionLink>
       </div>
 
       {sorted.length === 0 ? (
@@ -78,23 +71,6 @@ export function RecentProjects({ projects, activeProjectId }: RecentProjectsProp
               onOpen={openProject}
             />
           ))}
-          <button
-            type="button"
-            onClick={() => setDialog('new-project')}
-            data-testid="dashboard-recent-new-project"
-            aria-label={t('dashboard.recent.newAria')}
-            className={cn(
-              'group flex min-h-[132px] min-w-0 flex-col items-start justify-center gap-1.5 rounded-lg border border-dashed border-line-strong bg-surface/40 p-3 text-left transition-colors',
-              'hover:border-accent-line hover:bg-accent-softer',
-              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas',
-            )}
-          >
-            <span className="mb-1 grid h-7 w-7 place-items-center rounded-md border border-line bg-surface-2 text-muted transition-colors group-hover:border-accent-line/60 group-hover:bg-accent-soft group-hover:text-accent">
-              <Plus className="h-4 w-4" aria-hidden="true" />
-            </span>
-            <span className="text-[12.5px] font-semibold text-ink">{t('dashboard.recent.newTitle')}</span>
-            <span className="text-[11px] leading-snug text-muted">{t('dashboard.recent.newDesc')}</span>
-          </button>
         </div>
       )}
     </section>

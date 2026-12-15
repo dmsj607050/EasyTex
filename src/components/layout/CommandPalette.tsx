@@ -41,6 +41,7 @@ import { navigateTo, openDocumentTab, openLayoutTab, openTableTab, switchProject
 import { openFirstSmartTable, saveAllWithToast, triggerEditorAction } from '@/lib/editorActions';
 import { ensureProjectEditorTabs, findMainDocument } from '@/lib/sourceInsert';
 import { dispatchLiteratureEvent } from '@/lib/eventBridge';
+import { moduleHasSidebar } from '@/config/modules';
 
 interface PaletteRow {
   id: string;
@@ -68,6 +69,7 @@ export function CommandPalette() {
   const open = useAppStore((s) => s.paletteOpen);
   const setPaletteOpen = useAppStore((s) => s.setPaletteOpen);
   const activeProjectId = useAppStore((s) => s.activeProjectId);
+  const activeModule = useAppStore((s) => s.activeModule);
   const settings = useAppStore((s) => s.settings);
   const projects = useProjectStore((s) => s.projects);
   const documents = useProjectStore((s) => s.documents);
@@ -83,7 +85,7 @@ export function CommandPalette() {
     setPaletteOpen(false);
   }, [setPaletteOpen]);
 
-  const dispatchLiteratureTab = (tab: 'library' | 'terms') => {
+  const dispatchLiteratureTab = (tab: 'library' | 'project-terms') => {
     navigateTo('literature');
     dispatchLiteratureEvent({ tab });
   };
@@ -101,6 +103,7 @@ export function CommandPalette() {
   const commands = useMemo<CommandDef[]>(() => {
     const sc = (key: keyof typeof settings.shortcuts) =>
       settings.shortcutsEnabled ? prettyCombo(settings.shortcuts[key]) : undefined;
+    const supportsSidebar = moduleHasSidebar(activeModule);
     return [
       { id: 'nav-dashboard', labelKey: 'palette.openDashboard', icon: LayoutDashboard, group: 'navigation', keywords: 'home dashboard 首页', run: () => navigateTo('dashboard') },
       { id: 'nav-editor', labelKey: 'palette.openEditor', icon: SquarePen, group: 'navigation', keywords: 'editor paper latex 编辑 论文', run: () => navigateTo('editor') },
@@ -112,7 +115,9 @@ export function CommandPalette() {
       { id: 'nav-settings', labelKey: 'palette.openSettings', icon: Settings, group: 'navigation', keywords: 'settings preferences 设置', run: () => navigateTo('settings') },
       { id: 'act-theme', labelKey: 'palette.toggleTheme', icon: SunMoon, group: 'actions', shortcut: sc('toggleTheme'), keywords: 'theme dark light 主题 深色 浅色', run: () => useAppStore.getState().toggleTheme() },
       { id: 'act-ai', labelKey: 'palette.toggleAi', icon: Sparkles, group: 'actions', shortcut: sc('toggleAi'), keywords: 'ai assistant panel 助手', run: () => useAppStore.getState().toggleAi() },
-      { id: 'act-sidebar', labelKey: 'palette.toggleSidebar', icon: PanelLeft, group: 'actions', shortcut: sc('toggleSidebar'), keywords: 'sidebar panel 侧栏', run: () => useAppStore.getState().toggleSidebar() },
+      ...(supportsSidebar
+        ? [{ id: 'act-sidebar', labelKey: 'palette.toggleSidebar', icon: PanelLeft, group: 'actions' as const, shortcut: sc('toggleSidebar'), keywords: 'sidebar panel 侧栏', run: () => useAppStore.getState().toggleSidebar() }]
+        : []),
       { id: 'act-lang', labelKey: 'palette.toggleLanguage', icon: Languages, group: 'actions', keywords: 'language chinese english 语言 中文', run: () => useAppStore.getState().setLocale(useAppStore.getState().settings.locale === 'zh' ? 'en' : 'zh') },
       { id: 'act-new-project', labelKey: 'palette.newProject', icon: FilePlus2, group: 'actions', keywords: 'new project 新建 项目', run: () => useAppStore.getState().setDialog('new-project') },
       { id: 'act-import', labelKey: 'palette.importLatex', icon: Upload, group: 'actions', keywords: 'import latex 导入', run: () => useAppStore.getState().setDialog('import-latex') },
@@ -121,12 +126,12 @@ export function CommandPalette() {
       { id: 'act-compile', labelKey: 'palette.compile', icon: Play, group: 'actions', shortcut: sc('compile'), keywords: 'compile build latex 编译 构建', run: () => triggerEditorAction('compile') },
       { id: 'act-table', labelKey: 'palette.openTable', icon: Table2, group: 'actions', keywords: 'table smart table 表格', run: () => openFirstSmartTable(activeProjectId) },
       { id: 'act-layout', labelKey: 'palette.openLayout', icon: PanelTop, group: 'actions', keywords: 'layout figure properties 排版 图表', run: () => openLayoutTab(activeProjectId) },
-      { id: 'act-terms', labelKey: 'sidebar.openTerms', icon: BookMarked, group: 'actions', keywords: 'term terminology 术语', run: () => dispatchLiteratureTab('terms') },
+      { id: 'act-terms', labelKey: 'sidebar.openTerms', icon: BookMarked, group: 'actions', keywords: 'term terminology 术语', run: () => dispatchLiteratureTab('project-terms') },
       { id: 'act-add-ref', labelKey: 'menu.newLiterature', icon: FileCode2, group: 'actions', keywords: 'reference add literature 添加文献', run: () => dispatchLiteratureAdd() },
       { id: 'act-shortcuts', labelKey: 'palette.shortcuts', icon: Keyboard, group: 'actions', keywords: 'keyboard shortcuts 快捷键', run: () => useAppStore.getState().setDialog('shortcuts') },
       { id: 'act-about', labelKey: 'palette.about', icon: MessageSquare, group: 'actions', keywords: 'about prototype 关于 原型', run: () => useAppStore.getState().setDialog('about') },
     ];
-  }, [settings.shortcuts, settings.shortcutsEnabled, activeProjectId]);
+  }, [settings.shortcuts, settings.shortcutsEnabled, activeProjectId, activeModule]);
 
   const rows = useMemo<PaletteRow[]>(() => {
     const q = query.trim().toLowerCase();

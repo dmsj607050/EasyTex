@@ -54,7 +54,7 @@ export function clearAllPendingSourceCommands(): void {
 /* Workspace action events ('eastex:editor-action')                    */
 /* ------------------------------------------------------------------ */
 
-export type EditorActionName = 'find' | 'formula' | 'bilingual' | 'compile';
+export type EditorActionName = 'find' | 'formula' | 'compile';
 
 const actionListeners = new Set<(action: EditorActionName) => void>();
 const pendingActions: EditorActionName[] = [];
@@ -70,7 +70,7 @@ export function ensureEditorActionBridge(): void {
   actionBridgeInstalled = true;
   window.addEventListener('eastex:editor-action', (event) => {
     const action = (event as CustomEvent<{ action?: string } | undefined>).detail?.action;
-    if (action !== 'find' && action !== 'formula' && action !== 'bilingual' && action !== 'compile') return;
+    if (action !== 'find' && action !== 'formula' && action !== 'compile') return;
     if (actionListeners.size === 0) {
       pendingActions.push(action);
       if (pendingActions.length > 4) pendingActions.shift();
