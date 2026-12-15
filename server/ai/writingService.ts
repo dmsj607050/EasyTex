@@ -64,7 +64,7 @@ export const MAX_INSTRUCTION_CHARS = 4_000;
 export const MAX_LITERATURE_CHARS = 2_800;
 export const MAX_CANDIDATE_DRAFTS = 200;
 export const BILINGUAL_STORE_VERSION = 1;
-const MAX_MODEL_TOKENS_MIN = 800;
+const MAX_MODEL_TOKENS_MIN = 2048;
 const MAX_MODEL_TOKENS_MAX = 4096;
 
 const WRITING_ACTIONS: readonly WritingAction[] = [
@@ -1262,7 +1262,10 @@ export function parseWritingModelResponse(raw: string, context: WritingParseCont
           return invalidResponseError('The model JSON response is missing suggestedText.');
         }
       }
-      if (!suggested.trim() && context.action !== 'explain') {
+      // compile-fix may legitimately suggest deleting a line that contains only
+      // the erroring token (empty suggestedText); runWriting guards this so only
+      // pure error-token lines may become empty.
+      if (!suggested.trim() && context.action !== 'explain' && context.action !== 'compile-fix') {
         return invalidResponseError('The model returned an empty suggestedText.');
       }
       const explanationRaw =
@@ -2029,6 +2032,38 @@ export async function runWriting(req: WritingRequest, deps: WritingDeps): Promis
   });
   if (parsed.kind === 'error') {
     return errorResult({ projectId, action, mode, originalText, model: modelInfo, error: parsed.error, warnings, evidenceReferences, locale, draft: existingDraft });
+  }
+  if (action === 'compile-fix' && parsed.suggestedText.trim() === '') {
+    // Empty suggestion = delete the target range. Only allow it when the target
+    // line contains nothing but protected tokens (e.g. a lone \\badmacro line),
+    // so a model cannot silently delete surrounding prose.
+    const residual = tokensResult.promptText.replace(/⟦E\d+⟧/g, '').trim();
+    if (residual !== '') {
+      const error: AiErrorInfo = {
+        code: 'invalid-response',
+        message: 'The model returned an empty suggestion for a line that contains non-error text; refusing to delete surrounding content.',
+        retryable: true,
+      };
+      return errorResult({
+        projectId,
+        action,
+        mode,
+        originalText,
+        model: modelInfo,
+        error,
+        warnings: [
+          ...warnings,
+          localize(
+            locale,
+            '模型返回空建议，但目标行还包含非错误文本；为避免误删，未生成补丁。请重试或手动删除错误命令。',
+            'The model returned an empty suggestion for a line that also contains non-error text; no patch was generated to avoid deleting content. Retry or remove the erroring command manually.',
+          ),
+        ],
+        evidenceReferences,
+        locale,
+        draft: existingDraft,
+      });
+    }
   }
   warnings.push(...parsed.warnings);
 

@@ -11,10 +11,10 @@ EasyTex V0.4 把 V0.3 的真实 LaTeX 编译器、PDF 几何映射、源码补�
 - **真实模型适配**：支持 OpenAI-compatible（OpenAI / DeepSeek / 兼容网关）、Anthropic、本地 OpenAI-compatible（Ollama 等）以及确定性测试模型 eastex-test。所有模型调用都经本机 Local Node Service（/api/ai/*），浏览器不直接访问模型、不保存 API Key。
 - **真实可信的执行**：模型只负责理解、解释与提出候选；所有文件读取、文献检索、补丁生成、试编译、验证、应用与撤销由服务端确定性执行。任何源码修改都必须经历“候选 → LaTeX 语义保护 → 源码补丁 → 隔离试编译 → 真实 PDF/源码验证 → 用户明确确认 → 事务应用”，不会自动整篇改写或自动覆盖。
 - **明确区分真实与模拟**：UI 对 真实模型 / 本地模型 / 测试模型 / 演示模式 做显式徽标；eastex-test 是确定性测试模型（无网络，用于自动化测试，不是真实模型）；V0.1–V0.3 的演示 AI 助手在未配置模型时保留为明确标记的“演示模式”。
-- **真实模型联调状态**：当前开发与验证环境 **没有可用的真实外部模型凭据**（无 OPENAI_API_KEY / ANTHROPIC_API_KEY / DEEPSEEK_API_KEY，未运行 Ollama）。因此：
-  - 真实 HTTP/SSE 协议路径用 **本地 OpenAI-compatible stub HTTP 服务器**（scripts/ai-stub-server.mjs）验证，包括连接测试、流式分片、停止/取消、401/429/500 错误分类、受保护内容拒绝等；
-  - 任务级 AI 流程用 eastex-test 确定性测试模型验证；
-  - **真实外部模型（OpenAI / Anthropic / DeepSeek / 本地 Ollama）的端到端生成质量与本机网络连通性未在本环境验证**。配置好真实 Endpoint 与 Key 后，用户可在 设置 → AI 模型 中“测试连接”进行实测；EasyTex 不会伪造连接成功。
+- **真实模型联调状态（2026-12-15 更新）**：
+  - **DeepSeek 真实模型已实测**：OpenAI-compatible 端点 https://api.deepseek.com/v1、模型 deepseek-flash。验证 Key 仅经环境变量进入测试进程并保存于 Local Service 会话内存，未写入仓库/配置/临时数据目录/日志（验证后未保留；因 Key 曾在对话中共享，建议轮换/撤销）。实测通过：连接测试（testMode=real-http，232ms）、流式聊天（141 个 delta，usage 来自 provider）、真实工具调用 Agent（getTableData → listPaperObjects → proposeTableFormatting → Stability 方向确认 → 试编译 satisfied 10 项 → 显式 apply promoted → 编译 0 错误）、文献问答（searchLiterature → 10 条 verified 引用、8 条带原文片段，答案带引文与页码）、双语写作与英文润色（保护通过、试编译 satisfied 8 项、apply 保留数值/公式/引用、编译 0 错误、undo 恢复）、编译修复（模型建议删除仅含未定义宏的整行 → 受保护校验 + 试编译 satisfied 8 项 → apply → 编译 0 错误）。证据：docs/verification/v04-real-deepseek.log、[V04_VERIFICATION.md](V04_VERIFICATION.md) §7。
+  - 真实模型验证还发现并修复了工具暴露边界缺陷（allowTools:false / 空允许集曾回退为全部 20 工具）与编译修复空建议规则（仅当目标行只含错误 token 时允许整行删除；含正文时拒绝），详见 §9.1、§10 与 V04_VERIFICATION §7。
+  - **其他真实模型/厂商仍未验证**：OpenAI、Anthropic、其他 DeepSeek 模型（deepseek-v4-pro 仅探测可用性，未端到端）、本地 Ollama 等无凭据/未联调。协议路径继续由本地 OpenAI-compatible stub（scripts/ai-stub-server.mjs，含分片/401/429/500/慢流取消/受保护内容拒绝）与 eastex-test 确定性测试模型覆盖。配置真实 Endpoint/Key 后可在 设置 → AI 模型 中“测试连接”实测；EasyTex 不会伪造连接成功。
 - **非目标**：CCFDDL/期刊实时接口、自动对外投稿、无审核整篇自动修改、多人协作、桌面端封装、完整 OCR（扫描版 PDF 只标记 needs-ocr，不伪造文本）。
 
 ## 2. 总体架构
@@ -218,6 +218,8 @@ Local Node Service（server/ai/*）
 
 - 提示要求模型返回 JSON {suggestedText, explanation, changes[], warnings[]}；解析器容错处理 markdown 代码围栏/包裹文本/纯文本回退，并分类 invalid-response；非法/空响应明确报错。
 - 模型输出使用占位符文本；服务端 checkAndRestore 还原并校验受保护内容；compile-fix 使用诊断感知策略（允许移除未定义命令/按诊断修改 cite/ref/label/graphic，仍保护数值/公式/其他宏/模板命令）。
+- 编译修复专项：模型可建议删除仅含未定义命令的整行（suggestedText 为空字符串）。服务端仅当目标行除受保护 token 外没有其他文本（如孤立的 \badmacro 行）时接受空建议；若目标行还含正文则拒绝（invalid-response），避免模型静默删除普通内容。空建议同样生成 newText 为空的 SourcePatch/TextEdit、经隔离试编译与用户确认后应用。
+- 输出 token 预算：写作/编译修复的 maxTokens 下限为 2048（上限 4096），为推理型模型（如 reasoning_content 模型）留出余量；模型返回空响应/格式错误/超时等以 invalid-response/错误分类返回，不生成计划，可重试。
 - suggestedText 与原文相同 → noop（不生成补丁/计划）；范围过期/不匹配 → 报错而非覆盖。
 - 生成确定性补丁：SourcePatch 与 TextEditSummary 完全一致（file/start/end/originalText/newText）；范围校验失败不改文件。
 
@@ -275,6 +277,7 @@ Local Node Service（server/ai/*）
 
 - 每个工具都有 JSON Schema（参数类型/必填/枚举）、权限与说明；模型只能看到请求中允许的工具（聊天/文献问答仅只读；agent/编译助手可全部）。
 - 项目绑定：executeTool 强制 assertProjectId；与当前项目不一致的 projectId 直接拒绝；未知工具拒绝；参数非对象/非法 JSON 拒绝；只读工具不写盘；propose 只创建计划与候选，绝不直接写项目源码。
+- 工具暴露边界：allowTools:false 时显式空允许集 → 不向模型发送 tools/tool_choice，模型无工具可用；chat/literature-qa 仅只读 9 工具；agent/compile-assist 全部 20 工具。显式空列表不会回退为全部工具（真实 DeepSeek 验证发现并修复；tests/ai-chat.test.ts 边界回归测试覆盖：allowTools:false 无 tools/tool_choice/无 tool 事件、chat/literature-qa 9 个、agent 20 个 + tool_choice auto）。
 - 未信任项目：propose 可生成草稿计划（无 trial，warnings 记录 untrusted-project）；trialCompile 返回 ok=false error untrusted-project；apply 因无试编译而失败；AI 无法绕过项目信任设置自动编译。
 - 跨项目：计划按项目存储；读取/申请/弃用其他项目计划 → 403/404；文献、工具、术语同样隔离。
 
@@ -301,6 +304,7 @@ draft ──(autoTrial/trialCompile)──▶ trial-ready / trial-failed
 - 入口：ProblemsPanel 的“AI 修复”按钮（首条/单条诊断）打开 AIWritingPanel 的 compile-fix 模式，自动调用 POST /api/ai/compile/assist {projectId, diagnostic:{message,file,line,raw,severity,category}, createPlan:true}。
 - 流程：读取诊断 + 源码片段 → 定位最小修复范围（诊断行/附近行；缺失则提示无法定位）→ 模型给出修复候选 JSON → 恢复/保护校验（诊断感知：仅允许诊断授权的命令修改/移除未定义命令，数值/公式/其他宏/模板命令仍保护）→ 生成 compile-fix 计划与 TextEdit（含 diagnostic）→ 隔离试编译 → 验证（no-compile-errors/protected-content/template/text-target/回归）→ 面板展示错误解释、Diff、保护结果、试编译验证、候选 PDF → 用户确认应用 → 真实编译成功 → 可撤销。
 - 编译失败/无法修复/定位失败均如实显示，不自动应用；不支持自动安装缺失宏包或修改模板/导言区（提示手动处理）。
+- 空建议安全规则：当目标行仅含未定义命令（如孤立 \badmacro 行）时，允许模型建议整行删除（suggestedText 为空），经诊断感知保护、试编译与用户确认后应用；目标行还包含正文时拒绝空建议，防止误删普通内容（真实 DeepSeek 实测走通；tests/ai-compile-assist.test.ts 增加 2 项安全回归测试）。
 - AIAssistant 的 compile-assist 聊天模式同样可用（诊断 + 工具 proposeCompileFix），与 Problems 面板助手共享同一计划/验证/应用机制。
 
 ## 11. 文献知识库问答与引用安全
@@ -342,7 +346,7 @@ draft ──(autoTrial/trialCompile)──▶ trial-ready / trial-failed
 
 | 工作流 | 场景 | 自动化覆盖 |
 | --- | --- | --- |
-| A 真实模型接入与写作 | 设置模型/Endpoint/Key（不落盘）→ 测试连接 → 流式回答 → 停止/重试 → 错误提示 → 保存/切换模型或演示模式 | scripts/e2e-v04.mjs（本地 stub 真实 HTTP/SSE）；tests/ai-provider.test.ts、aiStubServer、ai-routes/ai-chat；真实外部模型未验证 |
+| A 真实模型接入与写作 | 设置模型/Endpoint/Key（不落盘）→ 测试连接 → 流式回答 → 停止/重试 → 错误提示 → 保存/切换模型或演示模式 | scripts/e2e-v04.mjs（本地 stub 真实 HTTP/SSE）；tests/ai-provider.test.ts、aiStubServer、ai-routes/ai-chat；**DeepSeek deepseek-flash 真实模型已实测**（连接/流式/工具 Agent/文献问答/写作/编译修复，见 V04_VERIFICATION §7）；其他厂商/Ollama 未验证 |
 | B PDF 文献知识库 | 导入真实 PDF → 提取文本/双栏/chunks → 刷新/重启后仍在 → 阅读器/页码/阅读位置 → 全文检索 → 扫描版标记 → 删除；文献问答引用点击跳页；未核实引用提示 | tests/ai-pdf-kb.test.ts、ai-routes.test.ts、ai-context.test.ts、ai-chat.test.ts；E2E 套件 |
 | C 术语提取与审核 | 从 PDF 提取候选（来源可追溯）→ 审核/编辑/合并/冲突 → 已确认术语用于翻译/写作 → 一致性检查 → CSV/JSON 导入导出 → 项目隔离 | tests/ai-terminology.test.ts、ai-routes.test.ts、ai-context.test.ts；E2E 套件 |
 | D 双语协同写作 | 选中段落含公式/引用/数值 → 中文草稿 → 生成英文候选 → 保护校验 → Diff → 计划/试编译 → 确认应用 → 真实编译 → 撤销；保护失败拒绝；实时翻译仅候选；草稿持久化/过期 | tests/ai-writing.test.ts、ai-writing-api.test.ts、ai-protection.test.ts、ai-text-edit-trial.test.ts；E2E 套件 |
@@ -360,7 +364,8 @@ draft ──(autoTrial/trialCompile)──▶ trial-ready / trial-failed
 - 未信任项目：AI 自动试编译禁止；可读/可提案草稿但不自动编译、不可应用；用户需在项目信任设置中显式信任并手动试编译。
 - 修改安全：plan apply 校验基线指纹与候选；过期拒绝；重复应用拒绝；保护内容/模板违规拒绝；应用记录事务可撤销；不整篇静默修改。
 - 隔离：文献/术语/计划/双语草稿/上下文/工具/历史均按项目隔离；跨项目访问 403/404。
-- 已知残余风险：真实模型可能生成不正确内容（由保护校验/引用核实/用户审核/试编译缓解，不能消除语义错误）；用户主动将敏感论文文本发送给第三方模型属于其配置选择；PDF 文本提取/阅读顺序为启发式；本地服务安全依赖 token 不泄露与 allowed origins 配置。
+- 已知残余风险：真实模型可能生成不正确内容（由保护校验/引用核实/用户审核/试编译缓解，不能消除语义错误）；真实模型输出非确定且可能瞬时返回空响应/格式偏差（服务端严格校验、拒绝或可重试，不伪造成功；DeepSeek 实测中润色首次空响应、重试成功）；用户主动将敏感论文文本发送给第三方模型属于其配置选择；PDF 文本提取/阅读顺序为启发式；本地服务安全依赖 token 不泄露与 allowed origins 配置。
+- 真实模型 Key 管理：DeepSeek 实测 Key 仅存在于测试进程环境变量与会话内存，未写入仓库/配置/数据目录/日志；因曾在对话中共享，建议轮换/撤销。用户真实使用时可选择会话内存 Key（服务重启需重输）或白名单环境变量（如 DEEPSEEK_API_KEY / EASYTEX_AI_<CONFIGID>_API_KEY）。
 
 ## 15. 关键文件索引
 
@@ -390,4 +395,4 @@ npm run test:e2e       # 隔离栈：V0.2 66 + V0.3 22 + V0.4 新套件
 npm run capture        # 截图（docs/screenshots）
 ~~~
 
-配置真实模型：设置 → AI → 新增配置 → 选择 Provider → 填 Endpoint/Model → 输入 API Key（保存到本次会话或配置白名单环境变量）→ 测试连接 → 设为当前。或在环境变量中提供 EASYTEX_AI_<CONFIGID>_API_KEY / OPENAI_API_KEY 等并设置对应 config.apiKeyEnv。真实模型使用与合规由用户负责；当前环境无真实凭据，未做真实模型联调。
+配置真实模型：设置 → AI → 新增配置 → 选择 Provider → 填 Endpoint/Model → 输入 API Key（保存到本次会话或配置白名单环境变量）→ 测试连接 → 设为当前。或在环境变量中提供 EASYTEX_AI_<CONFIGID>_API_KEY / OPENAI_API_KEY / DEEPSEEK_API_KEY 等并设置对应 config.apiKeyEnv。真实模型使用与合规由用户负责；当前已用 DeepSeek deepseek-flash 做过真实联调（见 V04_VERIFICATION §7），其他厂商/模型尚未验证。

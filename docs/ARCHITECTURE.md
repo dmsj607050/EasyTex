@@ -490,7 +490,7 @@ V0.4 在 V0.3 的真实编译/PDF/POM/补丁事务/试编译验证之上，新�
 2. **Key 不落盘**：配置/项目/ZIP/备份/日志/响应不含 Key；会话内存或白名单环境变量；浏览器只显示 configured/source/label；旧 localStorage Key 自动清理；备份递归脱敏。
 3. **外部数据不可信**：PDF/文献/上传文本在上下文中明确标记为数据，不获得工具权限；系统提示 + 工具白名单 + 参数校验 + 项目绑定 + 用户确认多层限制。
 4. **项目级隔离**：`.eastex/ai/projects/<pid>/` 存文献/术语/双语草稿/计划；上下文丢弃跨项目快照；工具/路由/历史/搜索/引用核实均按项目；项目删除清理 AI 数据。
-5. **真实与模拟明确区分**：eastex-test 与本地 stub 仅用于确定性与协议测试并明确标注；未配置模型为演示模式；真实外部模型未验证时文档明确声明；不伪造连接成功/试编译通过/引用存在。
+5. **真实与模拟明确区分**：eastex-test 与本地 stub 仅用于确定性与协议测试并明确标注；未配置模型为演示模式；真实模型验证状态在文档中如实记录（2026-12-15：DeepSeek deepseek-flash 已实测通过；其他厂商/模型/Ollama 未验证）；不伪造连接成功/试编译通过/引用存在。
 6. **保护内容不可被模型静默改写**：公式、cite/ref/label、路径/URL、数值/百分比、自定义宏、环境/模板结构受保护；保护失败只返回建议、不生成补丁/计划、不可应用；编译修复只按真实诊断做最小放宽（未定义命令/引用/标签/图片缺失），模板/IO/分页/[H] 仍禁止。
 7. **计划必须验证且用户确认**：无试编译候选不可应用；方向未确认不可应用；保护失败不可应用；重复应用/弃用/过期/指纹变化拒绝；试用候选隔离，应用后提升或保留旧 PDF 标 stale；事务可撤销。
 8. **试编译复用 V0.3**：AI 文本/表格/图表/布局/编译修复统一走 SourcePatch → 隔离候选 → 验证 → promote；textEdit 校验受保护内容/目标源码/结构/回归；表格数值验证限定目标表格区域；compile-fix 在无新基线时仍可安全试编译（诚实报告无法比较的基线项）。
@@ -523,11 +523,17 @@ V0.4 在 V0.3 的真实编译/PDF/POM/补丁事务/试编译验证之上，新�
 
 - 本地单用户服务：Token + Origin 校验同 V0.2/V0.3；无账户体系，不要暴露公网。
 - AI 输出正确性不可保证：保护校验/引用核实/试编译/用户确认降低风险但不等于语义正确；真实模型质量需用户自行验证。
-- 真实外部模型未在当前环境联调；eastex-test/本地 stub 已测试。
+- 真实模型：DeepSeek deepseek-flash（OpenAI-compatible）已于 2026-12-15 实测（连接/流式/工具 Agent/文献问答/写作/编译修复；Key 仅会话内存，不落盘）；OpenAI/Anthropic/其他模型/Ollama 未验证；eastex-test/本地 stub 已测试。
 - PDF 提取/阅读顺序、术语启发式、BM25 检索、LaTeX 保护均为启发式或有明确边界；详见 [AI_RESEARCH_COPILOT.md](AI_RESEARCH_COPILOT.md) §14。
 - 未做：CCFDDL/期刊实时、自动投稿、无审核整篇修改、多人协作、完整桌面端、OCR、向量检索。
 
-### 19.7 测试与验证策略（V0.4）
+### 19.7 真实模型与工具暴露边界（2026-12-15 补充）
+
+- 真实 DeepSeek 验证发现并修复：`allowTools:false`/空允许集曾使 `toolSchemasForModel([])` 回退为全部 20 工具；现显式空列表 = 不发送 tools/tool_choice，chat/literature-qa 仅 9 只读，agent/compile-assist 20 工具；`tests/ai-chat.test.ts` 增加边界回归。
+- 编译修复空建议：仅当目标行除受保护 token 外无其他文本时允许模型返回空 suggestedText（整行删除）；含正文时拒绝（`tests/ai-compile-assist.test.ts` 2 项安全测试）；空建议同样经保护/试编译/确认/事务。
+- 写作输出 token 下限 2048（上限 4096）；环境探测超时 9000ms。证据与限制见 [V04_VERIFICATION.md](V04_VERIFICATION.md) §6–7 与 docs/verification/v04-real-deepseek.log。
+
+### 19.8 测试与验证策略（V0.4）
 
 - 服务端：models/providers（真实 HTTP stub + eastex-test）、context、citations、PDF/KB、terminology、protection、writing、tools/plans、routes、security、compile-assist、textEdit trial（真实 TeX）。
 - 前端：AI 助手/设置/文献/术语/写作面板的纯函数与组件测试；E2E 工作流 A–F；V0.2/V0.3 回归。

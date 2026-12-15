@@ -1,0 +1,79 @@
+EasyTex V0.4 — Real model verification log (DeepSeek)
+================================================================
+Date: 2026-12-15 (Asia/Shanghai)
+Environment: Windows 11 x64, Node 22.17, TeX Live 2025, isolated temporary dataDir and ephemeral port (EasyTex local service via tests/helpers/localService startTestService; repo .eastex and live 4173/4317 untouched).
+Provider: openai-compatible
+Endpoint: https://api.deepseek.com/v1
+Model under test: deepseek-flash (model list from /models: deepseek-flash, deepseek-v4-pro)
+Credential handling: API key supplied via process env only for the test session, then stored in the Local Service session memory via POST /api/ai/keys; never written to config.json, temp dataDir, project files, logs, docs or repo. Key strings are omitted from this log and all captured outputs.
+Secret-hygiene checks: config.json contains no key; GET /api/ai/config reports apiKeyConfigured=true, apiKeySource=session, label=session memory, and no key; recursive scan of the whole temp dataDir found 0 key occurrences; chat/writing/compile-fix responses and logs contain no key.
+Note: The key was shared in the chat conversation and should be rotated/revoked by its owner after verification.
+
+1) Connection test (real HTTP, ad-hoc key)
+- POST /api/ai/config/test -> HTTP 200, ok=true, testMode="real-http", provider="openai-compatible", model="deepseek-flash", latencyMs=232, wallMs=244.
+- Message: "Connection successful: OpenAI-compatible returned 2 model(s) including deepseek-flash."
+- Capabilities: streaming=true, tools=true, jsonMode=false, vision=false, maxContextTokens=64000, supportsSystemPrompt=true, isTestProvider=false.
+
+2) Config + session key
+- PUT /api/ai/config {configs:[deepseek-real], activeConfigId:"deepseek-real"} -> 200, demoMode=false.
+- POST /api/ai/keys -> 200; apiKeyConfigured=true, apiKeySource="session", apiKeyLabel="会话内存", response contains no key.
+- ai/config.json on disk: key present = false.
+
+3) Real streaming chat (mode=chat, allowTools=false)
+- POST /api/ai/chat -> HTTP 200; events: start, context, delta x141, citation, usage, done. No tool-call/tool-result and no tools/tool_choice sent to provider (verified after fixing the allowTools:false exposure bug; see section 9).
+- Response grounded only in the provided project context: correctly identified the fixture title "Writing Assistant Fixture: Grounded Alignment for Remote Sensing" and the two sections/4 paragraphs/1 equation, and explicitly stated no experiments/results were in the context (no fabrication).
+- usage: promptTokens=756, completionTokens=184, totalTokens=940, source="provider"; wallMs=1154.
+
+4) Real agent: table formatting (isolated project imported from tests/fixtures/ai/agent-table; trusted; real pdflatex baseline)
+- Prompt: inspect the table, read data with tools, propose a table-formatting plan (best bold, second underline), directions Accuracy/FPS max, Latency/Params min; Stability is unknown, propose max and ask the user to confirm (do not silently confirm).
+- Real model tool calls: getTableData -> listPaperObjects -> proposeTableFormatting (all ok).
+- Plan 1: kind=table-format, status=draft, requiresDirectionConfirmation=true, patches=0, trial=null.
+  directionConfirmations: Method none (not required), Accuracy max, Latency min, Params min, FPS max (all certain/confirmed), Stability max (required=true, confirmed=false).
+- User confirmation via POST /api/ai/plans/:id/confirm-directions {confirmedDirections:{"5":"max"}, autoTrial:true}:
+  -> new plan plan-mxofa44o-c4c312843e, status=trial-ready, patches=10, trial status=success.
+  validation=satisfied; checks (10): no-compile-errors pass, target-compiled pass, template pass, table-region pass, cell-values pass, highlight-styles pass, undefined-refs pass, page-count pass, other-floats pass, overfull pass.
+- Apply (explicit confirm:true): ok=true, promoted=true, transactionId recorded; source changed, contains highlight commands; latest compile errors=0, stale=false.
+- Total model turn wallMs=6917.
+
+5) Real literature QA (knowledge-paper.pdf uploaded to project with files; mode=literature-qa; allowTools=true)
+- Upload: 2 pages, 18 chunks, textStatus=ok.
+- Real model tool call: searchLiterature -> ok.
+- Citations: 10 literature citations, all verified=true, pages 1-2; 8 include exact supporting snippets.
+- Answer: grounded Chinese explanation of Semantic Anchor Bank (SAB) with direct quotes and [Title, p.N] citations; no fabricated sources.
+- Earlier probe where the project had no project files: tool returned project-not-found ("Project has no files on the local filesystem"); the model still answered from the provided literature excerpts (verified context citations). In normal EasyTex projects the project directory exists, so tool retrieval works (verified above).
+
+6) Real bilingual writing (zh-to-en with English anchor; writing-paper; real pdflatex baseline and trial)
+- Request: mode=bilingual, action=zh-to-en, text=Chinese draft, selected English paragraph containing \cite{smith2024ovs}; createPlan=true, autoTrial=true.
+- Model returned English academic candidate preserving the citation; suggested: "We investigate the Semantic Anchor Bank (SAB) and the Anchor Refinement Module (ARM) under a fixed budget. Prior work \cite{smith2024ovs} relies on prompt learning, whereas our method refines anchors through bidirectional updates."
+- protectedContentCheck: ok=true (1 token: cite); explanation in Chinese; warnings=[].
+- Plan: trial-ready, patches=1, trial=success, validation=satisfied; checks (8): no-compile-errors, protected-content, text-target, template, undefined-refs, page-count, other-floats, overfull — all pass.
+- Apply (confirm:true): promoted=true, source changed, keeps \cite{smith2024ovs}, latest compile errors=0, stale=false. Undo: ok=true.
+
+7) Real English polish (numbers + equation ref + section ref + labels)
+- Target paragraph contains 45.5\%, 52.3\%, Eq.~\eqref{eq:align}, Section~\ref{sec:method}.
+- First attempt returned an empty model response (transient; reported honestly as invalid-response, no patch/plan). After raising the writing output-token floor (max(2048, ...), for reasoning-model headroom), the retry succeeded:
+  suggested: "In this fixture, the baseline attains 45.5\% mIoU on LoveDA, whereas our method attains 52.3\% mIoU, as defined in Eq.~\eqref{eq:align} and summarized in Section~\ref{sec:method}."
+- protectedContentCheck: ok=true; violations=[]; usage promptTokens=1187, completionTokens=675, totalTokens=1862, source=provider.
+- Plan: trial-ready, patches=1, trial=success, validation=satisfied; apply promoted=true; source keeps 45.5\%, 52.3\%, \eqref{eq:align}, \ref{sec:method}; latest compile errors=0.
+
+8) Real compile-fix assistant (writing-paper with a lone "\\badmacro" line before \end{document}; compile error)
+- Diagnostic: "Undefined control sequence." at main.tex line 29; raw "./main.tex:29: Undefined control sequence.".
+- Real model JSON response: suggestedText="" (empty) with explanation that the target line contains only the undefined macro and the minimal safe fix is to delete that line; changes=[remove "\\badmacro"]; warnings advise verifying the macro was not meant to output content.
+- Product hardening done as a result: empty compile-fix suggestions are now accepted ONLY when the target line contains nothing but protected tokens (i.e. no non-error prose); otherwise rejected (invalid-response / no patch) to prevent silent deletion of surrounding text. Diagnostic-aware protection still protects math/cites/refs/labels/numbers/other macros/template commands.
+- After the fix: protectedContentCheck ok=true; plan kind=compile-fix, trial-ready, patches=1 (newText=""), trial=success; validation=satisfied; checks (8): no-compile-errors, protected-content, text-target, template, undefined-refs, page-count, other-floats, overfull — all pass.
+- Apply promoted=true; source no longer contains \badmacro; latest compile status=success, errors=0.
+
+9) Defects found by real-model verification and fixed (also covered by new tests)
+- Tool exposure: allowTools:false (and empty allowed list) previously produced all 20 tool schemas (toolSchemasForModel([]) and wiring treated [] as "all"), and tool_choice could be sent without tools. Fixed: explicit [] -> no tools, undefined -> all; tool_choice only with tools; wiring passes [] through. Regression test tests/ai-chat.test.ts "chat tool exposure boundary": allowTools:false -> no tools/tool_choice/no tool events; chat/literature-qa -> 9 read-only tools; agent -> 20 tools + tool_choice auto. Real DeepSeek chat after fix sends no tools and usage dropped to 756 prompt tokens.
+- Empty compile-fix suggestion support + safety guard (section 8): tests/ai-compile-assist.test.ts adds 2 tests (lone error token accepted/trial/apply; mixed prose rejected, source untouched).
+- Writing output-token floor raised from 800 to 2048 (max 4096) for reasoning-capable models.
+- Environment version-probe timeout 4000ms -> 9000ms (from earlier full-suite flake triage).
+
+10) Not verified / honest limits
+- Only the DeepSeek OpenAI-compatible endpoint with model deepseek-flash was tested end-to-end with a real credential. deepseek-v4-pro (listed by /models; returns reasoning_content) was only probed via raw HTTP for model availability and is NOT end-to-end verified through EasyTex; OpenAI / Anthropic / other real providers / local Ollama remain unverified (no credentials).
+- Real-model outputs are non-deterministic; exact wording/planning choices will vary between runs. A transient empty response was observed once on polish (retry succeeded); EasyTex surfaces it as an error with retry, never as success.
+- Real-model semantic correctness is not guaranteed; protected-content checks, citation verification, real trial compilation/validation and explicit user confirmation mitigate but do not eliminate errors.
+- Project without project files: project-bound tools (including searchLiterature) return project-not-found; literature context still works. Normal projects created/imported in EasyTex have a project directory.
+- The DeepSeek key used here was held only in process env and Local Service session memory for the verification; it is not in the repository, temp data dir, config or logs. Rotate/revoke it because it was shared in chat.
+
+Evidence source summaries (maintained outside the repo during verification, key-free): eastex-real-step1/2/3.json; this log is the sanitized repository record.

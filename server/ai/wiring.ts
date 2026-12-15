@@ -130,7 +130,7 @@ export function createAiRouteServices(dataDir: string, compiler: CompilerService
       return listToolDefinitions();
     },
     schemas(names) {
-      return toolSchemasForModel(names && names.length ? names : undefined);
+      return toolSchemasForModel(names);
     },
     execute(req) {
       return executeTool(dataDir, compiler, req);

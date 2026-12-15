@@ -1,6 +1,8 @@
 # EasyTex V0.4 — AI Research Copilot 增量开发计划
 
 > 状态：本文件是 V0.4 的开发前检查结论与增量计划；最终实现、真实模型验证状态、测试数字与安全边界见 [AI_RESEARCH_COPILOT.md](AI_RESEARCH_COPILOT.md) 与 [V04_VERIFICATION.md](V04_VERIFICATION.md)。
+>
+> 后续更新（2026-12-15）：已用真实 DeepSeek 凭据（deepseek-flash，Key 仅会话内存/环境变量、不落盘）完成连接、流式聊天、工具 Agent、文献问答、双语写作/润色与编译修复的真实联调，并据此修复工具暴露边界与编译修复空建议规则；详见 [V04_VERIFICATION.md](V04_VERIFICATION.md) §7。
 
 ## 1. 开发前检查结论（对 V0.3 基线的审计）
 

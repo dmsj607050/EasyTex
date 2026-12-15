@@ -3,7 +3,7 @@
 > 验证时间：2026-12-15（Asia/Shanghai）· 环境：Windows 11 x64、Node.js 22.17、TeX Live 2025（pdflatex/xelatex/lualatex/bibtex/biber/synctex/kpsewhich）、Microsoft Edge headless（Playwright）。
 > 代码基线：V0.3 提交 53b9ed2 + V0.4 工作树（未提交时的验证结果；提交后以 git 记录为准）。
 > 隔离：所有自动化测试、E2E、截图均在临时 dataDir + 独立端口运行；仓库 .eastex（58 files / 21 dirs，指纹 ed6ddba30582703c…）与正在运行的 4173/4317 preview 未被触碰。
-> 真实模型状态：**当前环境没有可用的真实外部模型凭据（OpenAI/Anthropic/DeepSeek/Ollama），真实外部模型未联调/未验证**。真实 HTTP/SSE 协议路径用本地 OpenAI-compatible stub HTTP 服务器（scripts/ai-stub-server.mjs、tests/helpers/aiStubServer.ts）验证；任务流程用确定性测试模型 eastex-test 验证；所有输出均明确标注测试模型/模拟，不冒充真实模型。
+> 真实模型状态（2026-12-15 更新）：**DeepSeek deepseek-flash 已完成真实模型联调**（OpenAI-compatible 端点 https://api.deepseek.com/v1；覆盖连接测试、流式聊天、真实工具调用 Agent、文献问答、双语写作/润色、编译修复；Key 仅经环境变量进入验证进程与会话内存，未写入仓库/配置/数据目录/日志；记录见 §7 与 [docs/verification/v04-real-deepseek.log](verification/v04-real-deepseek.log)）。**OpenAI / Anthropic / 其他模型 / 本地 Ollama 仍未验证**；真实 HTTP/SSE 协议路径继续由本地 OpenAI-compatible stub 验证，任务流程继续由 eastex-test 确定性测试模型覆盖；所有测试模型/模拟输出均明确标注，不冒充真实模型。
 
 复现命令：
 
@@ -21,15 +21,15 @@ npm run capture:v04     # V0.4 截图（docs/screenshots）
 | 项目 | 结果 |
 | --- | --- |
 | 类型检查 npx tsc --noEmit | **通过，0 错误**（src / shared / server / tests / scripts） |
-| Vitest npm test | **33 文件 / 926 项全部通过**（926/926，0 failed，0 skipped；138.76s） |
-| 生产构建 npm run build | **通过**（tsc --noEmit && vite build，构建 5.79s；仅有 1 条非阻断 Vite 动态导入提示） |
-| V0.4 专项 E2E（7 套件） | **31 / 31 通过**（4m39.0s；隔离 PASS；临时数据已用并清理；端口释放；仓库 .eastex 不变） |
-| 全量隔离 E2E（V0.2 + V0.3 + V0.4） | **119 / 119 通过**（V0.2 66 + V0.3 22 + V0.4 31；13m45.5s；隔离 PASS；报告 docs/verification/v04-e2e-report.json） |
-| 真实外部模型联调 | **未验证**（无凭据）；本地 stub 真实 HTTP/SSE 协议路径已验证；eastex-test 流程已验证 |
+| Vitest npm test | **33 文件 / 929 项全部通过**（929/929，0 failed，0 skipped；89.60s） |
+| 生产构建 npm run build | **通过**（tsc --noEmit && vite build，最终构建 4.15s；仅有 1 条非阻断 Vite 动态导入提示） |
+| V0.4 专项 E2E（7 套件） | **31 / 31 通过**（首次 4m39.0s / 复跑 3m46.6s；隔离 PASS；临时数据已用并清理；端口释放；仓库 .eastex 不变） |
+| 全量隔离 E2E（V0.2 + V0.3 + V0.4） | **119 / 119 通过**（V0.2 66 + V0.3 22 + V0.4 31；最新复跑 13m02.8s；隔离 PASS；报告 docs/verification/v04-e2e-report.json） |
+| 真实模型联调 | **DeepSeek deepseek-flash 已实测通过**（2026-12-15；连接/流式/真实工具 Agent/文献问答/双语写作/润色/编译修复；§7）；OpenAI / Anthropic / 其他模型 / Ollama 未验证；本地 stub 与 eastex-test 已验证 |
 | 截图 | V0.2/V0.3 刷新 25 张 + V0.4 新增 10 张（docs/screenshots/v04-*.png） |
 | 开发前检查修复 | 表格指标方向 + 确认、PDF 表格区域验证、真实会议 .cls 编译/映射/试编译、Key 清理/脱敏、项目级隔离、textEdit 复用 V0.3 事务/试编译 —— 均有专项验证（§2） |
 
-> 诚实说明：本次全量 926 项测试第一次运行时为 903/904（唯一失败为 tests/real-compile.test.ts 环境检测在 33 文件并行 TeX 高负载下 pdflatex --version 超过 4s 探测超时，非产品功能回归）；已把 server/environment.ts 版本探测超时从 4000ms 调整为 9000ms，随后单文件 23/23 与全量 926/926 均通过（详见 §6）。
+> 诚实说明：开发过程中首次全量运行（904 项）为 903/904（唯一失败为 tests/real-compile.test.ts 环境检测在并行 TeX 高负载下 pdflatex --version 超过 4s 探测超时，非产品功能回归）；已把 server/environment.ts 版本探测超时从 4000ms 调整为 9000ms，随后全量通过。最终全量 929 项（含真实模型验证后新增的 3 项回归测试）929/929 通过（详见 §6）。
 
 ## 2. 开发前检查修复验证
 
@@ -75,9 +75,9 @@ npm run capture:v04     # V0.4 截图（docs/screenshots）
 
 ## 3. 自动化测试（Vitest）明细
 
-最终运行：**npx vitest run → 33 文件 / 926 项全部通过（0 failed / 0 skipped），138.76s**；日志：[docs/verification/v04-vitest.log](verification/v04-vitest.log)。
+最终运行：**npx vitest run → 33 文件 / 929 项全部通过（0 failed / 0 skipped），89.60s**；日志：[docs/verification/v04-vitest.log](verification/v04-vitest.log)。
 
-V0.4 新增/更新测试（共约 517 项新增；V0.3 基线 409 项保留）：
+V0.4 新增/更新测试（共约 520 项新增；V0.3 基线 409 项保留）：
 
 | 文件 | 数量 | 覆盖 |
 | --- | --- | --- |
@@ -90,17 +90,19 @@ V0.4 新增/更新测试（共约 517 项新增；V0.3 基线 409 项保留）�
 | tests/ai-text-edit-trial.test.ts | 5 | textEdit 复用 V0.3 trial/apply/undo、保护失败、模板失败、过期（真实 TeX） |
 | tests/ai-routes.test.ts | 7 | 鉴权、配置/工具、文献上传/搜索/PDF/去重、扫描版、术语提取/审核/冲突/一致性/导出导入、项目隔离与清理 |
 | tests/ai-context.test.ts | 6 | 范围/预算/@picks/跨项目丢弃/隐私文案/引用核实/unverified/越界页码 |
-| tests/ai-chat.test.ts | 5 | 测试模型连接、SSE 聊天、表格 Agent 方向确认→trial→apply、文献问答/假引用、提示注入、无模型 409 |
+| tests/ai-chat.test.ts | 6 | 测试模型连接、SSE 聊天、表格 Agent 方向确认→trial→apply、文献问答/假引用、提示注入、无模型 409、工具暴露边界（allowTools:false 无 tools/tool_choice；chat/lit-qa 仅 9 只读；agent 20） |
 | tests/ai-security.test.ts | 4 | 备份脱敏、Key 不落盘/不泄露/环境变量白名单、工具/计划跨项目与未信任、过期计划、确认必需 |
 | tests/ai-workflows.test.ts | 6 | 真实 HTTP/SSE stub（A）、重启持久化（B）、术语→写作提示（C）、双语写作/保护/真实编译/实时/草稿（D） |
 | tests/ai-writing-api.test.ts | 4 | 写作 API：zh-to-en 计划→trial→apply→undo、保护失败拒绝、实时仅候选、双语草稿 CRUD/隔离 |
-| tests/ai-compile-assist.test.ts | 1 | 编译诊断助手：badmacro→受保护修复→trial→apply→编译 0 错误 |
+| tests/ai-compile-assist.test.ts | 3 | 编译诊断助手：badmacro→受保护修复→trial→apply→编译 0 错误；空建议安全（仅孤立错误 token 行允许整行删除并通过试编译/应用；含正文行拒绝且不生成补丁） |
 | src/components/ai/__tests__/aiHelpers.test.ts | 17 | 快照/选择/计划门禁/错误分类/引用/Diff/插入 |
 | src/components/ai/__tests__/aiStore.test.ts | 5 | 按项目历史桶/持久化/迁移/备份导出形状/清空 |
 | src/modules/editor/ai-writing/textTools.test.ts | 22 | 词级 Diff、学习 JSON、段落提取、轻量快照、草稿过期、模型徽标、应用门禁 |
 | tests/visual-conference.test.ts | 6 | 真实会议 .cls 编译/映射/试编译/指纹/SyncTeX/XeLaTeX |
 | shared/latexTables.test.ts（更新） | 170 | 原 63 + 107 方向启发式/确认/边界 |
 | tests/visual-layout.test.ts（更新） | 12 | V0.3 全工作流回归（方向断言更新） |
+
+真实模型验证后新增的回归测试：`tests/ai-chat.test.ts` +1（工具暴露边界）、`tests/ai-compile-assist.test.ts` +2（空建议安全）；由真实 DeepSeek 实测触发，见 §7。
 
 V0.1–V0.3 回归（全部通过）：tests/real-compile.test.ts 23、tests/pdfMapping.test.ts 22、tests/visual-layout.test.ts 12、tests/quality-v03.test.ts 3、shared/paperObjects.test.ts 37、shared/layoutPatches.test.ts 30、shared/latexDiagnostics.test.ts 37、shared/latexTables.test.ts 170、src/modules/editor/smart-table/latex.test.ts 68、src/modules/editor/__tests__/editorCore.test.ts 14、editorHelpers.test.ts 8、src/modules/experiment/compare.test.ts 21、csv.test.ts 17、src/lib/fallbackReconcile.test.ts 26、projectTrust.test.ts 28。
 
@@ -124,12 +126,12 @@ V0.1–V0.3 回归（全部通过）：tests/real-compile.test.ts 23、tests/pdf
 
 ### 4.2 全量隔离 E2E（V0.2 + V0.3 + V0.4，canonical）
 
-结果：**`E2E RESULT: 119 passed, 0 failed`**（`V0.2: 66 passed, 0 failed | V0.3: 22 passed, 0 failed | V0.4: 31 passed, 0 failed`），EXIT 0；**总耗时 13m45.5s**（含栈启动 5.0s；preview 模式，web 4183 / service 4327）；针对最终构建 `dist/`（15:27:10，`npm run build`）。
+最新复跑（含真实模型验证后的修复：工具暴露边界、编译修复空建议安全、写作 token 下限）：**`E2E RESULT: 119 passed, 0 failed`**（`V0.2: 66 passed, 0 failed | V0.3: 22 passed, 0 failed | V0.4: 31 passed, 0 failed`），EXIT 0；**总耗时 13m02.8s**（栈启动 4.1s；preview 模式，web 4183 / service 4327）；针对修复后最终构建 dist/（npm run build 4.15s）。首次 canonical（提交 0445401 的构建）为 119/119、13m45.5s；两次结果一致，无失败。
 
 - 覆盖：V0.2 66（Shell/导航/项目创建与导入/Editor/文献·实验·图表·投稿·审稿·设置/响应式与主题语言/持久化与 AI 桥/文件系统与 ZIP·信任·自动编译·环境缓存）+ V0.3 22（GeoAnchor 排版编辑/试编译/候选/应用/撤销/冲突；tables 源表编辑与只读；twocol/cross-page 拖拽；restricted-template；dup-missing 歧义；视图/语言）；V0.4 31（表格方向确认/第二次 trial/undo-redo；AI 设置/Key 卫生/stub 真实 HTTP·SSE·401·429·500·慢流取消；表格 Agent 计划/方向确认/自动 trial/显式 apply/信任门禁；AI 助手流式/上下文来源/工具时间线/计划卡片/候选 PDF/应用/注入拒绝/未核实引用/停止；写作面板 Diff/保护/应用/撤销/违规与改数值拒绝；文献持久化/阅读器/全文检索/跳页/术语审核/冲突/一致性/CSV 导出/扫描版 needs-ocr；Problems AI 编译修复）。
-- 隔离：临时数据目录（18 个项目目录，含 ai-agent-table/ai-agent-untrusted 等）被使用并清理；端口释放；仓库 `.eastex` 58 files / 21 dirs，指纹 `ed6ddba30582703c…` 前后一致；正在运行的 4173/4317 preview 未被触碰；`ISOLATION RESULT: PASS`。
-- 证据：日志 [docs/verification/v04-e2e-final.log](verification/v04-e2e-final.log)（31KB 级完整输出）、报告 [docs/verification/v04-e2e-report.json](verification/v04-e2e-report.json)；V0.3 基线详见 [V03_VERIFICATION.md](V03_VERIFICATION.md)。
-- 另：V0.4 专项（`E2E_V04_ONLY=1`）另跑两次：4m39.0s 与 3m46.6s，均 31/31；V0.2 独立回归（frontend-lit-terms，最终代码）66/66；V0.3 回归 22/22（含在 canonical 中）。
+- 隔离：临时数据目录（本次 18 个项目目录，含 ai-agent-table/ai-agent-untrusted 等）被使用并清理；端口释放；仓库 `.eastex` 58 files / 21 dirs，指纹 `ed6ddba30582703c…` 前后一致；正在运行的 4173/4317 preview 未被触碰；`ISOLATION RESULT: PASS`。
+- 证据：日志 [docs/verification/v04-e2e-final.log](verification/v04-e2e-final.log)、报告 [docs/verification/v04-e2e-report.json](verification/v04-e2e-report.json)（passed 119 / failed 0 / suites {v02:66,v03:22,v04:31} / elapsedMs 782832 / repoDataUnchanged true）；V0.3 基线详见 [V03_VERIFICATION.md](V03_VERIFICATION.md)。
+- 另：V0.4 专项（E2E_V04_ONLY=1）复跑 3m46.6s、31/31；V0.2 独立回归（frontend-lit-terms，最终代码）66/66；V0.3 回归 22/22（含在 canonical 中）。
 
 ### 4.3 说明
 
@@ -149,32 +151,50 @@ V0.1–V0.3 回归（全部通过）：tests/real-compile.test.ts 23、tests/pdf
 ## 6. 类型检查、构建与偶发失败记录
 
 - **tsc**：npx tsc --noEmit → 0 错误（最终树）；构建日志见 docs/verification/v04-build.log。
-- **构建**：npm run build → 通过，built in 5.79s。产物要点：EditorWorkspace 4,919.91 kB（gzip 1,271.27 kB；含 Monaco/PDF.js/latex-utensils/AI 写作与计划 UI）；index 1,291.54 kB（gzip 377.93 kB）；LiteratureWorkspace 184.81 kB（gzip 40.13 kB）；pdfjsSetup 443.83 kB（gzip 133.59 kB）。存在一条非阻断 Vite 提示 INEFFECTIVE_DYNAMIC_IMPORT（aiClient 同时被静态/动态导入；构建成功，不影响产物）——记录为已知构建警告。
-- **偶发失败与修复（诚实记录）**：第一次全量 npx vitest run 为 32 文件 / 904 项，903 通过、1 失败：tests/real-compile.test.ts 环境检测在并行 TeX 高负载下 pdflatex --version 超过 runVersionAsync 的 4000ms 硬超时导致 version undefined（可用性/路径其余断言均通过；单独运行 23/23）。**根因修复**：server/environment.ts 版本探测超时 4000ms → 9000ms（不放宽测试断言）；随后 tests/real-compile.test.ts 单独 23/23（135.32s；日志 v04-real-compile-rerun.log），全量 33 文件 / 926 项 926/926 通过（138.76s）。另有 editor-core 新增测试文件在 15:20–15:24 短暂造成 10 个 tsc 错误，已由其修复；最终 tsc 0。
-- 无其他 flake/skip/unhandled rejection 记录。
+- **构建**：npm run build → 通过，最终构建 4.15s。产物要点：EditorWorkspace 4,919.91 kB（gzip 1,271.27 kB；含 Monaco/PDF.js/latex-utensils/AI 写作与计划 UI）；index 1,291.54 kB（gzip 377.93 kB）；LiteratureWorkspace 184.81 kB（gzip 40.13 kB）；pdfjsSetup 443.83 kB（gzip 133.59 kB）。存在一条非阻断 Vite 提示 INEFFECTIVE_DYNAMIC_IMPORT（aiClient 同时被静态/动态导入；构建成功，不影响产物）——记录为已知构建警告。
+- **偶发失败与修复（诚实记录）**：开发中第一次全量 npx vitest run 为 32 文件 / 904 项，903 通过、1 失败：tests/real-compile.test.ts 环境检测在并行 TeX 高负载下 pdflatex --version 超过 runVersionAsync 的 4000ms 硬超时导致 version undefined（可用性/路径其余断言均通过；单独运行 23/23）。**根因修复**：server/environment.ts 版本探测超时 4000ms → 9000ms（不放宽测试断言）；随后 tests/real-compile.test.ts 单独 23/23（135.32s；日志 v04-real-compile-rerun.log），全量通过。另有 editor-core 新增测试文件在 15:20–15:24 短暂造成 10 个 tsc 错误，已由其修复；最终 tsc 0。
+- **真实模型验证触发的修复**：① 工具暴露边界（allowTools:false/空允许集曾回退为全部 20 工具；现显式空集 = 无 tools/tool_choice，chat/literature-qa 9 只读，agent 20）；② 编译修复空建议（仅孤立错误 token 行允许整行删除；含正文行拒绝）；③ 写作 maxTokens 下限 800→2048（上限 4096，为推理型模型留余量）；④ 空建议/空响应以 invalid-response 返回并可重试，不伪造成功。新增 3 项回归测试（ai-chat +1、ai-compile-assist +2）。详见 §7。
+- 无其他 flake/skip/unhandled rejection 记录；真实 DeepSeek 润色首次尝试曾出现一次空响应（重试成功），已在 §7 如实记录。
 
 ## 7. 真实模型验证状态与未验证项（重要）
 
-**已验证（确定性/本地）**：
-- 模型配置 CRUD、当前模型切换、演示模式、连接测试（test-provider / real-http 区分）、Key 会话内存/环境变量/白名单、脱敏与不落盘。
-- 本地 OpenAI-compatible stub 真实 HTTP/SSE：Authorization 头携带 Key、/v1/models 探测、SSE 分片与多帧合并、usage、401 auth、429 rate-limit+retryAfter、500 server、慢流取消（上游 request aborted，服务及时返回）、错误脱敏；Anthropic 适配器由 tests/ai-provider.test.ts 本地 stub 验证（Messages API 请求/流式/tool_use/usage）；本地 OpenAI-compatible（Ollama 线协议）由 stub 验证。
-- 测试模型 eastex-test：聊天/文献问答/表格 Agent/图表布局/compile-fix/写作/违规/假引用/注入/慢流/错误场景；所有任务级流程均基于它。
-- 真实 TeX Live 2025：V0.2/V0.3/V0.4 全部编译、试编译、映射、验证与应用/撤销均真实执行。
+### 7.1 DeepSeek 真实模型实测（2026-12-15）
 
-**未验证（明确声明）**：
-1. **真实外部模型端到端**：无 OpenAI / Anthropic / DeepSeek API Key，未运行 Ollama；真实厂商模型的实际生成质量、工具调用稳定性、长上下文行为、速率限制/账单、代理与网关兼容性、区域网络可达性均未验证。配置真实 Endpoint/Key 后请用“测试连接”与真实对话自行验证；EasyTex 不伪造连接成功。
-2. 真实模型下的输出语义正确性（保护校验/引用核实/试编译/用户确认只能降低风险，不能保证语义正确）。
-3. OCR（扫描版 PDF 仅标记 needs-ocr；不伪造文本）。
-4. 复杂 PDF 版式（三栏/侧栏/旋转/中页跨栏浮动带/特殊页眉页脚）；术语缩写启发式之外的非首字母缩写/RoBERTa 类命名；BM25 以外的语义检索。
-5. 真实第三方会议/期刊 .cls 的全面兼容（仅自研 eastexconf.cls 验证；不同题注样式/基类可能触发启发式边界）。
-6. 跨平台（仅 Windows 11 + Edge + TeX Live 2025 验证；macOS/Linux 路径与字体/引擎行为未验证）。
-7. 生产级真实规模/并发/超长文档（>30MB PDF 被拒绝；30k 字符写作上限；60k 上下文预算上限）。
-8. 本地服务仍为单机单用户非容器沙箱（同 V0.2/V0.3 边界）：无 OS 级隔离/账户系统；不要把服务暴露公网。
+- **配置**：openai-compatible，Endpoint https://api.deepseek.com/v1，模型 **deepseek-flash**（/models 返回 deepseek-flash、deepseek-v4-pro）；隔离临时数据目录 + 临时端口启动本地服务；项目真实 pdflatex 编译/试编译。Key 仅通过环境变量进入验证进程，并通过 POST /api/ai/keys 存入 Local Service 会话内存；**未写入仓库、config.json、项目文件、临时数据目录、日志、截图或文档**。验证用 Key 已不在任何存储中；因 Key 曾在对话中共享，建议其所有者轮换/撤销。
+- **完整记录**：[docs/verification/v04-real-deepseek.log](verification/v04-real-deepseek.log)（sanitized，无 Key）。
+
+| 实测项 | 结果（真实 DeepSeek deepseek-flash） |
+| --- | --- |
+| 连接测试（real-http） | HTTP 200，ok=true，testMode=real-http，latencyMs=232；返回 2 个模型且包含 deepseek-flash；capabilities streaming=true、tools=true、isTestProvider=false；响应无 Key |
+| 配置与会话 Key | activeConfigId=deepseek-real，demoMode=false；apiKeyConfigured=true、apiKeySource=session、label=会话内存；GET /api/ai/config、ai/config.json、整个临时数据目录扫描均无 Key |
+| 流式聊天（mode=chat，allowTools=false） | HTTP 200；start/context/141×delta/citation/usage/done；**未发送 tools/tool_choice**，无 tool 事件；内容仅依据上下文，正确指出夹具标题/章节并声明上下文中无实验结果（未编造）；usage 756/184/940（provider）；wallMs=1154 |
+| 真实工具 Agent（表格排版） | 模型依次调用 getTableData → listPaperObjects → proposeTableFormatting（全部 ok）；生成 draft 计划 requiresDirectionConfirmation=true（Accuracy↑/Latency↓/Params↓/FPS↑ 已确认；Stability 列 required=true、confirmed=false，patches=0、无 trial）；用户确认 {5:"max"} → 新计划 trial-ready、10 补丁、试编译 success；**验证 satisfied（10 项：no-compile-errors/target-compiled/template/table-region/cell-values/highlight-styles/undefined-refs/page-count/other-floats/overfull 全 pass）**；显式 confirm apply → promoted=true、真实源码含高亮、latest 编译 errors=0、stale=false |
+| 文献问答（knowledge-paper.pdf，2 页 18 chunks） | 模型调用 searchLiterature → ok；10 条文献引用全部 verified（页码 p1–p2；8 条带精确原文片段）；中文回答给出 SAB 定义/作用及原文引用与页码，无虚构来源 |
+| 双语写作（zh→en + 英文段落锚点） | 模型保留 \cite{smith2024ovs}，生成英文学术候选；保护通过（1 token: cite）；trial-ready、1 补丁、试编译 success、验证 satisfied（8 项全 pass）；apply promoted、源码保留引用、latest errors=0；undo ok |
+| 英文润色（数值/公式/章节引用） | 首次尝试返回空响应（如实报 invalid-response，无补丁/计划）；重试成功：保留 45.5\%、52.3\%、Eq.~\eqref{eq:align}、Section~\ref{sec:method}，改写 reaches→attains/while→whereas；保护通过；usage 1187/675/1862（provider）；trial/验证 satisfied（8 项）；apply promoted、源码保留全部数值/引用、编译 0 错误 |
+| 编译修复（孤立 \badmacro 行，编译 error） | 模型返回 JSON：suggestedText=""（解释目标行仅有未定义宏，最小安全修复是删除该行；changes=remove badmacro；并提示确认该宏无实际输出用途）。经空建议安全增强后：保护通过、compile-fix 计划 trial-ready、1 补丁（newText=""）、试编译 success、验证 satisfied（8 项全 pass）；apply promoted、源码移除 badmacro、latest 编译 status=success/errors=0 |
+| Key 卫生 | 全部阶段完成后：临时数据目录递归扫描 0 处 Key；config 响应与 config.json 无 Key；聊天/写作/编译修复响应无 Key；记录日志无 Key |
+
+**真实模型验证发现并修复的缺陷（均已加回归测试并重新跑全量验证）**：
+1. **工具暴露边界**：allowTools:false（空允许集）曾因 toolSchemasForModel([]) / wiring 将空数组当作 undefined 而向模型暴露全部 20 个工具（并可能只带 tool_choice 无 tools）。修复：显式 [] → 无工具；undefined → 全部；tool_choice 仅在有 tools 时发送；wiring 透传 []。回归测试 tests/ai-chat.test.ts 新增：allowTools:false 时 provider 请求无 tools/tool_choice、无 tool 事件；chat/literature-qa 仅 9 只读；agent 20 + tool_choice auto。修复后真实 DeepSeek 聊天 promptTokens 从 20702 降至 756，无工具事件。
+2. **编译修复空建议**：真实模型对仅含 \badmacro 的行给出空 suggestedText（整行删除）；已支持并加安全护栏——仅当目标行除受保护 token 外无其他文本时接受空建议；含正文时拒绝（invalid-response，无补丁/计划/候选，源码不变）。tests/ai-compile-assist.test.ts 新增 2 项测试（孤立错误 token 删除并 trial/apply；含正文拒绝）。
+3. **写作输出预算**：maxTokens 下限由 800 提高到 2048（上限 4096），为可能产生 reasoning 的模型留出余量；空响应/格式错误仍返回错误，不生成计划。
+4. 环境探测超时 4000ms→9000ms（见 §6）。
+
+### 7.2 仍未验证 / 诚实边界
+
+1. **其他真实模型/厂商未验证**：OpenAI、Anthropic、其他 DeepSeek 模型（deepseek-v4-pro 仅经原始 HTTP 探测可用性与 reasoning_content，未走 EasyTex 端到端）、本地 Ollama 等均无凭据/未联调；本地 OpenAI-compatible stub 与 Anthropic 适配器由单元/集成测试（55 项 provider 测试 + 本地 stub）覆盖。
+2. 真实模型输出具有非确定性：措辞、步骤与工具选择会随运行变化；真实 DeepSeek 润色首次出现一次空响应（重试成功）；EasyTex 对空响应/非法 JSON/保护违规/试编译失败均显式报错或拒绝，不伪造成功。
+3. 真实模型语义正确性不可保证：保护校验、引用核实、真实试编译与用户确认降低风险，但不等于语义/事实正确；用户仍需审核。
+4. 文献工具需要项目存在（真实项目目录）；仅有文献上传、无项目文件时 searchLiterature 返回 project-not-found，但上下文中的文献摘录仍可用于问答（正常 EasyTex 项目均存在项目目录）。
+5. OCR 未实现（扫描版仅 needs-ocr）；复杂 PDF 版式（三栏/侧栏/旋转/中页跨栏浮动带）；术语缩写启发式之外命名；BM25 以外的语义检索；真实第三方会议/期刊 .cls 全面兼容（仅 eastexconf.cls）；跨平台（仅 Windows 11 + Edge + TeX Live 2025）；生产级规模/并发/超长文档（>30MB PDF 拒绝、30k 字符写作上限、60k 上下文预算上限）。
+6. 本地服务仍为单机单用户非容器沙箱；不要把服务暴露公网。
 
 ## 8. 已知限制（V0.4 摘要）
 
+- **真实模型行为**：非确定输出；可能瞬时返回空响应/格式偏差（服务端报错/可重试/拒绝，不伪造成功）；DeepSeek 实测仅 deepseek-flash（其他模型未测）；真实模型语义正确性需用户审核；Key 仅会话内存/白名单环境变量，若在对话中共享应轮换。
 - **表格方向确认**：会话局部；apply 后重开源码表对未知列再次提示；词典外指标提示人工确认；只读表不提示。
-- **编译修复**：目标为诊断行/最小范围；无法定位行时不生成补丁；不自动安装宏包/改模板/导言区；多行/跨文件复杂修复需手动。
+- **编译修复**：目标为诊断行/最小范围；无法定位行时不生成补丁；不自动安装宏包/改模板/导言区；多行/跨文件复杂修复需手动；空建议（整行删除）仅允许目标行只含错误 token（含正文会被拒绝）。
 - **写作**：保护校验为词法/结构启发式；脆弱结构（verb、不平衡环境/数学、lstinline 等）直接降级 suggestion-only 且不调用模型；新增数值默认一律拒绝；zh→en 以 text=中文草稿为主（英文锚点走 bilingual 侧车）；实时翻译仅候选不写源码；草稿过期/重定位策略不覆盖旧内容。
 - **术语**：缩写/别名匹配保守；knowledge-paper 夹具中启发式产生假候选 “Study Removing the Semantic Anchor Bank (SAB)”，在冲突/一致性中如实显示（UI 不隐藏）；一致性 issue 文案/建议为服务端英文（UI 框架已中英）；AI 中文建议恒 pending；CSV source 列有损（JSON 无损）。
 - **文献**：阅读顺序/页眉页脚/断词/章节/chunk 为启发式；扫描版不 OCR；BM25 非语义；不自动补全 DOI/元数据；阅读器无批注/链接层；<30MB 限制。
@@ -186,11 +206,12 @@ V0.1–V0.3 回归（全部通过）：tests/real-compile.test.ts 23、tests/pdf
 
 | 产物 | 路径 |
 | --- | --- |
-| Vitest 全量日志（926/926） | [docs/verification/v04-vitest.log](verification/v04-vitest.log) |
+| Vitest 全量日志（929/929，89.60s，含真实模型触发的 3 项回归） | [docs/verification/v04-vitest.log](verification/v04-vitest.log) |
 | 环境探测超时修复后 real-compile 单跑（23/23） | [docs/verification/v04-real-compile-rerun.log](verification/v04-real-compile-rerun.log) |
 | V0.4 专项 E2E 日志（31/31） | [docs/verification/v04-e2e-v04only.log](verification/v04-e2e-v04only.log) |
-| 全量 E2E 日志（119/119，13m45.5s） | [docs/verification/v04-e2e-final.log](verification/v04-e2e-final.log) |
+| 全量 E2E 日志（最新复跑 119/119，13m02.8s） | [docs/verification/v04-e2e-final.log](verification/v04-e2e-final.log) |
 | 全量 E2E 报告（V0.2 66 / V0.3 22 / V0.4 31，隔离 PASS） | [docs/verification/v04-e2e-report.json](verification/v04-e2e-report.json) |
+| **真实模型实测记录（DeepSeek deepseek-flash，sanitized，无 Key）** | [docs/verification/v04-real-deepseek.log](verification/v04-real-deepseek.log) |
 | 构建日志 | [docs/verification/v04-build.log](verification/v04-build.log) |
 | V0.2/V0.3 截图刷新日志（25 张，3m13.4s） | [docs/verification/v04-capture-v02v03.log](verification/v04-capture-v02v03.log) |
 | V0.4 截图日志（10 张，1m40.8s） | [docs/verification/v04-capture-v04.log](verification/v04-capture-v04.log) |

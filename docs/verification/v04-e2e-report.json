@@ -2,7 +2,7 @@
   "passed": 119,
   "failed": 0,
   "failures": [],
-  "startedAt": "2026-12-15T07:34:14.050Z",
+  "startedAt": "2026-12-15T08:17:01.183Z",
   "isolation": {
     "mode": "isolated",
     "baseUrl": null,
@@ -11,37 +11,37 @@
     "url": "http://127.0.0.1:4183",
     "webPort": 4183,
     "servicePort": 4327,
-    "tempDataDir": "C:\\Users\\cgs\\AppData\\Local\\Temp\\eastex-e2e-APqfcu\\.eastex",
-    "tempRoot": "C:\\Users\\cgs\\AppData\\Local\\Temp\\eastex-e2e-APqfcu",
-    "stackStartupMs": 4968,
+    "tempDataDir": "C:\\Users\\cgs\\AppData\\Local\\Temp\\eastex-e2e-OXnl0J\\.eastex",
+    "tempRoot": "C:\\Users\\cgs\\AppData\\Local\\Temp\\eastex-e2e-OXnl0J",
+    "stackStartupMs": 4058,
     "startupTimingsMs": {
-      "rootMs": 1993,
-      "authMs": 2013,
-      "healthMs": 2020,
-      "envMs": 2947,
-      "envTotalMs": 4967,
-      "totalStartupMs": 4968
+      "rootMs": 1969,
+      "authMs": 1981,
+      "healthMs": 1988,
+      "envMs": 2069,
+      "envTotalMs": 4057,
+      "totalStartupMs": 4058
     },
     "tempDataUsed": true,
     "projectDirs": [
       "ai-agent-table",
       "ai-agent-untrusted",
-      "proj-1x14ovma7",
-      "proj-88vpco5zx",
-      "proj-89mu9rzeq",
-      "proj-caclbf3f4",
-      "proj-earf5dko3",
-      "proj-ezzoucmjk",
+      "proj-09t9oe9ew",
+      "proj-6g81zjtja",
+      "proj-8vuaj4m29",
       "proj-geoanchor",
-      "proj-jqmqdtxb1",
+      "proj-gim88c20b",
+      "proj-jjdbdbpe3",
+      "proj-kvgd6a9lv",
+      "proj-lqirmkd64",
       "proj-lumina",
-      "proj-nl45w8iqs",
-      "proj-o4zbwsnnm",
-      "proj-r0qi58lm6",
+      "proj-ofs12xu0e",
+      "proj-scku3v64x",
       "proj-sketchmesh",
-      "proj-vorhx70sp",
-      "proj-w31asr0cj",
-      "proj-wmz8nrk2x"
+      "proj-w64ag8qef",
+      "proj-we5bxxuh7",
+      "proj-yovb0ct7t",
+      "proj-z5zi90w6q"
     ],
     "runtimePort": 4327,
     "tempCleaned": true,
@@ -75,6 +75,6 @@
       "failed": 0
     }
   },
-  "finishedAt": "2026-12-15T07:47:59.598Z",
-  "elapsedMs": 825545
+  "finishedAt": "2026-12-15T08:30:04.016Z",
+  "elapsedMs": 782832
 }

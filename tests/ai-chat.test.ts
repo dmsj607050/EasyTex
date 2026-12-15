@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import * as svc from './helpers/localService';
+import { startAiStubServer } from './helpers/aiStubServer';
 import type {
   AiChatSseEvent,
   AiConfigState,
@@ -329,4 +330,77 @@ describe('V0.4 AI chat SSE, test provider tools/plans and citation security (iso
     await svc.apiJson(ts, '/api/ai/config', { method: 'PUT', body: { configs: [cfg], activeConfigId: cfg.id } });
     expect(preset).toBeTruthy();
   }, 60_000);
+});
+
+describe('V0.4 chat tool exposure boundary (allowTools / mode / schema list)', () => {
+  it('sends no tools when allowTools:false, only read tools for chat/literature-qa, and all 20 for agent', async () => {
+    const ts = await svc.startTestService({});
+    const stub = await startAiStubServer({ openai: { kind: 'text', text: 'stub reply' } });
+    try {
+      const state = (await svc.apiJson<AiConfigState>(ts, '/api/ai/config')).body;
+      const now = new Date().toISOString();
+      const cfg: ModelConfig = {
+        id: 'stub-tools',
+        name: 'Stub tools',
+        provider: 'openai-compatible',
+        endpoint: stub.endpoint,
+        model: 'stub-model',
+        temperature: 0.2,
+        maxTokens: 512,
+        contextWindow: 32000,
+        timeoutMs: 15000,
+        stream: true,
+        isLocal: true,
+        enabled: true,
+        createdAt: now,
+        updatedAt: now,
+      };
+      expect(state.providers.length).toBeGreaterThan(0);
+      const put = await svc.apiJson<AiConfigState>(ts, '/api/ai/config', { method: 'PUT', body: { configs: [cfg], activeConfigId: cfg.id } });
+      expect(put.status).toBe(200);
+      const keyRes = await svc.apiJson<AiConfigState>(ts, '/api/ai/keys', { method: 'POST', body: { configId: cfg.id, apiKey: stub.apiKey } });
+      expect(keyRes.status).toBe(200);
+      await svc.importFiles(ts, 'tool-boundary', [{ path: 'main.tex', text: '\\documentclass{article}\\begin{document}Hello.\\end{document}' }]);
+
+      // 1) allowTools:false -> no tools / no tool_choice in the provider request and no tool events.
+      const chat0 = await chat(ts, { projectId: 'tool-boundary', message: 'say hello', mode: 'agent', allowTools: false, locale: 'en' });
+      expect(chat0.status).toBe(200);
+      const req0 = stub.lastRequest((r) => r.path.endsWith('/chat/completions'));
+      expect(req0).toBeTruthy();
+      const body0 = req0!.body as Record<string, unknown>;
+      expect(body0.tools).toBeUndefined();
+      expect(body0.tool_choice).toBeUndefined();
+      expect(chat0.events.some((e) => e.type === 'tool-call')).toBe(false);
+      const done0 = chat0.events.find((e) => e.type === 'done') as Extract<AiChatSseEvent, { type: 'done' }>;
+      expect(done0.content).toContain('stub reply');
+
+      // 2) chat mode + allowTools:true -> read-only tools only (9).
+      const chat1 = await chat(ts, { projectId: 'tool-boundary', message: 'hello', mode: 'chat', allowTools: true, locale: 'en' });
+      expect(chat1.status).toBe(200);
+      const body1 = stub.lastRequest((r) => r.path.endsWith('/chat/completions'))!.body as Record<string, unknown>;
+      const tools1 = body1.tools as { function?: { name?: string }; name?: string }[];
+      expect(Array.isArray(tools1)).toBe(true);
+      const names1 = tools1.map((t) => t.function?.name ?? t.name);
+      expect(names1).toHaveLength(9);
+      expect(names1).toContain('searchLiterature');
+      expect(names1).not.toContain('proposeTableFormatting');
+      expect(names1).not.toContain('applyPlan');
+
+      // 3) literature-qa -> read-only tools only (9).
+      const chat2 = await chat(ts, { projectId: 'tool-boundary', message: 'what does the literature say?', mode: 'literature-qa', allowTools: true, locale: 'en' });
+      expect(chat2.status).toBe(200);
+      const body2 = stub.lastRequest((r) => r.path.endsWith('/chat/completions'))!.body as Record<string, unknown>;
+      expect((body2.tools as unknown[]).length).toBe(9);
+
+      // 4) agent mode -> all 20 tools with tool_choice auto; model-returned unauthorized call is rejected.
+      const chat3 = await chat(ts, { projectId: 'tool-boundary', message: 'summarize the project', mode: 'agent', allowTools: true, locale: 'en' });
+      expect(chat3.status).toBe(200);
+      const body3 = stub.lastRequest((r) => r.path.endsWith('/chat/completions'))!.body as Record<string, unknown>;
+      expect((body3.tools as unknown[]).length).toBe(20);
+      expect(body3.tool_choice).toBe('auto');
+    } finally {
+      await stub.close();
+      await svc.closeTestService(ts);
+    }
+  }, 90_000);
 });

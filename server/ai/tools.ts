@@ -702,7 +702,13 @@ export function getToolDefinition(name: string): AiToolDefinition | null {
  * classes ('read' | 'propose' | 'validate'); omitted means all 20 tools.
  */
 export function toolSchemasForModel(allowed?: readonly string[]): AiToolSchema[] {
-  const list = allowed && allowed.length > 0 ? listToolDefinitions().filter((item) => allowed.includes(item.name) || allowed.includes(item.permission)) : listToolDefinitions();
+  // `undefined` means all tools; an explicit empty list means NO tools (e.g. allowTools:false).
+  const list =
+    allowed === undefined
+      ? listToolDefinitions()
+      : allowed.length === 0
+        ? []
+        : listToolDefinitions().filter((item) => allowed.includes(item.name) || allowed.includes(item.permission));
   return list.map((item) => ({ name: item.name, description: item.description, parameters: item.parameters }));
 }
 
