@@ -306,7 +306,12 @@ export const useAppStore = create<AppState>()(
       version: 1,
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => ({
-        settings: state.settings,
+        // V0.4: API keys live only in the local AI service session memory / env.
+        // Never persist a key in localStorage, even if a legacy value is still in state.
+        settings: {
+          ...state.settings,
+          ai: { ...state.settings.ai, apiKey: '' },
+        },
         activeModule: state.activeModule,
         activeProjectId: state.activeProjectId,
         layout: state.layout,
@@ -317,12 +322,18 @@ export const useAppStore = create<AppState>()(
       merge: (persistedState, currentState) => {
         const persisted = (persistedState ?? {}) as Partial<PersistedAppState>;
         const persistedSettings = persisted.settings ?? ({} as Partial<AppSettings>);
+        // V0.4 migration: strip any legacy plaintext AI key from previous versions.
+        const rawAi = (persistedSettings as { ai?: Partial<AppSettings['ai']> }).ai;
+        const sanitizedPersistedSettings = {
+          ...persistedSettings,
+          ...(rawAi ? { ai: { ...rawAi, apiKey: '' } } : {}),
+        } as Partial<AppSettings>;
         return {
           ...currentState,
           ...persisted,
           settings: deepMerge(DEFAULT_SETTINGS, {
-            ...persistedSettings,
-            shortcuts: { ...DEFAULT_SHORTCUTS, ...(persistedSettings.shortcuts ?? {}) },
+            ...sanitizedPersistedSettings,
+            shortcuts: { ...DEFAULT_SHORTCUTS, ...(sanitizedPersistedSettings.shortcuts ?? {}) },
           } as DeepPartial<AppSettings>),
           layout: { ...DEFAULT_LAYOUT, ...(persisted.layout ?? {}) },
           editorTabs: { ...seedEditorTabs, ...(persisted.editorTabs ?? {}) },
@@ -330,9 +341,38 @@ export const useAppStore = create<AppState>()(
           editorUi: { ...DEFAULT_EDITOR_UI, ...(persisted.editorUi ?? {}) },
         };
       },
+      onRehydrateStorage: () => () => {
+        purgeLegacyAiSecrets();
+      },
     },
   ),
 );
+
+/**
+ * V0.4 security cleanup: older EasyTex versions persisted settings.ai.apiKey in
+ * plaintext under localStorage 'eastex.app.v1'. Remove it from the stored blob
+ * as soon as the app boots (one-time migration; no key is ever written back).
+ */
+export function purgeLegacyAiSecrets(): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    const raw = localStorage.getItem('eastex.app.v1');
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as { state?: { settings?: { ai?: Record<string, unknown> } } };
+    const ai = parsed?.state?.settings?.ai;
+    if (!ai || typeof ai !== 'object') return;
+    let changed = false;
+    for (const key of ['apiKey', 'api_key', 'key', 'token']) {
+      if (key in ai && ai[key] !== '') {
+        ai[key] = '';
+        changed = true;
+      }
+    }
+    if (changed) localStorage.setItem('eastex.app.v1', JSON.stringify(parsed));
+  } catch {
+    /* corrupt storage is handled by zustand's own fallback */
+  }
+}
 
 export function getEditorShortcut(action: ShortcutAction): string | undefined {
   const { settings } = useAppStore.getState();

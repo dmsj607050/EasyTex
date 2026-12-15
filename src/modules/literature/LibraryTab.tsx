@@ -1,10 +1,13 @@
 import { BookOpen, FilterX, LibraryBig, Plus, RotateCcw, Search, Tags, Upload, X } from 'lucide-react';
+import type { LiteratureDocument } from '@shared/aiContracts';
 import { Button, EmptyState } from '@/components/ui';
 import { useI18n } from '@/i18n';
 import { cn } from '@/lib/cn';
 import type { Reference } from '@/types';
+import { PersistedDocsPanel, type PersistedDocsPanelProps } from './PersistedDocsPanel';
 import { ReferenceList } from './ReferenceList';
 import { ReferenceReader } from './ReferenceReader';
+import type { PdfUploadState } from './ReadingView';
 import { chipClass } from './styles';
 import type { LibraryFilters, LibrarySort, StatusFilter } from './types';
 import { LIBRARY_SORTS, READING_STATUSES } from './utils';
@@ -25,6 +28,15 @@ interface LibraryTabProps {
   onShowReader: (show: boolean) => void;
   onOpenAddRef: () => void;
   onTriggerImport: () => void;
+  /** V0.4 project literature knowledge base strip (persisted docs, full-text search, Q&A). */
+  kbPanel: PersistedDocsPanelProps;
+  persistedDocs: LiteratureDocument[];
+  uploadStateByRef: Record<string, PdfUploadState>;
+  uploadErrorByRef: Record<string, string>;
+  extractingDocId: string | null;
+  onOpenPersistedDoc: (doc: LiteratureDocument, page?: number) => void;
+  onRetryUpload: (ref: Reference) => void;
+  onExtractDoc: (doc: LiteratureDocument) => void;
 }
 
 interface ToolbarProps {
@@ -181,30 +193,63 @@ export function LibraryTab({
   onShowReader,
   onOpenAddRef,
   onTriggerImport,
+  kbPanel,
+  persistedDocs,
+  uploadStateByRef,
+  uploadErrorByRef,
+  extractingDocId,
+  onOpenPersistedDoc,
+  onRetryUpload,
+  onExtractDoc,
 }: LibraryTabProps) {
   const { t } = useI18n();
   const hasFilters = filters.query.trim() !== '' || filters.status !== 'all' || filters.tag !== null;
 
+  /* V0.4 persisted-document context for the selected reference. */
+  const selectedPersistedDoc = selectedRef
+    ? persistedDocs.find((doc) => doc.id === selectedRef.literatureId) ?? null
+    : null;
+  const selectedLinkedDocMissing = Boolean(selectedRef?.literatureId && !selectedPersistedDoc);
+  const selectedUploadState = selectedRef ? uploadStateByRef[selectedRef.id] ?? null : null;
+  const selectedUploadError = selectedRef ? uploadErrorByRef[selectedRef.id] : undefined;
+  const readerExtras = selectedRef
+    ? {
+        persistedDoc: selectedPersistedDoc,
+        uploadState: selectedUploadState,
+        uploadError: selectedUploadError,
+        linkedDocMissing: selectedLinkedDocMissing,
+        onOpenPersistedDoc: selectedPersistedDoc
+          ? (page?: number) => onOpenPersistedDoc(selectedPersistedDoc, page ?? selectedPersistedDoc.readPosition?.page)
+          : undefined,
+        onRetryUpload: () => onRetryUpload(selectedRef),
+        onExtractDoc: selectedPersistedDoc ? () => onExtractDoc(selectedPersistedDoc) : undefined,
+        extractingDoc: Boolean(selectedPersistedDoc && extractingDocId === selectedPersistedDoc.id),
+      }
+    : {};
+
   /* New project: one generous empty state with both ways to add literature. */
   if (projectRefs.length === 0) {
     return (
-      <div data-testid="lit-list" className="flex min-h-0 flex-1 items-center justify-center overflow-y-auto p-5 lg:p-8">
-        <EmptyState
-          icon={LibraryBig}
-          title={t('literature.library.emptyTitle')}
-          description={t('literature.library.emptyDesc')}
-          className="w-full max-w-lg border-solid bg-panel"
-          action={
-            <>
-              <Button variant="primary" size="sm" icon={Plus} data-testid="lit-empty-add" onClick={onOpenAddRef}>
-                {t('literature.actions.addReference')}
-              </Button>
-              <Button variant="secondary" size="sm" icon={Upload} data-testid="lit-empty-import" onClick={onTriggerImport}>
-                {t('literature.actions.importPdf')}
-              </Button>
-            </>
-          }
-        />
+      <div className="flex min-h-0 flex-1 flex-col">
+        <PersistedDocsPanel {...kbPanel} />
+        <div data-testid="lit-list" className="flex min-h-0 flex-1 items-center justify-center overflow-y-auto p-5 lg:p-8">
+          <EmptyState
+            icon={LibraryBig}
+            title={t('literature.library.emptyTitle')}
+            description={t('literature.library.emptyDesc')}
+            className="w-full max-w-lg border-solid bg-panel"
+            action={
+              <>
+                <Button variant="primary" size="sm" icon={Plus} data-testid="lit-empty-add" onClick={onOpenAddRef}>
+                  {t('literature.actions.addReference')}
+                </Button>
+                <Button variant="secondary" size="sm" icon={Upload} data-testid="lit-empty-import" onClick={onTriggerImport}>
+                  {t('literature.actions.importPdf')}
+                </Button>
+              </>
+            }
+          />
+        </div>
       </div>
     );
   }
@@ -226,6 +271,7 @@ export function LibraryTab({
               pdfUrl={pdfUrls[selectedRef.id]}
               allTags={allTags}
               onBack={() => onShowReader(false)}
+              {...readerExtras}
             />
           </section>
         </div>
@@ -233,6 +279,7 @@ export function LibraryTab({
     }
     return (
       <div className="flex min-h-0 flex-1 flex-col">
+        <PersistedDocsPanel {...kbPanel} />
         <LibraryToolbar
           filters={filters}
           allTags={allTags}
@@ -256,6 +303,7 @@ export function LibraryTab({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      <PersistedDocsPanel {...kbPanel} />
       <LibraryToolbar
         filters={filters}
         allTags={allTags}
@@ -291,6 +339,7 @@ export function LibraryTab({
               projectId={projectId}
               pdfUrl={pdfUrls[selectedRef.id]}
               allTags={allTags}
+              {...readerExtras}
             />
           ) : (
             <div className="flex min-h-0 flex-1 items-center justify-center overflow-y-auto p-6">

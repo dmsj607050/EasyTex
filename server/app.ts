@@ -65,6 +65,9 @@ import {
   normalizeTrust,
   setProjectMeta,
 } from './projectMeta';
+import { createAiRouteServices, cleanAiProjectData } from './ai/wiring';
+import type { AiRouteServices } from './ai/facade';
+import { handleAiRoute } from './ai/routes';
 
 export interface RuntimeInfo {
   port: number;
@@ -203,6 +206,11 @@ export function createLocalService(options: LocalServiceOptions = {}): LocalServ
   const runtime: RuntimeInfo = { port: options.port ?? 4317, allowedOrigins };
   const auth = createAuthContext(allowedOrigins);
   const compiler = new CompilerService({ dataDir, serviceMeta: runtime });
+  let aiServices: AiRouteServices | null = null;
+  const getAiServices = (): AiRouteServices => {
+    if (!aiServices) aiServices = createAiRouteServices(dataDir, compiler);
+    return aiServices;
+  };
   const service: LocalService = {
     server: null as unknown as http.Server,
     auth,
@@ -253,6 +261,12 @@ export function createLocalService(options: LocalServiceOptions = {}): LocalServ
     }
 
     try {
+      // ---- AI Research Copilot (V0.4) ----
+      if (pathname.startsWith('/api/ai/')) {
+        const handled = await handleAiRoute(getAiServices(), req, res, pathname, url, method);
+        if (handled) return;
+      }
+
       // ---- health / environment ----
       if (pathname === '/api/health' && method === 'GET') {
         sendJson(res, 200, {
@@ -561,6 +575,7 @@ export function createLocalService(options: LocalServiceOptions = {}): LocalServ
           deleteProjectDir(dataDir, projectId);
           deleteProjectMeta(dataDir, projectId);
           cleanProjectVisualData(dataDir, projectId);
+          cleanAiProjectData(dataDir, projectId);
           sendJson(res, 200, { ok: true, projectId });
           return;
         }

@@ -1,6 +1,6 @@
 import type { ReadingStatus, ReferenceType, TermStatus } from '@/types';
 
-export type WorkspaceTab = 'library' | 'terms';
+export type WorkspaceTab = 'library' | 'terms' | 'project-terms';
 export type ReaderTab = 'reading' | 'notes' | 'bibtex';
 export type LibrarySort = 'recent' | 'added' | 'year' | 'title';
 export type StatusFilter = 'all' | ReadingStatus;
@@ -44,4 +44,20 @@ export interface TermFormValues {
   sourceRefId: string;
   note: string;
   status: TermStatus;
+}
+
+/** Payload of the V0.4 `eastex:literature-open` event (citation / search jump). */
+export interface LiteratureOpenDetail {
+  literatureId?: string;
+  page?: number;
+  referenceId?: string;
+  id?: string;
+  query?: string;
+}
+
+/** Conflict summary as returned by the project terminology service. */
+export interface TermConflictInfo {
+  kind: string;
+  message: string;
+  termIds: string[];
 }

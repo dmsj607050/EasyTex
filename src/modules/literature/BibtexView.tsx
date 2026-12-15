@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Braces, Copy, ExternalLink, FileText, Info, KeyRound, ListTree } from 'lucide-react';
+import type { LiteratureDocument } from '@shared/aiContracts';
 import { Badge, Button } from '@/components/ui';
 import { useI18n } from '@/i18n';
 import { cn } from '@/lib/cn';
@@ -12,6 +13,8 @@ interface BibtexViewProps {
   reference: Reference;
   /** Whether an object URL for the imported PDF still exists in this session. */
   hasSessionPdf: boolean;
+  /** V0.4: persisted project literature document linked to this reference. */
+  persistedDoc?: LiteratureDocument | null;
 }
 
 function MetaItem({ label, children, wide = false }: { label: string; children: ReactNode; wide?: boolean }) {
@@ -68,7 +71,7 @@ function HighlightedBibtex({ source }: { source: string }) {
   );
 }
 
-export function BibtexView({ reference, hasSessionPdf }: BibtexViewProps) {
+export function BibtexView({ reference, hasSessionPdf, persistedDoc }: BibtexViewProps) {
   const { t, locale } = useI18n();
   const copy = useCopyAction();
   const source = effectiveBibtex(reference);
@@ -246,14 +249,20 @@ export function BibtexView({ reference, hasSessionPdf }: BibtexViewProps) {
             </MetaItem>
           ) : null}
 
-          {reference.pdfName ? (
+          {reference.pdfName || persistedDoc ? (
             <MetaItem label={t('literature.bibtex.meta.pdf')} wide>
               <span className="flex flex-wrap items-center gap-2">
                 <FileText className="h-3.5 w-3.5 shrink-0 text-muted" aria-hidden="true" />
-                <span className="break-all">{reference.pdfName}</span>
-                <Badge variant={hasSessionPdf ? 'ok' : 'neutral'} size="xs" dot>
-                  {hasSessionPdf ? t('literature.bibtex.meta.pdfSession') : t('literature.bibtex.meta.pdfMissing')}
-                </Badge>
+                <span className="break-all">{reference.pdfName || persistedDoc?.fileName || '—'}</span>
+                {persistedDoc ? (
+                  <Badge variant="ok" size="xs" dot data-testid="lit-bibtex-pdf-persisted">
+                    {t('literature.bibtex.meta.pdfPersisted', { pages: persistedDoc.pageCount, chunks: persistedDoc.chunkCount })}
+                  </Badge>
+                ) : (
+                  <Badge variant={hasSessionPdf ? 'ok' : 'neutral'} size="xs" dot>
+                    {hasSessionPdf ? t('literature.bibtex.meta.pdfSession') : t('literature.bibtex.meta.pdfMissing')}
+                  </Badge>
+                )}
               </span>
             </MetaItem>
           ) : null}

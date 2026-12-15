@@ -1,0 +1,45 @@
+
+> eastex@0.4.0 capture:v04
+> node scripts/capture-v04.mjs
+
+Repo data snapshot before: repo .eastex: 58 files, 21 dirs, fingerprint ed6ddba30582703c…
+[stack] temp data dir: C:\Users\cgs\AppData\Local\Temp\eastex-e2e-mSugWb\.eastex
+[stack] starting isolated preview stack: web http://127.0.0.1:4183, service 127.0.0.1:4327
+[stack] ready in 5.1s: http://127.0.0.1:4183 (service env detected in 2687ms; temp data: C:\Users\cgs\AppData\Local\Temp\eastex-e2e-mSugWb\.eastex)
+[capture-v04] isolated stack ready: http://127.0.0.1:4183 (temp data: C:\Users\cgs\AppData\Local\Temp\eastex-e2e-mSugWb\.eastex); AI configs seeded (eastex-test active + stub with session key)
+saved v04-ai-settings.png
+saved v04-ai-citations.png
+saved v04-ai-tools.png
+saved v04-ai-assistant.png
+saved v04-ai-plan-draft.png
+saved v04-plan-confirm.png
+saved v04-ai-writing.png
+saved v04-lit-fulltext.png
+saved v04-lit-reader.png
+saved v04-project-terms.png
+DONE (4/4 scenes)
+
+============================================
+=== Isolation verification ===
+  stack: http://127.0.0.1:4183 (preview mode; web 4183, service 4327); startup 5.1s (root 2347ms, auth 2357ms, env detection 2687ms)
+  temp data dir: C:\Users\cgs\AppData\Local\Temp\eastex-e2e-mSugWb\.eastex
+  temp data used: yes (project dirs: proj-c5zlrigqn, proj-geoanchor, proj-lumina, proj-sketchmesh, proj-ysn8cta63; runtime.json port 4327, projects/builds initialized)
+  temp cleanup: yes (temp dir removed)
+  ports released: yes
+  repo .eastex before: 58 files, 21 dirs, fingerprint ed6ddba30582703c… -> unchanged
+  repo .eastex unchanged: YES
+ISOLATION RESULT: PASS — temp data used and cleaned; repo .eastex untouched
+
+Total elapsed: 1m 40.8s (stack startup 5.1s)
+Screenshots written to: B:\EasyTex\docs\screenshots
+  v04-ai-settings.png  240 KB
+  v04-ai-assistant.png  390 KB
+  v04-ai-citations.png  389 KB
+  v04-ai-tools.png  392 KB
+  v04-ai-plan-draft.png  420 KB
+  v04-plan-confirm.png  415 KB
+  v04-ai-writing.png  426 KB
+  v04-lit-fulltext.png  308 KB
+  v04-lit-reader.png  258 KB
+  v04-project-terms.png  308 KB
+EXIT:0 

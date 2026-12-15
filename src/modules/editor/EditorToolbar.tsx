@@ -19,6 +19,7 @@ import {
   Save,
   Search,
   Sigma,
+  Sparkles,
   Table2,
 } from 'lucide-react';
 import { Button, Kbd, Segmented } from '@/components/ui';
@@ -58,6 +59,10 @@ interface EditorToolbarProps {
   onMaximizeSource: () => void;
   onMaximizePdf: () => void;
   onRestoreMaximize: () => void;
+  /** V0.4 AI writing drawer */
+  aiWritingOpen: boolean;
+  aiWritingAvailable: boolean;
+  onToggleAiWriting: () => void;
 }
 
 const MODE_TEST_IDS = ['editor-mode-source', 'editor-mode-visual', 'editor-mode-split'];
@@ -93,6 +98,9 @@ export function EditorToolbar({
   onMaximizeSource,
   onMaximizePdf,
   onRestoreMaximize,
+  aiWritingOpen,
+  aiWritingAvailable,
+  onToggleAiWriting,
 }: EditorToolbarProps) {
   const { t } = useI18n();
   const shortcutsEnabled = useAppStore((state) => state.settings.shortcutsEnabled);
@@ -221,6 +229,21 @@ export function EditorToolbar({
         data-testid="editor-bilingual"
       >
         <span className="ed-tb-label">{t('editor.toolbar.bilingual')}</span>
+      </Button>
+
+      <Button
+        size="xs"
+        variant={aiWritingOpen ? 'subtle' : 'secondary'}
+        icon={Sparkles}
+        active={aiWritingOpen}
+        aria-pressed={aiWritingOpen}
+        className="ed-ai-writing-btn"
+        disabled={!aiWritingAvailable && !aiWritingOpen}
+        onClick={onToggleAiWriting}
+        title={aiWritingAvailable || aiWritingOpen ? t('editor.aiWriting.toolbarTitle') : t('editor.aiWriting.toolbarUnavailable')}
+        data-testid="editor-ai-writing"
+      >
+        <span className="ed-ai-writing-label">{t('editor.aiWriting.toolbar')}</span>
       </Button>
 
       <Button

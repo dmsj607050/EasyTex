@@ -15,6 +15,8 @@ import { Badge, Button, EmptyState, Modal } from '@/components/ui';
 import { useI18n } from '@/i18n';
 import { cn } from '@/lib/cn';
 import { uid } from '@/lib/format';
+import { createTerm, listTerms, updateTerm as updateProjectTerm } from '@/services/aiClient';
+import { LocalServiceError } from '@/services/localServiceClient';
 import { useProjectStore } from '@/store/useProjectStore';
 import { toastSuccess } from '@/store/useToastStore';
 import type { Reference, Term, TermStatus } from '@/types';
@@ -34,6 +36,8 @@ interface TermBankTabProps {
   terms: Term[];
   references: Reference[];
   compact: boolean;
+  /** V0.4: called after a best-effort sync of a legacy term into the server project bank. */
+  onProjectBankChanged?: () => void;
 }
 
 type TermModalState = { mode: 'add' } | { mode: 'edit'; term: Term } | null;
@@ -41,7 +45,7 @@ type TermModalState = { mode: 'add' } | { mode: 'edit'; term: Term } | null;
 const SEARCH_INPUT_CLASS =
   'h-8 w-full rounded-md border border-line-strong bg-surface pl-8 pr-8 text-[12px] text-ink placeholder:text-faint transition-colors hover:border-muted focus:border-accent focus:outline-none focus:ring-[3px] focus:ring-accent-soft';
 
-export function TermBankTab({ projectId, terms, references, compact }: TermBankTabProps) {
+export function TermBankTab({ projectId, terms, references, compact, onProjectBankChanged }: TermBankTabProps) {
   const { t } = useI18n();
   const addTerm = useProjectStore((s) => s.addTerm);
   const updateTerm = useProjectStore((s) => s.updateTerm);
@@ -128,9 +132,64 @@ export function TermBankTab({ projectId, terms, references, compact }: TermBankT
       setStatusFilter('all');
       flash(term.id);
       toastSuccess(t('literature.toast.termAdded'), t('literature.toast.termAddedDesc', { term: termLabel(term) }));
+      /* V0.4: best-effort sync into the persisted project terminology bank (dedupe by English). */
+      void syncLegacyTermToProjectBank(term);
     }
     setModal(null);
   };
+
+  const syncLegacyTermToProjectBank = useCallback(
+    async (term: Term) => {
+      const english = term.en.trim();
+      if (!english) return;
+      const chinese = term.zh.trim();
+      const abbreviation = term.abbr && term.abbr !== '—' ? term.abbr.trim() : '';
+      const notes = [term.note?.trim(), term.sourcePaper?.trim()].filter(Boolean).join(' · ');
+      const patch = {
+        ...(chinese ? { chinese } : {}),
+        ...(abbreviation ? { abbreviation } : {}),
+        ...(notes ? { notes } : {}),
+        origin: 'user' as const,
+        reviewStatus: 'approved' as const,
+      };
+      /* Dedupe by normalized English before creating, so re-adding a term updates the existing
+       * project term instead of triggering a 409 duplicate response (which logs a console error). */
+      const englishKey = (value: string) =>
+        value
+          .toLowerCase()
+          .replace(/[\u2010-\u2015\u2212]/g, '-')
+          .replace(/[^a-z0-9\u3400-\u9fff]+/g, ' ')
+          .trim();
+      const targetKey = englishKey(english);
+      try {
+        const listed = await listTerms(projectId);
+        const existing = (Array.isArray(listed?.terms) ? listed.terms : []).find(
+          (item) => item.reviewStatus !== 'merged' && item.reviewStatus !== 'rejected' && englishKey(item.english) === targetKey,
+        );
+        if (existing) {
+          await updateProjectTerm(projectId, existing.termId, patch);
+        } else {
+          await createTerm(projectId, { english, ...patch });
+        }
+        onProjectBankChanged?.();
+      } catch (error) {
+        // Fallback for a race: duplicate English → update the existing project term instead of creating a second one.
+        if (error instanceof LocalServiceError && error.code === 'duplicate-term') {
+          const existingId = (error.details as { existingTermId?: string } | undefined)?.existingTermId;
+          if (existingId) {
+            try {
+              await updateProjectTerm(projectId, existingId, patch);
+              onProjectBankChanged?.();
+            } catch {
+              /* best-effort: keep the local demo term working even when the service is unavailable */
+            }
+          }
+        }
+        /* best-effort: service unavailable or validation failure never breaks the demo term bank */
+      }
+    },
+    [projectId, onProjectBankChanged],
+  );
 
   const handleDeleteConfirm = () => {
     if (!deleteTarget) return;

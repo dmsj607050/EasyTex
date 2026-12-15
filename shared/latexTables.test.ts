@@ -2,17 +2,21 @@ import { describe, expect, it } from 'vitest';
 import type { SourcePatch, SourceRange } from './visualContracts';
 import {
   buildSourceTablePatches,
+  classifyMetricHeader,
   computeHighlights,
   escapeSourceTableText,
   existingHighlightMark,
+  getDirectionConfirmations,
   getEffectiveColumnDirection,
   highlightKey,
+  inferMetricDirection,
   parseHighlightKey,
   parseSourceTable,
   parseSourceTableNumber,
   renderSourceTableCell,
   renderSourceTableCellWithFlags,
   sourcePatchesSignature,
+  uncertainDirectionColumns,
   type SourceTableModel,
   type SourceTableObjectRef,
 } from './latexTables';
@@ -162,7 +166,7 @@ const GEO_STYLED = makeTable({
   ],
 });
 
-/** Small table: Score max (default), Cost min (inferred from arrow). */
+/** Small table: Score max (metric-name heuristic), Cost min (inferred from arrow). */
 const SMALL_TABLE = makeTable({
   colSpec: 'lcc',
   caption: 'Small metrics table.',
@@ -1019,7 +1023,7 @@ const SMALL_STYLED = makeTable({
 
 const TEXT_BOLD = makeTable({
   colSpec: 'lcc',
-  header: String.raw`\textbf{Method} & Score & Cost \\`,
+  header: String.raw`\textbf{Method} & Score & Metric \\`,
   rows: [
     String.raw`\textbf{Alpha} & 1.0 & 2.0 \\`,
     String.raw`Beta & 3.0 & 4.0 \\`,
@@ -1346,7 +1350,7 @@ describe('buildSourceTablePatches — highlight toggle and directions', () => {
     ]);
     expect(textEdit.tableEdit.highlightChanges).toEqual([]);
     const textApplied = applyPatches(TEXT_BOLD, textEdit.patches);
-    expect(textApplied).toContain(String.raw`\textbf{Method} & Score & Cost`);
+    expect(textApplied).toContain(String.raw`\textbf{Method} & Score & Metric`);
     expect(cellAt(reparse(textApplied), 1, 0)).toMatchObject({ value: 'Alpha Pro', bold: true, editable: true });
   });
 
@@ -1368,7 +1372,12 @@ describe('buildSourceTablePatches — highlight toggle and directions', () => {
       { row: 3, column: 1, before: 'none', after: 'second', rendered: String.raw` \underline{20.0} ` },
     ]);
     expect(result.table.columns[2]).toMatchObject({ direction: 'max', directionSource: 'explicit' });
-    expect(result.table.columns[1]).toMatchObject({ direction: 'max', directionSource: 'default' });
+    expect(result.table.columns[1]).toMatchObject({
+      direction: 'max',
+      directionSource: 'inferred',
+      directionCertain: true,
+      directionBasis: 'metric',
+    });
     const applied = applyPatches(SMALL_TABLE, result.patches);
     const reparsed = reparse(applied);
     expect(cellAt(reparsed, 1, 2)).toMatchObject({ value: '5.0', bold: true, underline: false });
@@ -1567,7 +1576,7 @@ describe('buildSourceTablePatches — text preservation and round-tripping', () 
     ]);
     expect(result.patches.every((patch) => !patch.reason.includes('(1,0)') && !patch.reason.includes('(2,0)'))).toBe(true);
     const applied = applyPatches(TEXT_BOLD, result.patches);
-    expect(applied).toContain(String.raw`\textbf{Method} & Score & Cost`);
+    expect(applied).toContain(String.raw`\textbf{Method} & Score & Metric`);
     expect(applied).toContain(String.raw`\textbf{Alpha} & \underline{1.0} & \underline{2.0}`);
     const reparsed = reparse(applied);
     expect(cellAt(reparsed, 0, 0)).toMatchObject({ value: 'Method', bold: true, editable: false });
@@ -1874,6 +1883,482 @@ describe('buildSourceTablePatches — combinations, summaries and metadata', () 
     const changed = buildSourceTablePatches({ model, edits: { values: { '1,1': '12.0' } } });
     expect(sourcePatchesSignature(changed.patches)).not.toBe(sourcePatchesSignature(first.patches));
     expect(sourcePatchesSignature([])).toBe('');
+  });
+});
+
+/* ============================================================
+ * V0.4 metric direction inference + confirmations
+ * ============================================================ */
+
+describe('V0.4 metric-name direction heuristic', () => {
+  it.each<[string, 'max' | 'min' | null]>([
+    // Higher-is-better names (units, percent, math, arrows and formatting are stripped).
+    ['Accuracy', 'max'],
+    ['Accuracy (%)', 'max'],
+    ['Acc', 'max'],
+    ['Top-1 Accuracy (%)', 'max'],
+    ['Top-5 Acc', 'max'],
+    ['Top-1', 'max'],
+    ['Top1', 'max'],
+    ['Top-5', 'max'],
+    ['mIoU (%)', 'max'],
+    ['mIoU (\\%)', 'max'],
+    ['IoU', 'max'],
+    ['OA (%)', 'max'],
+    ['AA', 'max'],
+    ['F1', 'max'],
+    ['F1-score', 'max'],
+    ['Precision', 'max'],
+    ['Recall', 'max'],
+    ['AUC', 'max'],
+    ['AUROC', 'max'],
+    ['mAP', 'max'],
+    ['mAP@50', 'max'],
+    ['AP50', 'max'],
+    ['BLEU-4', 'max'],
+    ['ROUGE-L', 'max'],
+    ['METEOR', 'max'],
+    ['CIDEr', 'max'],
+    ['PSNR (dB)', 'max'],
+    ['SSIM', 'max'],
+    ['Dice', 'max'],
+    ['Throughput (img/s)', 'max'],
+    ['FPS', 'max'],
+    ['Hz', 'max'],
+    ['Speedup', 'max'],
+    ['Score', 'max'],
+    ['Reward', 'max'],
+    ['Success Rate (%)', 'max'],
+    ['Coverage', 'max'],
+    ['Frame Rate', 'max'],
+    ['Frames per Second', 'max'],
+    ['NDCG@10', 'max'],
+    // Lower-is-better names.
+    ['Params', 'min'],
+    ['Params (M)', 'min'],
+    ['Param', 'min'],
+    ['Parameter', 'min'],
+    ['Parameters (M)', 'min'],
+    ['#Params', 'min'],
+    ['Model Size (MB)', 'min'],
+    ['Size', 'min'],
+    ['FLOPs (G)', 'min'],
+    ['GFLOPs', 'min'],
+    ['MACs', 'min'],
+    ['Memory (GB)', 'min'],
+    ['VRAM', 'min'],
+    ['Latency (ms)', 'min'],
+    ['Inference Time (s)', 'min'],
+    ['Training Time (s)', 'min'],
+    ['Runtime', 'min'],
+    ['Timing (ms)', 'min'],
+    ['Time (s)', 'min'],
+    ['Cost ($)', 'min'],
+    ['Error', 'min'],
+    ['Error Rate (%)', 'min'],
+    ['Loss', 'min'],
+    ['RMSE', 'min'],
+    ['MAE', 'min'],
+    ['MSE', 'min'],
+    ['Perplexity', 'min'],
+    ['WER (%)', 'min'],
+    ['CER', 'min'],
+    ['FID', 'min'],
+    ['LPIPS', 'min'],
+    ['Bandwidth (GB/s)', 'min'],
+    ['Energy (J)', 'min'],
+    ['Overhead', 'min'],
+    ['GPU Hours', 'min'],
+    ['Power Consumption (W)', 'min'],
+    ['Top-5 Error (%)', 'min'],
+    ['FID Score', 'min'],
+    ['LPIPS Score', 'min'],
+    ['Loss Score', 'min'],
+    ['BLEU Score', 'max'],
+    ['Accuracy Score', 'max'],
+    // Formatting / arrows do not confuse name classification (arrow precedence is parser-level).
+    ['Params (M) $\\uparrow$', 'min'],
+    ['\\textbf{Latency} (ms)', 'min'],
+    ['$\\downarrow$ Loss', 'min'],
+    // Unknown or conflicting names.
+    ['Mystery', null],
+    ['Unknown Metric', null],
+    ['Hyperparameters', null],
+    ['Timestamp', null],
+    ['Learning Rate', null],
+    ['Rate', null],
+    ['Method', null],
+    ['Batch', null],
+    ['Samples', null],
+    ['', null],
+    ['Accuracy / Latency', null],
+    ['Top-1 Params', null],
+  ])('classifyMetricHeader(%j) -> %j', (header, expected) => {
+    const result = classifyMetricHeader(header);
+    expect(result.direction).toBe(expected);
+    expect(result.reason.length).toBeGreaterThan(0);
+    expect(inferMetricDirection(header)).toBe(expected);
+  });
+
+  it('reports matched keywords, reasons and conflicts', () => {
+    expect(classifyMetricHeader('Params (M)')).toMatchObject({ direction: 'min', matched: 'params' });
+    expect(classifyMetricHeader('Params (M)').reason).toMatch(/lower-is-better/);
+    expect(classifyMetricHeader('mIoU (%)')).toMatchObject({ direction: 'max', matched: 'miou' });
+    expect(classifyMetricHeader('mIoU (%)').reason).toMatch(/higher-is-better/);
+    expect(classifyMetricHeader('Model Size (MB)')).toMatchObject({ direction: 'min', matched: 'model size' });
+    expect(classifyMetricHeader('Training Time (s)')).toMatchObject({ direction: 'min', matched: 'training time' });
+    expect(classifyMetricHeader('Top-1 Accuracy (%)')).toMatchObject({ direction: 'max', matched: 'top 1 accuracy' });
+    expect(classifyMetricHeader('Top-5 Error (%)')).toMatchObject({ direction: 'min', matched: 'top 5 error' });
+    expect(classifyMetricHeader('#Params')).toMatchObject({ direction: 'min', matched: 'params' });
+    const conflict = classifyMetricHeader('Accuracy / Latency');
+    expect(conflict.direction).toBeNull();
+    expect(conflict.reason).toMatch(/conflicting metric keywords/);
+    expect(conflict.reason).toMatch(/accuracy/);
+    expect(conflict.reason).toMatch(/latency/);
+    const unknown = classifyMetricHeader('Mystery');
+    expect(unknown.direction).toBeNull();
+    expect(unknown.reason).toMatch(/unrecognized metric name/);
+    expect(inferMetricDirection('Latency')).toBe('min');
+    expect(inferMetricDirection('Accuracy')).toBe('max');
+    expect(inferMetricDirection('Mystery')).toBeNull();
+    void parseSourceTableNumber;
+  });
+});
+
+describe('V0.4 column direction fields + confirmations', () => {
+  const mixed = makeTable({
+    colSpec: 'lccccc',
+    header: String.raw`Method & Params (M) & Latency (ms) & Accuracy (\%) & FPS & Mystery \\`,
+    rows: [
+      String.raw`A & 86.2 & 12.5 & 75.1 & 24.3 & 5.0 \\`,
+      String.raw`B & 62.1 & 8.0 & 81.2 & 28.4 & 3.0 \\`,
+    ],
+  });
+
+  it('fills directionCertain / directionBasis / directionReason on parsed columns', () => {
+    const model = mustParse(mixed);
+    expect(model.columns.map((column) => column.headerText)).toEqual([
+      'Method',
+      'Params (M)',
+      'Latency (ms)',
+      'Accuracy (%)',
+      'FPS',
+      'Mystery',
+    ]);
+    expect(model.columns.map((column) => column.direction)).toEqual(['none', 'min', 'min', 'max', 'max', 'max']);
+    expect(model.columns.map((column) => column.directionSource)).toEqual([
+      'default', 'inferred', 'inferred', 'inferred', 'inferred', 'default',
+    ]);
+    expect(model.columns.map((column) => column.directionCertain)).toEqual([true, true, true, true, true, false]);
+    expect(model.columns.map((column) => column.directionBasis)).toEqual([
+      'default', 'metric', 'metric', 'metric', 'metric', 'default',
+    ]);
+    // Non-numeric column: no direction needed, certain.
+    expect(model.columns[0].directionReason).toMatch(/non-numeric column/);
+    // Recognized metric names carry the matched keyword in the reason.
+    expect(model.columns[1].directionReason).toMatch(/params/);
+    expect(model.columns[1].directionReason).toMatch(/lower-is-better/);
+    expect(model.columns[2].directionReason).toMatch(/latency/);
+    expect(model.columns[3].directionReason).toMatch(/accuracy/);
+    expect(model.columns[4].directionReason).toMatch(/fps/);
+    // Unknown numeric header: defaulted to max, but flagged uncertain.
+    expect(model.columns[5]).toMatchObject({ direction: 'max', directionSource: 'default', directionCertain: false, directionBasis: 'default' });
+    expect(model.columns[5].directionReason).toMatch(/unrecognized metric header/);
+    expect(model.columns[5].directionReason).toMatch(/defaulted to higher-is-better/);
+  });
+
+  it('reports only unresolved uncertain numeric columns, with required flag and proposed direction', () => {
+    const model = mustParse(mixed);
+    const confirmations = getDirectionConfirmations(model);
+    expect(confirmations).toHaveLength(1);
+    expect(confirmations[0]).toEqual({
+      column: 5,
+      header: 'Mystery',
+      direction: 'max',
+      proposed: 'max',
+      certain: false,
+      reason: model.columns[5].directionReason,
+      required: true,
+      confirmed: false,
+    });
+    expect(uncertainDirectionColumns(model)).toEqual(confirmations);
+    // Explicit direction overrides are treated as confirmation and remove the column from the list.
+    expect(getDirectionConfirmations(model, { 5: 'min' })).toEqual([]);
+    expect(getDirectionConfirmations(model, { 5: 'none' })).toEqual([]);
+    // Confirming an already-certain column does not hide an unrelated uncertain column.
+    expect(getDirectionConfirmations(model, { 1: 'max' }).map((entry) => entry.column)).toEqual([5]);
+    // Invalid override values are ignored for confirmation purposes.
+    expect(getDirectionConfirmations(model, { 5: 'sideways' as never }).map((entry) => entry.column)).toEqual([5]);
+  });
+
+  it('keeps buildSourceTablePatches pure: default max for unconfirmed columns, explicit overrides applied', () => {
+    const model = mustParse(mixed);
+    const unconfirmed = buildSourceTablePatches({ model, edits: {} });
+    expect(unconfirmed.summary).toBe('10 highlight changes');
+    expect(unconfirmed.patches).toHaveLength(10);
+    expect(unconfirmed.table.columns[5]).toMatchObject({
+      direction: 'max',
+      directionSource: 'default',
+      directionCertain: false,
+      directionBasis: 'default',
+    });
+    expect(getDirectionConfirmations(unconfirmed.table).map((entry) => entry.column)).toEqual([5]);
+    // Default max proposed for Mystery: A (5.0) best, B (3.0) second.
+    expect(cellAt(unconfirmed.table, 1, 5)).toMatchObject({ bold: true, underline: false });
+    expect(cellAt(unconfirmed.table, 2, 5)).toMatchObject({ bold: false, underline: true });
+
+    // Confirmed min for Mystery: B (3.0) best, A (5.0) second.
+    const minResult = buildSourceTablePatches({ model, edits: { directions: { 5: 'min' } } });
+    expect(minResult.summary).toBe('10 highlight changes');
+    expect(minResult.table.columns[5]).toMatchObject({
+      direction: 'min',
+      directionSource: 'explicit',
+      directionCertain: true,
+      directionBasis: 'explicit',
+      directionReason: 'explicit direction override',
+    });
+    expect(cellAt(minResult.table, 1, 5)).toMatchObject({ value: '5.0', bold: false, underline: true });
+    expect(cellAt(minResult.table, 2, 5)).toMatchObject({ value: '3.0', bold: true, underline: false });
+    expect(getDirectionConfirmations(minResult.table)).toEqual([]);
+    expect(getDirectionConfirmations(minResult.table, { 5: 'min' })).toEqual([]);
+    const appliedMin = applyPatches(mixed, minResult.patches);
+    expect(appliedMin).toContain(String.raw`A & \underline{86.2} & \underline{12.5} & \underline{75.1} & \underline{24.3} & \underline{5.0} \\`);
+    expect(appliedMin).toContain(String.raw`B & \textbf{62.1} & \textbf{8.0} & \textbf{81.2} & \textbf{28.4} & \textbf{3.0} \\`);
+    expectRangesInContent(appliedMin, minResult.table);
+
+    // Confirmed none for Mystery: no managed marks for that column (8 highlight patches remain).
+    const noneResult = buildSourceTablePatches({ model, edits: { directions: { 5: 'none' } } });
+    expect(noneResult.summary).toBe('8 highlight changes');
+    expect(noneResult.patches).toHaveLength(8);
+    expect(noneResult.table.columns[5]).toMatchObject({
+      direction: 'none',
+      directionSource: 'explicit',
+      directionCertain: true,
+      directionBasis: 'explicit',
+    });
+    expect(cellAt(noneResult.table, 1, 5)).toMatchObject({ bold: false, underline: false });
+    expect(cellAt(noneResult.table, 2, 5)).toMatchObject({ bold: false, underline: false });
+    expect(getDirectionConfirmations(noneResult.table)).toEqual([]);
+  });
+
+  it('allows explicit overrides on known metric columns while keeping uncertain ones pending', () => {
+    const model = mustParse(mixed);
+    const result = buildSourceTablePatches({ model, edits: { directions: { 1: 'max' } } });
+    expect(result.table.columns[1]).toMatchObject({
+      direction: 'max',
+      directionSource: 'explicit',
+      directionCertain: true,
+      directionBasis: 'explicit',
+    });
+    // Params max: A (86.2) best, B (62.1) second.
+    expect(cellAt(result.table, 1, 1)).toMatchObject({ value: '86.2', bold: true, underline: false });
+    expect(cellAt(result.table, 2, 1)).toMatchObject({ value: '62.1', bold: false, underline: true });
+    expect(getDirectionConfirmations(result.table).map((entry) => entry.column)).toEqual([5]);
+  });
+
+  it('lets header arrows win over metric names and flags conflicting arrows as uncertain', () => {
+    const arrows = makeTable({
+      colSpec: 'lcccc',
+      header: String.raw`Method & Params (M) $\uparrow$ & Accuracy (\%) $\downarrow$ & Latency (ms) & Both ↑↓ \\`,
+      rows: [
+        String.raw`A & 86.2 & 75.1 & 12.5 & 1 \\`,
+        String.raw`B & 62.1 & 81.2 & 8.0 & 2 \\`,
+      ],
+    });
+    const model = mustParse(arrows);
+    // Arrows win even when the metric name implies the opposite direction.
+    expect(model.columns[1]).toMatchObject({
+      direction: 'max',
+      directionSource: 'inferred',
+      directionCertain: true,
+      directionBasis: 'arrow',
+    });
+    expect(model.columns[1].directionReason).toMatch(/header arrow/);
+    expect(model.columns[2]).toMatchObject({
+      direction: 'min',
+      directionSource: 'inferred',
+      directionCertain: true,
+      directionBasis: 'arrow',
+    });
+    // No arrows: Latency uses the metric heuristic.
+    expect(model.columns[3]).toMatchObject({
+      direction: 'min',
+      directionSource: 'inferred',
+      directionCertain: true,
+      directionBasis: 'metric',
+    });
+    // Conflicting ↑↓: numeric column defaults to max but is uncertain and needs confirmation.
+    expect(model.columns[4]).toMatchObject({
+      direction: 'max',
+      directionSource: 'default',
+      directionCertain: false,
+      directionBasis: 'default',
+    });
+    expect(model.columns[4].directionReason).toMatch(/conflicting header arrows/);
+    const confirmations = getDirectionConfirmations(model);
+    expect(confirmations).toHaveLength(1);
+    expect(confirmations[0]).toMatchObject({ column: 4, header: 'Both ↑↓', direction: 'max', proposed: 'max', required: true, certain: false });
+    expect(getDirectionConfirmations(model, { 4: 'min' })).toEqual([]);
+    const confirmed = buildSourceTablePatches({ model, edits: { directions: { 4: 'min' } } });
+    expect(confirmed.table.columns[4]).toMatchObject({
+      direction: 'min',
+      directionSource: 'explicit',
+      directionCertain: true,
+      directionBasis: 'explicit',
+    });
+    expect(cellAt(confirmed.table, 1, 4)).toMatchObject({ value: '1', bold: true });
+    expect(cellAt(confirmed.table, 2, 4)).toMatchObject({ value: '2', bold: false, underline: true });
+  });
+
+  it('keeps metric names from forcing a direction on non-numeric columns, but arrows still apply', () => {
+    const textMetrics = makeTable({
+      colSpec: 'lll',
+      header: String.raw`Method & Latency & Accuracy \\`,
+      rows: [String.raw`A & fast & high \\`, String.raw`B & slow & low \\`],
+    });
+    const textModel = mustParse(textMetrics);
+    expect(textModel.columns[1]).toMatchObject({
+      direction: 'none',
+      directionSource: 'default',
+      directionCertain: true,
+      directionBasis: 'default',
+    });
+    expect(textModel.columns[2]).toMatchObject({
+      direction: 'none',
+      directionSource: 'default',
+      directionCertain: true,
+      directionBasis: 'default',
+    });
+    expect(textModel.columns[1].directionReason).toMatch(/non-numeric column/);
+    expect(getDirectionConfirmations(textModel)).toEqual([]);
+
+    const textArrow = makeTable({
+      colSpec: 'll',
+      header: String.raw`Method & Latency $\uparrow$ \\`,
+      rows: [String.raw`A & fast \\`, String.raw`B & slow \\`],
+    });
+    const arrowModel = mustParse(textArrow);
+    expect(arrowModel.columns[1]).toMatchObject({
+      direction: 'max',
+      directionSource: 'inferred',
+      directionCertain: true,
+      directionBasis: 'arrow',
+    });
+    expect(getDirectionConfirmations(arrowModel)).toEqual([]);
+  });
+
+  it('detects newly numeric columns after value edits and lets explicit overrides confirm them', () => {
+    const mysteryText = makeTable({
+      colSpec: 'lcc',
+      header: String.raw`Method & Mystery & Score \\`,
+      rows: [String.raw`A & & 10 \\`, String.raw`B & & 20 \\`],
+    });
+    const base = mustParse(mysteryText);
+    expect(base.columns[1]).toMatchObject({ direction: 'none', directionSource: 'default', directionCertain: true, directionBasis: 'default' });
+    expect(base.columns[2]).toMatchObject({ direction: 'max', directionSource: 'inferred', directionCertain: true, directionBasis: 'metric' });
+    expect(getDirectionConfirmations(base)).toEqual([]);
+
+    // Typing numbers into the unknown/empty column makes it numeric and uncertain.
+    const edited = buildSourceTablePatches({ model: base, edits: { values: { '1,1': '5', '2,1': '8' } } });
+    expect(edited.summary).toBe('2 cell edits, 4 highlight changes');
+    expect(edited.table.columns[1]).toMatchObject({
+      direction: 'max',
+      directionSource: 'default',
+      directionCertain: false,
+      directionBasis: 'default',
+    });
+    expect(edited.table.columns[1].directionReason).toMatch(/unrecognized metric header/);
+    const pending = getDirectionConfirmations(edited.table);
+    expect(pending).toHaveLength(1);
+    expect(pending[0]).toMatchObject({ column: 1, header: 'Mystery', direction: 'max', proposed: 'max', required: true });
+    // Default max: B (8) best, A (5) second.
+    expect(cellAt(edited.table, 2, 1)).toMatchObject({ value: '8', bold: true });
+    expect(cellAt(edited.table, 1, 1)).toMatchObject({ value: '5', underline: true });
+
+    // Confirming min swaps the marks without touching the source values.
+    const confirmed = buildSourceTablePatches({ model: base, edits: { values: { '1,1': '5', '2,1': '8' }, directions: { 1: 'min' } } });
+    expect(confirmed.table.columns[1]).toMatchObject({
+      direction: 'min',
+      directionSource: 'explicit',
+      directionCertain: true,
+      directionBasis: 'explicit',
+    });
+    expect(getDirectionConfirmations(confirmed.table)).toEqual([]);
+    expect(cellAt(confirmed.table, 1, 1)).toMatchObject({ value: '5', bold: true, underline: false });
+    expect(cellAt(confirmed.table, 2, 1)).toMatchObject({ value: '8', bold: false, underline: true });
+    expect(confirmed.summary).toBe('2 cell edits, 4 highlight changes');
+
+    // Replacing the numbers with text makes the column non-numeric again: no confirmation needed.
+    const textAgain = buildSourceTablePatches({ model: base, edits: { values: { '1,1': 'n/a', '2,1': 'n/a' } } });
+    expect(textAgain.table.columns[1]).toMatchObject({
+      direction: 'none',
+      directionSource: 'default',
+      directionCertain: true,
+      directionBasis: 'default',
+    });
+    expect(getDirectionConfirmations(textAgain.table)).toEqual([]);
+    expect(textAgain.summary).toBe('2 cell edits, 2 highlight changes');
+  });
+
+  it('reports readonly uncertain columns with required=false and keeps explicit overrides certain', () => {
+    const readonlyTable = makeTable({
+      colSpec: '@{}lc@{}',
+      header: String.raw`H1 & H2 \\`,
+      rows: [String.raw`A & 1 \\`, String.raw`B & 2 \\`],
+    });
+    const model = mustParse(readonlyTable);
+    expect(model.editability).toBe('readonly');
+    expect(model.columns[1]).toMatchObject({
+      direction: 'max',
+      directionSource: 'default',
+      directionCertain: false,
+      directionBasis: 'default',
+    });
+    const confirmations = getDirectionConfirmations(model);
+    expect(confirmations).toHaveLength(1);
+    expect(confirmations[0]).toMatchObject({
+      column: 1,
+      header: 'H2',
+      direction: 'max',
+      proposed: 'max',
+      certain: false,
+      required: false,
+      confirmed: false,
+    });
+    expect(uncertainDirectionColumns(model)).toEqual(confirmations);
+    const overridden = buildSourceTablePatches({ model, edits: { directions: { 1: 'min' } } });
+    expect(overridden.table.columns[1]).toMatchObject({
+      direction: 'min',
+      directionSource: 'explicit',
+      directionCertain: true,
+      directionBasis: 'explicit',
+    });
+    expect(getDirectionConfirmations(overridden.table)).toEqual([]);
+  });
+
+  it('aligns existing fixtures with the new direction metadata', () => {
+    const geoSrc = mustParse(GEO_STYLED);
+    expect(geoSrc.columns.map((column) => column.directionBasis)).toEqual(['default', 'arrow', 'arrow', 'arrow', 'arrow']);
+    expect(geoSrc.columns.map((column) => column.directionCertain)).toEqual([true, true, true, true, true]);
+    expect(getDirectionConfirmations(geoSrc)).toEqual([]);
+
+    const small = mustParse(SMALL_TABLE);
+    expect(small.columns[1]).toMatchObject({ direction: 'max', directionSource: 'inferred', directionCertain: true, directionBasis: 'metric' });
+    expect(small.columns[2]).toMatchObject({ direction: 'min', directionSource: 'inferred', directionCertain: true, directionBasis: 'arrow' });
+    expect(getDirectionConfirmations(small)).toEqual([]);
+
+    // Hline table without arrows: Loss becomes min via the metric heuristic (previously defaulted to max).
+    const grid = makeTable({
+      colSpec: '|l|c|r|',
+      rules: 'hline',
+      header: String.raw`Method & Acc & Loss \\`,
+      rows: [String.raw`Alpha & 10 & 0.5 \\[2pt]`, String.raw`Beta & 20 & 0.4 \\*`],
+    });
+    const gridModel = mustParse(grid);
+    expect(gridModel.columns.map((column) => column.direction)).toEqual(['none', 'max', 'min']);
+    expect(gridModel.columns.map((column) => column.directionBasis)).toEqual(['default', 'metric', 'metric']);
+    expect(gridModel.columns.map((column) => column.directionCertain)).toEqual([true, true, true]);
+    expect(getDirectionConfirmations(gridModel)).toEqual([]);
   });
 });
 

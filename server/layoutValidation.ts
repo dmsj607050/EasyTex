@@ -9,9 +9,21 @@ import type {
   SourceVersion,
   TableEditSummary,
   TemplateProfile,
+  TextEditSummary,
   ValidationCheck,
   ValidationStatus,
 } from '../shared/visualContracts';
+import { checkProtectedContent, compileFixProtectionOptions, type ProtectionCheckOptions } from '../shared/latexProtection';
+
+export interface PdfTextRun {
+  str: string;
+  fontName: string;
+  page: number;
+  x?: number;
+  y?: number;
+  width?: number;
+  height?: number;
+}
 
 export interface LayoutValidationInput {
   projectId: string;
@@ -27,10 +39,13 @@ export interface LayoutValidationInput {
   candidateStatus: CompileStatus;
   intent?: LayoutIntent | null;
   tableEdit?: TableEditSummary | null;
+  textEdit?: TextEditSummary | null;
   candidatePdfText?: string;
   baselinePdfText?: string;
-  candidateTextItems?: { str: string; fontName: string; page: number }[];
-  baselineTextItems?: { str: string; fontName: string; page: number }[];
+  candidateTextItems?: PdfTextRun[];
+  baselineTextItems?: PdfTextRun[];
+  baselineSources?: Record<string, string>;
+  candidateSources?: Record<string, string>;
   generatedAt?: string;
 }
 
@@ -308,6 +323,134 @@ export function validateLayoutCandidate(input: LayoutValidationInput): LayoutVal
 
   checks.push(makeCheck('no-compile-errors', '真实编译', 'pass', 'Candidate compiled (' + candidateStatus + ', ' + (candidateDiagnostics.filter((d) => d.severity === 'error').length) + ' error(s), ' + candidateDiagnostics.filter((d) => d.severity === 'warning').length + ' warning(s)).'));
 
+  // ---- V0.4: AI text edits (prose paragraph / selection / compile fix) ----
+  // These reuse the same isolated trial, source-patch validation and real
+  // compile diagnostics, but validate text semantics instead of float geometry:
+  // protected LaTeX content, applied target location, structural safety, and
+  // regression checks (undefined refs, page count, other floats, overfull).
+  if (input.textEdit) {
+    const te = input.textEdit;
+    const isCompileFix = te.kind === 'compile-fix';
+    const protectedOptions: ProtectionCheckOptions = isCompileFix ? compileFixProtectionOptions(te.diagnostic ?? null) : {};
+    const protectedCheck = checkProtectedContent(te.originalText, te.newText, protectedOptions);
+    const protectedFailures = protectedCheck.violations.filter((v) => v.kind !== 'unsupported-structure');
+    const protectedSuggestionOnly = !protectedCheck.ok && protectedCheck.violations.some((v) => v.kind === 'unsupported-structure');
+    checks.push(
+      makeCheck(
+        'protected-content',
+        'LaTeX 语义保护',
+        protectedCheck.ok ? 'pass' : protectedFailures.length ? 'fail' : 'unknown',
+        protectedCheck.ok
+          ? 'Protected LaTeX content preserved (math, citations, refs, labels, paths, numbers/percentages, custom macros, environments). ' + protectedCheck.summary
+          : (protectedSuggestionOnly ? 'Structure is too complex to auto-protect; suggestion-only. ' : 'Protected content would change: ') + protectedCheck.summary,
+      ),
+    );
+
+    let targetStatus: 'pass' | 'fail' | 'unknown' = 'unknown';
+    let targetDetail = 'Candidate source snapshot was not available to verify the applied text location.';
+    const candSource = input.candidateSources?.[te.file];
+    const baseSource = input.baselineSources?.[te.file];
+    if (candSource !== undefined) {
+      if (baseSource !== undefined && baseSource.slice(te.start, te.end) !== te.originalText) {
+        targetStatus = 'fail';
+        targetDetail = 'Baseline source no longer matches the original text range for ' + te.file + '; the edit is stale.';
+      } else {
+        const afterSlice = candSource.slice(te.start, te.end);
+        if (afterSlice === te.newText) {
+          targetStatus = 'pass';
+          targetDetail = 'Applied text found at ' + te.file + ' [' + te.start + ', ' + te.end + ') in the candidate source snapshot (' + te.newText.length + ' chars).';
+        } else if (candSource.includes(te.newText)) {
+          targetStatus = 'pass';
+          targetDetail = 'Applied text present in ' + te.file + ' (length changed; offsets after the edit shifted).';
+        } else {
+          targetStatus = 'fail';
+          targetDetail = 'Candidate source does not contain the suggested text in ' + te.file + '.';
+        }
+      }
+    }
+    if (te.objectId && targetStatus !== 'fail') {
+      const paragraphOk = Boolean(candidateMap.model?.paragraphs?.some((paragraph) => paragraph.id === te.objectId || paragraph.preview === te.newText.slice(0, 80)));
+      const objectOk = Boolean(candidateMap.model?.objects?.some((object) => object.id === te.objectId));
+      if (!paragraphOk && !objectOk) {
+        targetStatus = 'fail';
+        targetDetail = 'Target paragraph/object ' + te.objectId + ' was not found in the candidate paper model after the edit.';
+      }
+    }
+    checks.push(makeCheck('text-target', '文本修改目标（源码 + 版本）', targetStatus, targetDetail));
+
+    // Structural/template safety: AI edits must not rewrite the preamble,
+    // include arbitrary files, run shell/IO commands or force page breaks.
+    const newlyForbidden: string[] = [];
+    const forbiddenPatterns: { re: RegExp; label: string }[] = [
+      { re: /\\documentclass\b/, label: '\\documentclass' },
+      { re: /\\usepackage\b/, label: '\\usepackage' },
+      { re: /\\input\b/, label: '\\input' },
+      { re: /\\include\b/, label: '\\include' },
+      { re: /\\write(?:18)?\b/, label: '\\write' },
+      { re: /\\openout\b/, label: '\\openout' },
+      { re: /\\read\b/, label: '\\read' },
+      { re: /\\catcode\b/, label: '\\catcode' },
+      { re: /\\newcommand\b|\\renewcommand\b|\\providecommand\b|\\def\b|\\let\b/, label: 'macro definition' },
+      { re: /\\(?:clearpage|newpage|pagebreak|enlargethispage)\b/, label: 'forced page break' },
+      { re: /\\begin\{[^}]*\*?\}\s*\[[^\]]*H[^\]]*\]/, label: '[H] placement' },
+    ];
+    for (const item of forbiddenPatterns) {
+      if (item.re.test(te.newText) && !item.re.test(te.originalText)) newlyForbidden.push(item.label);
+    }
+    checks.push(
+      makeCheck(
+        'template',
+        '模板与结构约束',
+        newlyForbidden.length ? 'fail' : 'pass',
+        newlyForbidden.length
+          ? 'AI edit would introduce forbidden structural/template change(s): ' + [...new Set(newlyForbidden)].join(', ') + '. Not auto-applied; edit the preamble/template manually.'
+          : 'No template/preamble/include/IO/forced-break/[H] changes introduced by the text edit.',
+      ),
+    );
+
+    const movedObjects = computeMovedObjects(baselineMap, candidateMap, '__ai_text_target__');
+    const templateViolations = newlyForbidden.length ? ['Forbidden structural/template change in AI text edit: ' + [...new Set(newlyForbidden)].join(', ')] : [];
+    pushRegressionChecks({ checks, before: null, after: null, beforePages, afterPages, newUndefinedRefs, newOverfull, newWarnings, moved: movedObjects, templateViolations, template });
+    notes.push('Text edit validation reuses the isolated trial compile; it checks protected LaTeX content, target source application, structural safety and regressions. No layout geometry is claimed for prose edits.');
+
+    const protectedFail = checks.some((c) => c.id === 'protected-content' && c.status === 'fail');
+    const targetFail = targetStatus === 'fail';
+    const templateFail = newlyForbidden.length > 0;
+    const undefinedFail = newUndefinedRefs.length > 0;
+    const targetUnknown = targetStatus === 'unknown';
+    const sideEffects = checks.some((c) => ['page-count', 'other-floats', 'overfull', 'new-warnings'].includes(c.id) && c.status !== 'pass');
+    let status: ValidationStatus;
+    if (protectedFail || targetFail || templateFail || undefinedFail) status = 'unsatisfied';
+    else if (targetUnknown) status = 'unverifiable';
+    else if (sideEffects) status = 'partial';
+    else status = 'satisfied';
+    let summary: string;
+    if (status === 'satisfied') summary = '已满足文本修改意图：受保护 LaTeX 内容、目标位置、结构约束与回归检查均通过（真实试编译）。';
+    else if (status === 'partial') summary = '部分满足文本修改意图：受保护内容与目标通过，但存在页数/其他浮动体/警告等副作用（见检查项）。';
+    else if (status === 'unsatisfied') summary = '无法应用该文本修改：受保护内容、目标位置、结构约束或未定义引用检查未通过（见失败项）。';
+    else summary = '无法可靠验证文本修改：缺少候选源码快照或目标位置不可确认。';
+    return {
+      status,
+      summary,
+      checks,
+      before: null,
+      after: null,
+      baselineJobId: baseJobId,
+      baseFingerprint,
+      candidateFingerprint,
+      pageCountBefore: beforePages,
+      pageCountAfter: afterPages,
+      newErrors,
+      newWarnings,
+      newOverfull,
+      newUndefinedRefs,
+      movedObjects,
+      templateViolations,
+      notes,
+      generatedAt,
+    };
+  }
+
   // Target presence / mapping reliability.
   if (!afterMapped) {
     const inModel = afterObj ? true : targetInModel(candidateMap, targetId, { label: hints.label, type: hints.type });
@@ -384,7 +527,7 @@ export function validateLayoutCandidate(input: LayoutValidationInput): LayoutVal
   pushRegressionChecks({ checks, before, after, beforePages, afterPages, newUndefinedRefs, newOverfull, newWarnings, moved: movedObjects, templateViolations, template });
 
   // ---- classification ----
-  const primaryIds = ['target-compiled', 'target-page', 'placement', 'column-layout', 'width', 'caption', 'centering', 'cell-values', 'highlight-styles'];
+  const primaryIds = ['target-compiled', 'target-page', 'placement', 'column-layout', 'width', 'caption', 'centering', 'table-region', 'cell-values', 'highlight-styles'];
   const primary = checks.filter((c) => primaryIds.includes(c.id));
   const regressions = checks.filter((c) => ['no-compile-errors', 'undefined-refs', 'page-count', 'other-floats', 'overfull', 'template'].includes(c.id));
   const primaryFail = primary.some((c) => c.status === 'fail');
@@ -645,6 +788,32 @@ function validateLayoutIntentChecks(args: {
   void afterPages;
 }
 
+function runsInTableRegion(
+  items: PdfTextRun[] | undefined,
+  obj: MappedFloatGeometry,
+): { items: PdfTextRun[]; scoped: boolean; note: string } {
+  if (!items || items.length === 0) return { items: [], scoped: false, note: 'no candidate text runs were supplied' };
+  const hasCoords = items.some((item) => typeof item.x === 'number' && typeof item.y === 'number' && typeof item.width === 'number' && typeof item.height === 'number');
+  if (!hasCoords) return { items: [], scoped: false, note: 'candidate text runs have no coordinates' };
+  if (!obj.mapped || obj.page < 1) return { items: [], scoped: false, note: 'target table is not mapped to a PDF page' };
+  const pad = 12;
+  const inside = (item: PdfTextRun, rect: { x: number; y: number; width: number; height: number }): boolean => {
+    if (item.page !== obj.page) return false;
+    if (typeof item.x !== 'number' || typeof item.y !== 'number' || typeof item.width !== 'number' || typeof item.height !== 'number') return false;
+    const cx = item.x + item.width / 2;
+    const cy = item.y + item.height / 2;
+    return cx >= rect.x - pad && cx <= rect.x + rect.width + pad && cy >= rect.y - pad && cy <= rect.y + rect.height + pad;
+  };
+  const full = items.filter((item) => inside(item, obj.rect));
+  if (full.length > 0) return { items: full, scoped: true, note: 'full float rect' };
+  const bodyRect = obj.bodyRect;
+  if (bodyRect && bodyRect.width > 0 && bodyRect.height > 0) {
+    const body = items.filter((item) => inside(item, bodyRect));
+    if (body.length > 0) return { items: body, scoped: true, note: 'table body rect' };
+  }
+  return { items: [], scoped: false, note: 'no text runs fell inside the mapped table rect' };
+}
+
 function validateTableEditChecks(args: {
   checks: ValidationCheck[];
   notes: string[];
@@ -653,13 +822,31 @@ function validateTableEditChecks(args: {
   afterObj: MappedFloatGeometry;
   candidatePdfText?: string;
   baselinePdfText?: string;
-  candidateTextItems?: { str: string; fontName: string; page: number }[];
-  baselineTextItems?: { str: string; fontName: string; page: number }[];
+  candidateTextItems?: PdfTextRun[];
+  baselineTextItems?: PdfTextRun[];
 }): void {
   const { checks, notes, tableEdit, beforeObj, afterObj, candidatePdfText, baselinePdfText, candidateTextItems } = args;
   const pdfText = normalizeSpace(candidatePdfText ?? '');
   const changed = tableEdit.changedCells ?? [];
   const highlightChanges = tableEdit.highlightChanges ?? [];
+  const region = runsInTableRegion(candidateTextItems, afterObj);
+  const regionScoped = region.scoped && region.items.length > 0;
+  const regionText = regionScoped ? normalizeSpace(region.items.map((item) => item.str).join(' ')) : '';
+  const targetText = regionScoped ? regionText : pdfText;
+  const rectLabel = 'p' + afterObj.page + ' [' + [afterObj.rect.x, afterObj.rect.y, afterObj.rect.width, afterObj.rect.height].map((n) => Math.round(n * 10) / 10).join(', ') + ']';
+  const regionDesc = regionScoped ? 'target table region (page ' + rectLabel + ', ' + region.note + ')' : 'whole-document fallback (' + region.note + ')';
+  checks.push(
+    makeCheck(
+      'table-region',
+      '目标表格区域文本验证',
+      regionScoped ? 'pass' : 'warn',
+      regionScoped
+        ? 'Scoped ' + region.items.length + ' candidate PDF text run(s) to the ' + regionDesc + '; ' + regionText.length + ' chars used for table-value checks.'
+        : 'Could not scope candidate PDF text to the target table region (' + region.note + '); table values were checked against the whole PDF text instead.',
+      beforeObj ? 'page ' + beforeObj.page + ' rect ' + [beforeObj.rect.x, beforeObj.rect.y, beforeObj.rect.width, beforeObj.rect.height].map((n) => Math.round(n * 10) / 10).join(', ') : null,
+      'page ' + rectLabel,
+    ),
+  );
   const expectedValues = new Set<string>();
   for (const cell of changed) {
     const raw = normalizeSpace(cell.rendered || cell.after || '');
@@ -668,16 +855,19 @@ function validateTableEditChecks(args: {
   }
   if (expectedValues.size === 0) {
     checks.push(makeCheck('cell-values', '单元格数值进入真实 PDF', 'pass', 'No numeric/text cell values changed; only highlight wrappers were updated.'));
-  } else if (!pdfText) {
+  } else if (!targetText) {
     checks.push(makeCheck('cell-values', '单元格数值进入真实 PDF', 'unknown', 'Candidate PDF text was not available for value verification.'));
   } else {
-    const missing = [...expectedValues].filter((value) => !pdfText.includes(value));
+    const missing = [...expectedValues].filter((value) => !targetText.includes(value));
+    const outsideOnly = regionScoped ? missing.filter((value) => pdfText.includes(value)) : [];
     checks.push(
       makeCheck(
         'cell-values',
         '单元格数值进入真实 PDF',
         missing.length ? 'fail' : 'pass',
-        missing.length ? 'Edited value(s) not found in candidate PDF text: ' + missing.join(', ') + '.' : 'Edited value(s) ' + [...expectedValues].join(', ') + ' found in real candidate PDF text.',
+        missing.length
+          ? 'Edited value(s) not found in ' + regionDesc + ': ' + missing.join(', ') + (outsideOnly.length ? ' (found only outside the target table region: ' + outsideOnly.join(', ') + ')' : '') + '.'
+          : 'Edited value(s) ' + [...expectedValues].join(', ') + ' found in the ' + regionDesc + ' of the real candidate PDF.',
         baselinePdfText ? 'baseline PDF checked' : null,
         [...expectedValues].join(', '),
       ),
@@ -685,9 +875,9 @@ function validateTableEditChecks(args: {
   }
   const renderedForCells = [...changed.map((c) => c.rendered), ...highlightChanges.map((c) => c.rendered)];
   // Highlight wrappers are generated by EasyTex itself in the minimal patches;
-  // verify source wrappers, then attempt a best-effort PDF font check. Subset
-  // font names are often generic, so an inconclusive font check is not a
-  // failure when wrappers exist and values are present in the compiled PDF.
+  // verify source wrappers, then attempt a best-effort PDF font check inside the
+  // target table region. Subset font names are often generic, so an inconclusive
+  // font check is not a failure when wrappers exist and values are present.
   const requiredBest = [...changed.filter((c) => c.highlight === 'best'), ...highlightChanges.filter((c) => c.after === 'best')];
   const requiredSecond = [...changed.filter((c) => c.highlight === 'second'), ...highlightChanges.filter((c) => c.after === 'second')];
   const missingBold = requiredBest.filter((c) => !c.rendered.includes('\\textbf{'));
@@ -700,19 +890,20 @@ function validateTableEditChecks(args: {
       return end > start ? c.rendered.slice(start + 8, end).replace(/\\%/g, '%').trim() : '';
     })
     .filter(Boolean);
+  const fontItems = regionScoped ? region.items : candidateTextItems ?? [];
   let fontVerified = false;
   let fontDetail = '';
-  if (boldTargets.length && candidateTextItems) {
+  if (boldTargets.length && fontItems.length > 0) {
     const targetValue = boldTargets[0];
-    const items = candidateTextItems.filter((item) => item.str.includes(targetValue));
-    const regularItems = candidateTextItems.filter((item) => /^[0-9]+(?:\.[0-9]+)?$/.test(item.str.trim()) && !item.str.includes(targetValue));
+    const items = fontItems.filter((item) => item.str.includes(targetValue));
+    const regularItems = fontItems.filter((item) => /^[0-9]+(?:\.[0-9]+)?$/.test(item.str.trim()) && !item.str.includes(targetValue));
     if (items.length && regularItems.length) {
       const targetFonts = new Set(items.map((i) => i.fontName));
       const regularFonts = new Set(regularItems.map((i) => i.fontName));
       const bolded = [...targetFonts].some((font) => /bold|bx|cmbx|semibold/i.test(font) || !regularFonts.has(font));
       if (bolded) {
         fontVerified = true;
-        fontDetail = ' PDF font differs from regular numeric cells (' + [...targetFonts].join(', ') + ').';
+        fontDetail = ' PDF font differs from regular numeric cells in the target table region (' + [...targetFonts].join(', ') + ').';
       }
     }
   }
@@ -720,10 +911,9 @@ function validateTableEditChecks(args: {
     checks.push(makeCheck('highlight-styles', '最优 / 次优高亮样式', 'fail', 'Source patches are missing managed highlight wrappers: ' + (missingBold.length ? missingBold.length + ' best cell(s) without bold wrapper; ' : '') + (missingUnderline.length ? missingUnderline.length + ' second-best cell(s) without underline wrapper.' : '')));
   } else {
     const wrapperCount = requiredBest.length + requiredSecond.length;
-    const renderedValues = [...renderedForCells];
-    const allRenderedPresent = renderedValues.every((raw) => {
+    const allRenderedPresent = renderedForCells.every((raw) => {
       const plain = normalizeSpace(raw.replace(/\\textbf\{([^{}]*)\}/g, '$1').replace(/\\underline\{([^{}]*)\}/g, '$1').replace(/\\%/g, '%'));
-      return !plain || !pdfText || pdfText.includes(plain);
+      return !plain || !targetText || targetText.includes(plain);
     });
     checks.push(
       makeCheck(
@@ -733,16 +923,14 @@ function validateTableEditChecks(args: {
         wrapperCount === 0
           ? 'No highlight wrappers changed; no style verification needed.'
           : allRenderedPresent
-            ? 'Source wrappers verified (' + requiredBest.length + ' bold, ' + requiredSecond.length + ' underline) and highlighted values are present in the real compiled PDF.' + (fontVerified ? fontDetail : ' PDF subset font names were inconclusive; underline rules are vector graphics, so style is verified through minimal LaTeX wrappers + real compilation + PDF text presence.')
-            : 'Some highlighted values were not found in the candidate PDF text.',
+            ? 'Source wrappers verified (' + requiredBest.length + ' bold, ' + requiredSecond.length + ' underline) and highlighted values are present in the ' + regionDesc + '.' + (fontVerified ? fontDetail : ' PDF subset font names were inconclusive; underline rules are vector graphics, so style is verified through minimal LaTeX wrappers + real compilation + PDF text presence.')
+            : 'Some highlighted values were not found in the ' + regionDesc + '.',
       ),
     );
   }
-  notes.push('PDF subset fonts may expose generic names and underlines are vector rules; highlight style is verified from minimal source wrappers + real compile + PDF text presence, with an additional font-name check when distinguishable.');
+  notes.push('Table value/highlight checks are scoped to the candidate target table region when candidate PDF text coordinates are available; otherwise they fall back to whole-document text and report a warning. PDF subset fonts may expose generic names and underlines are vector rules.');
   void beforeObj;
-  void afterObj;
 }
-
 function computeMovedObjects(
   baselineMap: DocumentObjectMap,
   candidateMap: DocumentObjectMap,

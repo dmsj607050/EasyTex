@@ -21,6 +21,13 @@ interface SourceEditorProps {
   projectId: string;
   doc: Document;
   className?: string;
+  /** Reports the current non-empty selection (V0.4 AI writing panel / realtime translate). */
+  onSelectionChange?: (selection: { documentId: string; file: string; start: number; end: number; text: string } | null) => void;
+  /** Context-menu AI writing action on the selected text. */
+  onAiAction?: (
+    action: string,
+    selection: { file: string; start: number; end: number; text: string },
+  ) => void;
 }
 
 /** Model URI namespaced by project so two projects can both open main.tex. */
@@ -38,7 +45,7 @@ function modelPathFor(projectId: string, doc: Document): string {
  *   insertion, formula insertion) do not jump the cursor.
  * - Receives reveal/select commands from the internal editor bus.
  */
-export function SourceEditor({ projectId, doc, className }: SourceEditorProps) {
+export function SourceEditor({ projectId, doc, className, onSelectionChange, onAiAction }: SourceEditorProps) {
   const { t } = useI18n();
   const theme = useAppStore((state) => state.settings.theme);
   const editorSettings = useAppStore((state) => state.settings.editor);
@@ -61,6 +68,12 @@ export function SourceEditor({ projectId, doc, className }: SourceEditorProps) {
   const timersRef = useRef<number[]>([]);
   const cursorDisposableRef = useRef<monaco.IDisposable | null>(null);
   const modelDisposableRef = useRef<monaco.IDisposable | null>(null);
+  const selectionDisposableRef = useRef<monaco.IDisposable | null>(null);
+  const aiActionDisposablesRef = useRef<monaco.IDisposable[]>([]);
+  const onSelectionChangeRef = useRef(onSelectionChange);
+  onSelectionChangeRef.current = onSelectionChange;
+  const onAiActionRef = useRef(onAiAction);
+  onAiActionRef.current = onAiAction;
 
   const pathKey = modelPathFor(projectId, doc);
   const language = monacoLanguageFor(doc.language);
@@ -220,6 +233,37 @@ export function SourceEditor({ projectId, doc, className }: SourceEditorProps) {
   const applyLayoutHighlightRef = useRef(applyLayoutHighlight);
   applyLayoutHighlightRef.current = applyLayoutHighlight;
 
+  /* ----------------------------- Selection / AI context menu ----------------------------- */
+
+  const emitSelection = useCallback((editor: monaco.editor.IStandaloneCodeEditor) => {
+    const currentDoc = docRef.current;
+    const callback = onSelectionChangeRef.current;
+    if (!currentDoc || !callback) return;
+    const model = editor.getModel();
+    const selection = editor.getSelection();
+    if (!model || !selection || selection.isEmpty()) {
+      callback(null);
+      return;
+    }
+    const expected = monaco.Uri.parse(modelPathFor(projectIdRef.current, currentDoc)).toString();
+    if (model.uri.toString() !== expected) return;
+    const start = model.getOffsetAt(selection.getStartPosition());
+    const end = model.getOffsetAt(selection.getEndPosition());
+    if (end <= start) {
+      callback(null);
+      return;
+    }
+    callback({
+      documentId: currentDoc.id,
+      file: currentDoc.path,
+      start,
+      end,
+      text: model.getValueInRange(selection),
+    });
+  }, []);
+  const emitSelectionRef = useRef(emitSelection);
+  emitSelectionRef.current = emitSelection;
+
   /* ----------------------------- Editor events ----------------------------- */
 
   const handleChange = useCallback(
@@ -244,12 +288,49 @@ export function SourceEditor({ projectId, doc, className }: SourceEditorProps) {
         if (!currentDoc) return;
         setCursor({ documentId: currentDoc.id, line: event.position.lineNumber, column: event.position.column });
       });
+      selectionDisposableRef.current?.dispose();
+      selectionDisposableRef.current = editor.onDidChangeCursorSelection(() => {
+        emitSelectionRef.current(editor);
+      });
+      for (const disposable of aiActionDisposablesRef.current) {
+        try {
+          disposable.dispose();
+        } catch {
+          /* ignore */
+        }
+      }
+      const aiActions = ['translate', 'polish', 'grammar', 'concise', 'expand', 'terminology', 'abstract', 'logic', 'tone', 'compare', 'explain'];
+      aiActionDisposablesRef.current = aiActions.map((action, index) =>
+        editor.addAction({
+          id: 'eastex.ai-writing.' + action,
+          label: t('editor.aiWriting.action.' + action),
+          contextMenuGroupId: '1_modification',
+          contextMenuOrder: 30 + index,
+          precondition: 'editorHasSelection',
+          run: (ed) => {
+            const model = ed.getModel();
+            const selection = ed.getSelection();
+            const currentDoc = docRef.current;
+            if (!model || !selection || selection.isEmpty() || !currentDoc) return;
+            const start = model.getOffsetAt(selection.getStartPosition());
+            const end = model.getOffsetAt(selection.getEndPosition());
+            if (end <= start) return;
+            onAiActionRef.current?.(action, {
+              file: currentDoc.path,
+              start,
+              end,
+              text: model.getValueInRange(selection),
+            });
+          },
+        }),
+      );
       modelDisposableRef.current = editor.onDidChangeModel(() => {
         const timer = window.setTimeout(() => {
           clearTimer(timer);
           updateCursorRef.current();
           flushPendingCommandRef.current();
           applyLayoutHighlightRef.current();
+          emitSelectionRef.current(editor);
         }, 0);
         timersRef.current.push(timer);
       });
@@ -259,10 +340,11 @@ export function SourceEditor({ projectId, doc, className }: SourceEditorProps) {
         clearTimer(timer);
         flushPendingCommandRef.current();
         applyLayoutHighlightRef.current();
+        emitSelectionRef.current(editor);
       }, 0);
       timersRef.current.push(timer);
     },
-    [clearTimer, setCursor, syncModelContent],
+    [clearTimer, setCursor, syncModelContent, t],
   );
 
   const handleBeforeMount: BeforeMount = useCallback(() => {
@@ -291,6 +373,7 @@ export function SourceEditor({ projectId, doc, className }: SourceEditorProps) {
     if (model.uri.toString() !== expected) return;
     syncModelContent(editor, doc.content);
     flushPendingCommandRef.current();
+    emitSelectionRef.current(editor);
   }, [doc.content, doc.id, pathKey, ready, syncModelContent]);
 
   /* Re-apply (or clear) the layout object highlight when selection, file or content changes. */
@@ -355,6 +438,21 @@ export function SourceEditor({ projectId, doc, className }: SourceEditorProps) {
       }
       cursorDisposableRef.current?.dispose();
       modelDisposableRef.current?.dispose();
+      selectionDisposableRef.current?.dispose();
+      selectionDisposableRef.current = null;
+      for (const disposable of aiActionDisposablesRef.current) {
+        try {
+          disposable.dispose();
+        } catch {
+          /* ignore */
+        }
+      }
+      aiActionDisposablesRef.current = [];
+      try {
+        onSelectionChangeRef.current?.(null);
+      } catch {
+        /* ignore */
+      }
       highlightRef.current?.clear();
       insertHighlightRef.current?.clear();
       layoutHighlightRef.current?.clear();

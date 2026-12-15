@@ -30,6 +30,8 @@ import type {
 } from '@shared/visualContracts';
 import {
   buildSourceTablePatches,
+  columnHasNumericValues,
+  getDirectionConfirmations,
   parseSourceTable,
   sourcePatchesSignature,
   type SourceTableDirection,
@@ -74,8 +76,16 @@ export interface SourceTableEditorProps {
   onRedo?: () => void;
 }
 
-type ApplyState = 'no-trial' | 'pending' | 'busy' | 'compile-failed' | 'stale' | 'review' | 'ready';
-type TrialState = 'readonly' | 'busy' | 'pending' | 'no-plan' | 'ready';
+type ApplyState =
+  | 'no-trial'
+  | 'direction-confirm'
+  | 'pending'
+  | 'busy'
+  | 'compile-failed'
+  | 'stale'
+  | 'review'
+  | 'ready';
+type TrialState = 'readonly' | 'busy' | 'pending' | 'direction-confirm' | 'no-plan' | 'ready';
 type HintTone = 'muted' | 'ok' | 'warn' | 'danger';
 
 const REVIEW_STATUSES: ReadonlySet<ValidationStatus> = new Set(['partial', 'unsatisfied', 'unverifiable']);
@@ -129,6 +139,12 @@ function markLabelOf(t: TranslateFn, mark: SourceTableHighlight): string {
   if (mark === 'best') return t('smartTable.source.markBest');
   if (mark === 'second') return t('smartTable.source.markSecond');
   return t('smartTable.source.markNone');
+}
+
+function directionLabelOf(t: TranslateFn, direction: SourceTableDirection): string {
+  if (direction === 'max') return t('smartTable.source.direction.max');
+  if (direction === 'min') return t('smartTable.source.direction.min');
+  return t('smartTable.source.direction.none');
 }
 
 function CheckStatusIcon({ status }: { status: ValidationCheck['status'] }) {
@@ -261,6 +277,27 @@ export function SourceTableEditor({
     onPlanChangeRef.current?.(plan);
   }, [planSignature, plan]);
 
+
+  // V0.4: numeric columns whose direction cannot be inferred need an explicit decision
+  // (confirm button or direction select) before trial/apply are enabled. Explicit direction
+  // overrides ARE the local confirmation state: they are keyed by column, reset with the
+  // table state (editability/model changes), and are passed to buildSourceTablePatches as
+  // explicit overrides so highlights follow the confirmed direction.
+  const directionConfirmations = useMemo(() => {
+    const table = displayTable ?? model;
+    if (!table) return [];
+    return getDirectionConfirmations(table, activeLocal.directions);
+  }, [displayTable, model, activeLocal.directions]);
+  const requiredDirectionConfirmations = useMemo(
+    () => directionConfirmations.filter((entry) => entry.required),
+    [directionConfirmations],
+  );
+  const needsDirectionConfirm = editableTable && requiredDirectionConfirmations.length > 0;
+  const pendingConfirmColumns = useMemo(
+    () => new Set(requiredDirectionConfirmations.map((entry) => entry.column)),
+    [requiredDirectionConfirmations],
+  );
+
   /* ----------------------------- Trial + validation ----------------------------- */
 
   const trial = trialResult ?? null;
@@ -283,6 +320,7 @@ export function SourceTableEditor({
 
   let applyState: ApplyState;
   if (pending) applyState = 'pending';
+  else if (needsDirectionConfirm) applyState = 'direction-confirm';
   else if (!trial) applyState = 'no-trial';
   else if (busyFlag) applyState = 'busy';
   else if (!compileOk) applyState = 'compile-failed';
@@ -295,6 +333,7 @@ export function SourceTableEditor({
   if (readonly) trialState = 'readonly';
   else if (busyFlag) trialState = 'busy';
   else if (pending) trialState = 'pending';
+  else if (needsDirectionConfirm) trialState = 'direction-confirm';
   else if (!plan) trialState = 'no-plan';
   else trialState = 'ready';
   const canTrial = trialState === 'ready';
@@ -305,9 +344,11 @@ export function SourceTableEditor({
         ? t('smartTable.source.trialDisabledBusy')
         : trialState === 'pending'
           ? t('smartTable.source.trialDisabledPending')
-          : trialState === 'no-plan'
-            ? t('smartTable.source.trialDisabledNoChanges')
-            : t('smartTable.source.trialTitle');
+          : trialState === 'direction-confirm'
+            ? t('smartTable.source.trialDisabledDirectionConfirm')
+            : trialState === 'no-plan'
+              ? t('smartTable.source.trialDisabledNoChanges')
+              : t('smartTable.source.trialTitle');
 
   const canCancel = Boolean((pending || trial) && !busyFlag);
   const cancelTitle = canCancel
@@ -338,6 +379,9 @@ export function SourceTableEditor({
   let hintTone: HintTone = 'muted';
   if (readonly) {
     hintText = t('smartTable.source.planUnavailable');
+  } else if (applyState === 'direction-confirm') {
+    hintText = t('smartTable.source.applyHintDirectionConfirm', { n: requiredDirectionConfirmations.length });
+    hintTone = 'warn';
   } else if (applyState === 'ready') {
     hintText = t('smartTable.source.applyHintReady');
     hintTone = 'ok';
@@ -396,10 +440,14 @@ export function SourceTableEditor({
         align: column?.align ?? 'l',
         direction: column?.direction ?? 'none',
         directionSource: column?.directionSource ?? 'default',
+        directionCertain: column?.directionCertain ?? true,
+        directionBasis: column?.directionBasis ?? 'default',
+        directionReason: column?.directionReason ?? '',
         hasNumeric,
       };
     });
   }, [displayTable, model, colCount]);
+
 
   const markCounts = useMemo(() => {
     let best = 0;
@@ -433,11 +481,31 @@ export function SourceTableEditor({
   };
 
   const handleDirectionChange = (col: number, value: SourceTableDirection) => {
-    const baseDirection = model?.columns[col]?.direction ?? 'none';
+    const baseColumn = model?.columns[col];
+    const baseDirection = baseColumn?.direction ?? 'none';
+    const working = displayTable ?? model;
+    const workingNumeric = working ? columnHasNumericValues(working, col) : false;
+    const naturalDirectionKnown =
+      baseColumn?.directionBasis === 'arrow' ||
+      baseColumn?.directionBasis === 'metric' ||
+      baseColumn?.directionSource === 'explicit';
+    // Unknown numeric columns (including text columns that became numeric after edits) always
+    // keep an explicit override: selecting the proposed Max counts as confirmation.
+    const intrinsicallyUncertain = workingNumeric && !naturalDirectionKnown;
     updateLocal((prev) => {
       const directions = { ...prev.directions };
-      if (value === baseDirection) delete directions[col];
+      if (!intrinsicallyUncertain && value === baseDirection) delete directions[col];
       else directions[col] = value;
+      return { ...prev, directions };
+    });
+  };
+
+  const handleConfirmDirection = (col: number) => {
+    const entry = requiredDirectionConfirmations.find((item) => item.column === col);
+    const direction: SourceTableDirection = entry?.proposed ?? 'max';
+    updateLocal((prev) => {
+      const directions = { ...prev.directions };
+      directions[col] = direction;
       return { ...prev, directions };
     });
   };
@@ -504,25 +572,38 @@ export function SourceTableEditor({
   const renderDirectionSelect = (col: number) => {
     const info = columnInfo[col];
     const headerLabel = info.headerText || t('smartTable.source.columnN', { n: col + 1 });
-    const value: SourceTableDirection = activeLocal.directions[col] ?? model?.columns[col]?.direction ?? 'none';
+    const override = activeLocal.directions[col];
+    const workingColumn = displayTable?.columns[col] ?? model?.columns[col];
+    const value: SourceTableDirection = override ?? workingColumn?.direction ?? info.direction ?? 'none';
+    const uncertain = Boolean(
+      editableTable && workingColumn && workingColumn.directionCertain === false && override === undefined,
+    );
+    const basis = workingColumn?.directionBasis ?? info.directionBasis ?? 'default';
+    const reason = override ? t('smartTable.source.explicitDirectionReason') : workingColumn?.directionReason ?? info.directionReason ?? '';
     const disabled = !editableTable || locked || !info.hasNumeric;
     const title = !editableTable
       ? t('smartTable.source.directionReadonly')
       : !info.hasNumeric
         ? t('smartTable.source.directionDisabled')
-        : t('smartTable.source.directionTitle');
+        : uncertain
+          ? t('smartTable.source.directionUncertainTitle', { reason })
+          : t('smartTable.source.directionReasonTitle', { reason });
     return (
       <div className='st-source-dir' key={`dir-${col}`}>
         <select
           data-testid={`source-table-direction-${col}`}
           data-direction={value}
-          data-direction-source={activeLocal.directions[col] ? 'explicit' : model?.columns[col]?.directionSource ?? 'default'}
+          data-direction-source={override ? 'explicit' : workingColumn?.directionSource ?? 'default'}
+          data-direction-basis={basis}
+          data-direction-certain={workingColumn?.directionCertain === true ? 'true' : 'false'}
+          data-uncertain={uncertain ? 'true' : 'false'}
+          data-direction-reason={reason}
           aria-label={t('smartTable.source.directionAria', { column: headerLabel })}
           title={title}
           value={value}
           disabled={disabled}
           onChange={(event) => handleDirectionChange(col, event.target.value as SourceTableDirection)}
-          className='st-source-select'
+          className={cn('st-source-select', uncertain && 'is-uncertain')}
         >
           <option value='max'>{t('smartTable.source.direction.max')}</option>
           <option value='min'>{t('smartTable.source.direction.min')}</option>
@@ -540,6 +621,9 @@ export function SourceTableEditor({
       align: 'l' as const,
       direction: 'none' as const,
       directionSource: 'default' as const,
+      directionCertain: true,
+      directionBasis: 'default' as const,
+      directionReason: '',
       hasNumeric: false,
     };
     const baseRow = model.rows.find((item) => item.index === row.index);
@@ -678,6 +762,8 @@ export function SourceTableEditor({
       data-edited-cells={editedCellCount}
       data-highlight-changes={highlightChangeCount}
       data-stale={stale ? 'true' : 'false'}
+      data-direction-confirm={needsDirectionConfirm ? 'true' : 'false'}
+      data-uncertain-directions={requiredDirectionConfirmations.length}
       aria-label={t('smartTable.source.aria', { title: headerTitle })}
       className='st-source-editor'
     >
@@ -856,6 +942,63 @@ export function SourceTableEditor({
               </div>
             </div>
 
+            {needsDirectionConfirm ? (
+              <div
+                className='st-source-banner is-warn st-source-direction-confirm'
+                data-testid='source-table-direction-confirm'
+                role='alert'
+              >
+                <AlertTriangle className='h-3.5 w-3.5' aria-hidden='true' />
+                <div className='min-w-0 flex-1'>
+                  <p className='st-source-banner-title'>
+                    {t('smartTable.source.directionConfirmTitle', { n: requiredDirectionConfirmations.length })}
+                  </p>
+                  <p className='st-source-banner-text'>{t('smartTable.source.directionConfirmBody')}</p>
+                  <ul className='st-source-confirm-list'>
+                    {requiredDirectionConfirmations.map((entry) => {
+                      const headerLabel = entry.header || t('smartTable.source.columnN', { n: entry.column + 1 });
+                      const proposedLabel = directionLabelOf(t, entry.proposed);
+                      return (
+                        <li
+                          key={entry.column}
+                          className='st-source-confirm-row'
+                          data-testid={`source-table-direction-confirm-row-${entry.column}`}
+                          data-column={entry.column}
+                          data-proposed={entry.proposed}
+                        >
+                          <div className='st-source-confirm-info'>
+                            <span className='st-source-confirm-header'>{headerLabel}</span>
+                            <span className='st-source-confirm-reason'>{entry.reason}</span>
+                          </div>
+                          <Button
+                            size='xs'
+                            variant='secondary'
+                            icon={Check}
+                            data-testid={`source-table-confirm-direction-${entry.column}`}
+                            data-direction={entry.proposed}
+                            disabled={locked}
+                            title={
+                              locked
+                                ? t('smartTable.source.applyHintBusy')
+                                : t('smartTable.source.confirmDirectionTitle', {
+                                    header: headerLabel,
+                                    direction: proposedLabel,
+                                  })
+                            }
+                            onClick={() => handleConfirmDirection(entry.column)}
+                            className='st-btn'
+                          >
+                            {t('smartTable.source.confirmDirection', { direction: proposedLabel })}
+                          </Button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  <p className='st-source-hint'>{t('smartTable.source.directionConfirmHint')}</p>
+                </div>
+              </div>
+            ) : null}
+
             <div className='st-source-grid-wrap thin-scroll'>
               <div
                 className='st-source-grid'
@@ -892,6 +1035,11 @@ export function SourceTableEditor({
                                 {cellLabel === '' ? t('smartTable.source.columnN', { n: col + 1 }) : cellLabel}
                                 {unsupported ? (
                                   <AlertTriangle className='h-3 w-3' aria-label={t('smartTable.source.cellUnsupported')} />
+                                ) : null}
+                                {isControl && pendingConfirmColumns.has(col) ? (
+                                  <span title={columnInfo[col].directionReason}>
+                                    <AlertTriangle className='h-3 w-3' aria-label={t('smartTable.source.directionUncertain')} />
+                                  </span>
                                 ) : null}
                               </span>
                               {isControl ? renderDirectionSelect(col) : null}

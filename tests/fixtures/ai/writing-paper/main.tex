@@ -1,0 +1,29 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{times}
+\title{Writing Assistant Fixture: Grounded Alignment for Remote Sensing}
+\author{Layout Tester}
+\date{December 2026}
+\begin{document}
+\maketitle
+\section{Introduction}
+\label{sec:intro}
+Open-vocabulary segmentation must transfer to unseen categories without mask annotations. In this fixture, the baseline reaches 45.5\% mIoU on LoveDA while our method reaches 52.3\% mIoU, as defined in Eq.~\eqref{eq:align} and summarized in Section~\ref{sec:method}. The Semantic Anchor Bank (SAB) provides a compact representation for class anchors.
+
+We study the Semantic Anchor Bank (SAB) and the Anchor Refinement Module (ARM) under a fixed budget. Prior work \cite{smith2024ovs} relies on prompt learning; our approach instead refines anchors with bidirectional updates.
+
+\section{Method}
+\label{sec:method}
+Let $a_i$ denote a class anchor and $f_j$ a visual token. The alignment objective is
+\begin{equation}
+\mathcal{L}_{align} = \frac{1}{N}\sum_{i=1}^{N} \left\| a_i - \bar{f}_i \right\|_2^2,
+\label{eq:align}
+\end{equation}
+where $\bar{f}_i$ is the mean pooled feature of region $i$. We optimize this objective for 50 epochs with a batch size of 8. The Semantic Anchor Bank (SAB) is updated at every iteration and requires 86.2M parameters.
+
+\begin{thebibliography}{9}
+\bibitem{smith2024ovs} A. Smith and B. Lee. Open-vocabulary segmentation with frozen vision-language models. \emph{arXiv preprint}, 2024.
+\end{thebibliography}
+\end{document}

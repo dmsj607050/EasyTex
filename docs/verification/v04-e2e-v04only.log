@@ -1,0 +1,86 @@
+
+=== EasyTex E2E — isolated temporary preview stack ===
+Suites: V0.4 only (E2E_V04_ONLY=1); preview source: shots/v04-draft-dist/
+Repo data snapshot before: repo .eastex: 58 files, 21 dirs, fingerprint ed6ddba30582703c…
+[stack] temp data dir: C:\Users\cgs\AppData\Local\Temp\eastex-e2e-7AxePW\.eastex
+[stack] starting isolated preview stack: web http://127.0.0.1:4183, service 127.0.0.1:4327
+[stack] ready in 5.6s: http://127.0.0.1:4183 (service env detected in 3195ms; temp data: C:\Users\cgs\AppData\Local\Temp\eastex-e2e-7AxePW\.eastex)
+
+[V0.4 1/7] Table agent — uncertain metric direction confirmation, second trial and undo/redo
+    setup: agent-table project=proj-sh6acodxa, seeded=true, compile=success
+    initial: highlights=10, patches=10, summary="10 处高亮变化"
+  PASS  V0.4 table agent: uncertain Stability column blocks trial/apply with a confirmation banner and proposed Max direction
+    first apply: recompiled=false, status=satisfied, pdfHas80.5=true
+  PASS  V0.4 table agent: confirming direction unlocks highlights/trial; edit + trial + apply writes value and PDF reflects it
+    reopen: directionConfirm=true, applyState=direction-confirm, trialState=idle
+    second apply: recompiled=false, status=satisfied, pdfHas88.0=true
+  PASS  V0.4 table agent: second trial after apply works (reopen editor, edit another value, trial, apply, PDF updated)
+  PASS  V0.4 table agent: undo after table apply reverts via pending bar and redo re-applies without conflict
+  PASS  V0.4 table agent: no forbidden layout commands and no console errors
+
+[V0.4 2/7] AI settings & provider protocol — eastex-test, stub real HTTP/SSE, 401/429/500 and key hygiene
+  PASS  V0.4 AI settings: keyless eastex-test provider is added, activated and tested through Settings; deterministic chat works
+  PASS  V0.4 AI settings: stub provider rejects missing key, keeps session key out of browser storage, tests real HTTP and clears key
+    protocol: normal deltas=5, slowAbortMs=332, stub scenarios=chat:200,fragmented:200,chat:401,429:429,500:500,slow:200,chat:200
+  PASS  V0.4 AI protocol (stub): SSE streaming + fragmented chunks, 401/429/500 classification and slow-stream cancellation
+  PASS  V0.4 AI secret hygiene: session key never appears in localStorage, backup export, project files or temp data dir
+  PASS  V0.4 AI settings/protocol: no console errors
+
+[V0.4 3/7] AI table agent — eastex-test plan, direction confirmation, auto trial, explicit apply and trust gate
+    plan: plan-mxodqlx3-3f7948f934, toolCalls=getTableData+proposeTableFormatting, required=5
+  PASS  V0.4 AI table agent: eastex-test produces a direction-gated table plan (no source change, no auto-trial before confirmation)
+    apply: plan=plan-mxodqly3-cd7a59e5b8, promotedJob=job-mxodqoc5-p-7dybuc, validation=satisfied, checks=10
+  PASS  V0.4 AI table agent: confirm-directions runs deterministic patches + auto trial to satisfied candidate; apply requires explicit confirmation and promotes
+    untrusted gate: confirmStatus=200, planStatus=draft, applyStatus=409, applyError=trial-required
+  PASS  V0.4 AI table agent: untrusted project cannot auto-trial or auto-apply; source stays untouched
+
+[V0.4 4/7] AI Assistant UI — streaming chat, context sources, table-agent plan card, injection refusal, unverified citations, stop
+    chat: modelStatus=test, contextSources=15 (project,section,section,section,section,section,paragraph,paragraph,paragraph,paragraph,float,reference,experiment,table,task), replyLen=1600
+  PASS  V0.4 AI assistant: model bar + eastex-test streaming chat with project context sources and usage
+  PASS  V0.4 AI assistant: table-agent tool steps, direction confirmation, trial validation, PDF preview and apply through the plan card
+  PASS  V0.4 AI assistant: prompt-injection content never triggers tools, plans, key leaks or source changes
+  PASS  V0.4 AI assistant: fabricated citations are rendered as unverified with warnings
+  PASS  V0.4 AI assistant: Stop cancels a slow stub stream cleanly and the panel recovers
+  PASS  V0.4 AI assistant: no console errors during assistant suite
+
+[V0.4 5/7] AI writing panel — polish diff/protection/apply/undo, violation rejection and stub changed-number rejection
+    setup: writing project=proj-h6sbba7rs, compile=success
+  PASS  V0.4 AI writing: polish draft shows diff, explanation and passing protection; apply updates source and undo restores it
+  PASS  V0.4 AI writing: eastex-test writing-violation is rejected by protection and cannot be applied
+  PASS  V0.4 AI writing: stub response altering a protected number is rejected as changed-number and never applied
+  PASS  V0.4 AI writing: no console errors during writing suite
+
+[V0.4 6/7] Literature KB & project terminology — persisted PDF reader, full-text search, extraction, review, consistency and export
+    literature: doc=lit-mxodstvk-ce90b8e6, chunks=18, pages=2
+  PASS  V0.4 literature: uploading a real PDF persists it with extracted text and chunks
+  PASS  V0.4 literature reader: page navigation, zoom, text status, in-reader search and read-position persistence
+  PASS  V0.4 literature full-text search: hits carry page/section/snippet and open the reader at the hit page
+    terms: rows=6, sources=24, conflicts=3 (缩写与别名冲突（1） | 缩写冲突：SAB 同时对应 Semantic Anchor Bank、Study Removing the Semantic Anch)
+    terms review: approved=term-mxodt0u2-89c82aa3, rejected=term-mxodt0u2-66bb98f8, consistency=(ok=false,issues=1), csvRows=10
+  PASS  V0.4 project terminology: extraction populates candidates with sources/conflicts; edit, approve, reject, filter, consistency and CSV export work
+  PASS  V0.4 literature/terminology: no console errors
+
+[V0.4 7/7] Problems AI assist — compile error → compile-fix plan → explicit apply → clean recompile
+    compile-fix: diagnostic=编译诊断 | Undefined control sequence. | main.tex:29 | syntax | \badmacro, validation=satisfied, checks=8
+  PASS  V0.4 compile-fix: compile error surfaces in Problems; AI fix auto-runs in compile-fix mode with protected, trial-validated plan and no source edits
+    compile-fix applied: compile=success, pdf=ready
+  PASS  V0.4 compile-fix: explicit apply removes the bad macro, source recompiles cleanly and the official PDF refreshes
+  PASS  V0.4 compile-fix: no console errors
+
+============================================
+E2E RESULT: 31 passed, 0 failed
+  V0.4: 31 passed, 0 failed
+Screenshots: B:\EasyTex\shots\e2e
+
+=== Isolation verification ===
+  stack: http://127.0.0.1:4183 (preview mode; web 4183, service 4327); startup 5.6s (root 2385ms, auth 2398ms, env detection 3195ms)
+  temp data dir: C:\Users\cgs\AppData\Local\Temp\eastex-e2e-7AxePW\.eastex
+  temp data used: yes (project dirs: ai-agent-table, ai-agent-untrusted, proj-93mg5j5p5, proj-geoanchor, proj-h6sbba7rs, proj-lumina, proj-sh6acodxa, proj-sketchmesh, proj-wj42ougdx; runtime.json port 4327, projects/builds initialized)
+  temp cleanup: yes (temp dir removed)
+  ports released: yes
+  repo .eastex before: 58 files, 21 dirs, fingerprint ed6ddba30582703c… -> unchanged
+  repo .eastex unchanged: YES
+ISOLATION RESULT: PASS — temp data used and cleaned; repo .eastex untouched
+
+Total elapsed: 3m 46.6s (stack startup 5.6s)
+EXIT:0 

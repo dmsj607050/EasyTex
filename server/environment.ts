@@ -112,6 +112,8 @@ function runVersionAsync(exe: string, args: string[]): Promise<{ stdout: string;
       });
       child.on('error', () => finish(null));
       child.on('close', (code) => finish(code));
+      // Version probes normally finish in ~1s; allow headroom under heavy
+      // parallel test/build load so a slow spawn does not hide a real version.
       const timer = setTimeout(() => {
         try {
           child.kill();
@@ -119,7 +121,7 @@ function runVersionAsync(exe: string, args: string[]): Promise<{ stdout: string;
           /* ignore */
         }
         finish(null);
-      }, 4000);
+      }, 9000);
       timer.unref?.();
     } catch {
       finish(null);

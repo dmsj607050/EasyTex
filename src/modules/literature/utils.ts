@@ -1,4 +1,5 @@
 import type { BadgeVariant } from '@/components/ui/Badge';
+import type { LiteratureTextStatus, TermReviewStatus } from '@shared/aiContracts';
 import type { ReadingStatus, Reference, ReferenceType, Term, TermStatus } from '@/types';
 import type { LibraryFilters, LibrarySort, StatusFilter, TermStatusFilter } from './types';
 
@@ -444,3 +445,75 @@ export async function copyText(text: string): Promise<boolean> {
     return false;
   }
 }
+
+/* ----------------------------- V0.4 literature knowledge base ----------------------------- */
+
+export const literatureTextStatusVariant: Record<LiteratureTextStatus, BadgeVariant> = {
+  ok: 'ok',
+  'needs-ocr': 'warn',
+  unavailable: 'danger',
+  extracting: 'info',
+};
+
+export function formatSha256Short(sha256: string | undefined | null, length = 12): string {
+  const clean = (sha256 ?? '').trim();
+  if (!clean) return '—';
+  return clean.length > length ? clean.slice(0, length) + '…' : clean;
+}
+
+/** Parse a comma/semicolon/newline separated alias list into unique, trimmed entries. */
+export function parseAliasesInput(raw: string): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const piece of raw.split(/[,，;；\n]+/)) {
+    const value = cleanInline(piece);
+    if (!value) continue;
+    const key = value.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(value);
+  }
+  return out;
+}
+
+export function clampPage(page: number, total: number): number {
+  const max = Math.max(1, Math.floor(total) || 1);
+  const value = Math.floor(Number(page) || 1);
+  return Math.min(max, Math.max(1, value));
+}
+
+export function formatConfidencePercent(confidence: number | undefined | null): string | null {
+  if (typeof confidence !== 'number' || !Number.isFinite(confidence) || confidence <= 0) return null;
+  const value = Math.round(Math.min(1, Math.max(0, confidence)) * 100);
+  return value + '%';
+}
+
+export function truncateText(text: string, max = 160): string {
+  const clean = cleanInline(text);
+  if (clean.length <= max) return clean;
+  return clean.slice(0, Math.max(1, max - 1)).trimEnd() + '…';
+}
+
+/** Trigger a client-side download for generated text (CSV/JSON export). */
+export function downloadTextFile(filename: string, content: string, mime: string): void {
+  if (typeof document === 'undefined') return;
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename || 'download.txt';
+  anchor.style.position = 'fixed';
+  anchor.style.opacity = '0';
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => {
+    try {
+      URL.revokeObjectURL(url);
+    } catch {
+      /* ignore revoke failures */
+    }
+  }, 1500);
+}
+
+export const TERM_REVIEW_STATUSES: TermReviewStatus[] = ['pending', 'approved', 'rejected', 'merged'];

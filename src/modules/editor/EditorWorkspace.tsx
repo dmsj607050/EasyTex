@@ -15,6 +15,7 @@ import { Button, EmptyState, Modal } from '@/components/ui';
 import { useAppStore } from '@/store/useAppStore';
 import { useProjectStore } from '@/store/useProjectStore';
 import { useEditorStore } from '@/store/useEditorStore';
+import { useRuntimeStore } from '@/store/useRuntimeStore';
 import { toastError, toastSuccess, toastWarning } from '@/store/useToastStore';
 import { useI18n } from '@/i18n';
 import { isEditableTarget, matchesShortcut } from '@/lib/shortcuts';
@@ -25,8 +26,9 @@ import { runDemoCompile, type CompileInput } from '@/services/compiler';
 import { getSourceMappingService } from '@/services/sourceMapping';
 import { errorMessage } from '@/services/localServiceClient';
 import { cn } from '@/lib/cn';
+import { dispatchAiCopilot, dispatchAiWriting } from '@/lib/eventBridge';
 import { cancelLocalCompile, loadLatestCompile, refreshCompileStaleness, runLocalCompile } from '@/lib/compileController';
-import { getProjectTrust, subscribeFileSync } from '@/lib/projectFiles';
+import { getProjectTrust, hydrateProjectFiles, subscribeFileSync } from '@/lib/projectFiles';
 import type { EditorUiState, LatexDiagnostic, WorkspaceTab } from '@/types';
 import { EditorTabs } from './EditorTabs';
 import { EditorToolbar } from './EditorToolbar';
@@ -47,6 +49,7 @@ import { PaperLayoutInspector } from './visual/PaperLayoutInspector';
 import { TrialPanel } from './visual/TrialPanel';
 import { VisualDiffModal } from './visual/VisualDiffModal';
 import { LayoutConflictModal } from './visual/LayoutConflictModal';
+import { AIWritingPanel, type AiWritingInitial, type AiWritingSelection } from './ai-writing/AIWritingPanel';
 import {
   emitSourceCommand,
   subscribeEditorActions,
@@ -113,6 +116,10 @@ export default function EditorWorkspace() {
   const [trustOpen, setTrustOpen] = useState(false);
   /** V0.3 pane maximize: split (none) / source only / PDF only. */
   const [maximize, setMaximize] = useState<'none' | 'source' | 'pdf'>('none');
+  /** V0.4 AI writing drawer */
+  const [aiWritingOpen, setAiWritingOpen] = useState(false);
+  const [aiWritingInitial, setAiWritingInitial] = useState<AiWritingInitial | null>(null);
+  const [aiSelection, setAiSelection] = useState<AiWritingSelection | null>(null);
   const pendingCompileRef = useRef<{ force: boolean } | null>(null);
   const autoCompileTimerRef = useRef<number | null>(null);
   const stalenessTimerRef = useRef<number | null>(null);
@@ -149,6 +156,21 @@ export default function EditorWorkspace() {
   const prevProjectRef = useRef(activeProjectId);
   const openFindRef = useRef<() => void>(() => undefined);
   const triggerCompileRef = useRef<(force?: boolean) => Promise<void>>(async () => undefined);
+  const aiNonceRef = useRef(0);
+  const aiAutoHiddenRef = useRef(false);
+  const aiWritingOpenRef = useRef(false);
+  aiWritingOpenRef.current = aiWritingOpen;
+  const aiSelectionRef = useRef<AiWritingSelection | null>(null);
+  aiSelectionRef.current = aiSelection;
+  const activeProjectIdRef = useRef(activeProjectId);
+  activeProjectIdRef.current = activeProjectId;
+  const activeFileDocRef = useRef(activeFileDoc);
+  activeFileDocRef.current = activeFileDoc;
+  const maximizeRef = useRef(maximize);
+  maximizeRef.current = maximize;
+  const closeAiWritingRef = useRef<() => void>(() => undefined);
+  const openAiWritingRef = useRef<(detail?: Partial<AiWritingInitial>) => void>(() => undefined);
+  const handleAiAppliedRef = useRef<(detail: unknown) => void>(() => undefined);
 
   /* ----------------------------- Tab lifecycle ----------------------------- */
 
@@ -190,6 +212,7 @@ export default function EditorWorkspace() {
     setFormulaOpen(false);
     setBilingualOpen(false);
     setMaximize('none');
+    if (aiWritingOpenRef.current) closeAiWritingRef.current();
     suppressFindCloseRef.current = false;
     setEditorUi({ findOpen: false });
   }, [activeProjectId, setEditorUi]);
@@ -358,6 +381,247 @@ export default function EditorWorkspace() {
   useEffect(() => {
     if (visual.interactionMode === 'layout' && maximize === 'source') setMaximize('none');
   }, [maximize, visual.interactionMode]);
+
+  /* ----------------------------- V0.4 AI writing & compile-fix ----------------------------- */
+
+  const handleEditorSelection = useCallback(
+    (selection: { documentId: string; file: string; start: number; end: number; text: string } | null) => {
+      setAiSelection(
+        selection
+          ? { file: selection.file, start: selection.start, end: selection.end, text: selection.text }
+          : null,
+      );
+    },
+    [],
+  );
+
+  const locateAiSource = useCallback(
+    (file: string, start: number, end: number) => {
+      const pid = activeProjectIdRef.current;
+      const docsNow = useProjectStore.getState().documents;
+      const doc = docsNow.find((item) => item.projectId === pid && item.path === file);
+      if (!doc) return;
+      openDocumentTab(pid, doc.id);
+      if (maximizeRef.current === 'pdf') setMaximize('none');
+      if (useAppStore.getState().editorUi.mode === 'visual') setEditorUi({ mode: 'split' });
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => {
+          emitSourceCommand({ kind: 'select-range', documentId: doc.id, start, end, focus: true });
+        });
+      });
+    },
+    [setEditorUi],
+  );
+
+  const openAiWriting = useCallback(
+    (detail?: Partial<AiWritingInitial>) => {
+      const pid = activeProjectIdRef.current;
+      if (visual.interactionMode === 'layout') visual.exitLayout();
+      const docsNow = useProjectStore.getState().documents.filter((item) => item.projectId === pid);
+      const initialFile = detail?.file ?? detail?.diagnostic?.file;
+      let doc = activeFileDocRef.current;
+      if (initialFile) {
+        const found = docsNow.find((item) => item.path === initialFile);
+        if (found) {
+          doc = found;
+          if (detail?.diagnostic?.line && detail.diagnostic.line > 0) {
+            openEditorAtLine(pid, found.id, detail.diagnostic.line);
+          } else {
+            openDocumentTab(pid, found.id);
+          }
+        }
+      }
+      if (!doc) {
+        const main = findMainDocument(pid, docsNow);
+        if (main) {
+          doc = main;
+          openDocumentTab(pid, main.id);
+        }
+      }
+      const app = useAppStore.getState();
+      if (app.editorUi.mode === 'visual') app.setEditorUi({ mode: 'split' });
+      if (maximizeRef.current === 'pdf') setMaximize('none');
+      if (app.layout.aiOpen) {
+        aiAutoHiddenRef.current = true;
+        app.toggleAi(false);
+      }
+      aiNonceRef.current += 1;
+      const nonce = aiNonceRef.current;
+      const nextInitial: AiWritingInitial = {
+        ...(detail ?? {}),
+        nonce,
+        ...(initialFile && !detail?.file ? { file: initialFile } : {}),
+      };
+      setAiWritingInitial(nextInitial);
+      setAiWritingOpen(true);
+      let sel: AiWritingSelection | null = null;
+      if (detail?.file && typeof detail.start === 'number' && typeof detail.end === 'number' && typeof detail.text === 'string') {
+        sel = {
+          file: detail.file,
+          start: detail.start,
+          end: detail.end,
+          text: detail.text,
+          ...(detail.objectId ? { objectId: detail.objectId } : {}),
+        };
+      } else if (detail?.text && detail.file) {
+        const start = detail.start ?? 0;
+        sel = {
+          file: detail.file,
+          start,
+          end: detail.end ?? start + detail.text.length,
+          text: detail.text,
+          ...(detail.objectId ? { objectId: detail.objectId } : {}),
+        };
+      }
+      setAiSelection(sel);
+      if (detail?.file && typeof detail.start === 'number' && typeof detail.end === 'number') {
+        const targetDoc = docsNow.find((item) => item.path === detail.file);
+        if (targetDoc) {
+          window.requestAnimationFrame(() => {
+            window.requestAnimationFrame(() => {
+              emitSourceCommand({
+                kind: 'select-range',
+                documentId: targetDoc.id,
+                start: detail.start as number,
+                end: detail.end as number,
+                focus: false,
+              });
+            });
+          });
+        }
+      }
+    },
+    [visual],
+  );
+  openAiWritingRef.current = openAiWriting;
+
+  const closeAiWriting = useCallback(() => {
+    setAiWritingOpen(false);
+    setAiWritingInitial(null);
+    setAiSelection(null);
+    if (aiAutoHiddenRef.current) {
+      aiAutoHiddenRef.current = false;
+      const app = useAppStore.getState();
+      if (!app.layout.aiOpen) app.toggleAi(true);
+    }
+  }, []);
+  closeAiWritingRef.current = closeAiWriting;
+
+  const toggleAiWriting = useCallback(() => {
+    if (aiWritingOpenRef.current) closeAiWriting();
+    else openAiWriting();
+  }, [closeAiWriting, openAiWriting]);
+
+  const handleEditorAiAction = useCallback(
+    (action: string, selection: { file: string; start: number; end: number; text: string }) => {
+      openAiWriting({
+        action,
+        file: selection.file,
+        start: selection.start,
+        end: selection.end,
+        text: selection.text,
+        autoRun: false,
+      });
+    },
+    [openAiWriting],
+  );
+
+  const handleAiApplied = useCallback(
+    async (detail: unknown) => {
+      const payload = (detail ?? {}) as { projectId?: string; planId?: string; response?: unknown; plan?: unknown };
+      const pid = payload.projectId;
+      if (!pid) return;
+      const dirty = useRuntimeStore.getState().dirtyFiles;
+      if (dirty > 0) {
+        useEditorStore.getState().setCompile({ stale: true });
+        toastWarning(
+          t('editor.aiWriting.applied.localEditsTitle'),
+          t('editor.aiWriting.applied.localEditsDesc'),
+        );
+        return;
+      }
+      try {
+        await hydrateProjectFiles(pid);
+        if (pid !== activeProjectIdRef.current) return;
+        await refreshCompileStaleness(pid);
+        await loadLatestCompile(pid);
+      } catch (err) {
+        toastWarning(t('editor.aiWriting.applied.refreshFailed'), errorMessage(err));
+      }
+    },
+    [t],
+  );
+  handleAiAppliedRef.current = handleAiApplied;
+
+  const handleProblemAiAssist = useCallback((diagnostic: LatexDiagnostic) => {
+    /* ProblemsPanel/editor dispatch ONLY eastex:ai-writing (never ai-compile-assist,
+       which AIAssistant owns) to avoid double-open. */
+    dispatchAiWriting({
+      ...(diagnostic.file ? { file: diagnostic.file } : {}),
+      diagnostic: {
+        message: diagnostic.message,
+        ...(diagnostic.file ? { file: diagnostic.file } : {}),
+        ...(typeof diagnostic.line === 'number' ? { line: diagnostic.line } : {}),
+        ...(diagnostic.raw ? { raw: diagnostic.raw } : {}),
+        severity: diagnostic.severity,
+        category: diagnostic.category,
+      },
+      compileAssist: true,
+      autoRun: true,
+    });
+  }, []);
+
+  const handleAskCopilot = useCallback(
+    (prompt: string, selection: AiWritingSelection | null) => {
+      dispatchAiCopilot({
+        ...(prompt ? { prompt } : {}),
+        mode: 'agent',
+        ...(selection
+          ? {
+              selection: {
+                file: selection.file,
+                start: selection.start,
+                end: selection.end,
+                text: selection.text,
+                ...(selection.objectId ? { objectId: selection.objectId } : {}),
+              },
+            }
+          : {}),
+        autoSend: false,
+      });
+    },
+    [],
+  );
+
+  /* Listen for cross-module AI writing requests and applied-plan notifications. */
+  useEffect(() => {
+    const onWriting = (event: Event) => {
+      const detail = (event as CustomEvent).detail as Partial<AiWritingInitial> | undefined;
+      if (!detail) return;
+      if (useAppStore.getState().activeModule !== 'editor') return;
+      openAiWritingRef.current(detail);
+    };
+    const onApplied = (event: Event) => {
+      void handleAiAppliedRef.current((event as CustomEvent).detail);
+    };
+    window.addEventListener('eastex:ai-writing', onWriting);
+    window.addEventListener('eastex:ai-applied', onApplied);
+    return () => {
+      window.removeEventListener('eastex:ai-writing', onWriting);
+      window.removeEventListener('eastex:ai-applied', onApplied);
+    };
+  }, []);
+
+  /* The drawing panel and visual layout editing are mutually exclusive; close the
+     panel when the user enters layout mode or moves to a non-file tab. */
+  useEffect(() => {
+    if (!aiWritingOpen) return;
+    if (visual.interactionMode === 'layout') {
+      closeAiWriting();
+      return;
+    }
+    if (activeTab && activeTab.kind !== 'file') closeAiWriting();
+  }, [activeTab, aiWritingOpen, closeAiWriting, visual.interactionMode]);
 
   const handleConfirmTrust = useCallback(() => {
     setTrustOpen(false);
@@ -1032,19 +1296,34 @@ export default function EditorWorkspace() {
       content = <VisualEditor key={activeFileDoc.id} projectId={activeProjectId} doc={activeFileDoc} />;
     } else if (editorMode === 'split') {
       if (maximize === 'source') {
-        content = <SourceEditor projectId={activeProjectId} doc={activeFileDoc} />;
+        content = <SourceEditor
+              projectId={activeProjectId}
+              doc={activeFileDoc}
+              onSelectionChange={handleEditorSelection}
+              onAiAction={handleEditorAiAction}
+            />;
       } else if (maximize === 'pdf') {
         content = previewNode;
       } else {
         content = (
           <SplitView
-            left={<SourceEditor projectId={activeProjectId} doc={activeFileDoc} />}
+            left={<SourceEditor
+              projectId={activeProjectId}
+              doc={activeFileDoc}
+              onSelectionChange={handleEditorSelection}
+              onAiAction={handleEditorAiAction}
+            />}
             right={previewNode}
           />
         );
       }
     } else {
-      content = <SourceEditor projectId={activeProjectId} doc={activeFileDoc} />;
+      content = <SourceEditor
+              projectId={activeProjectId}
+              doc={activeFileDoc}
+              onSelectionChange={handleEditorSelection}
+              onAiAction={handleEditorAiAction}
+            />;
     }
   } else {
     content = (
@@ -1099,6 +1378,9 @@ export default function EditorWorkspace() {
         onMaximizeSource={handleMaximizeSource}
         onMaximizePdf={handleMaximizePdf}
         onRestoreMaximize={handleRestoreMaximize}
+        aiWritingOpen={aiWritingOpen}
+        aiWritingAvailable={hasFileTab || Boolean(mainDoc)}
+        onToggleAiWriting={toggleAiWriting}
       />
       {findOpen && activeTab?.kind === 'file' && activeFileDoc ? (
         <FindReplaceBar doc={activeFileDoc} onClose={closeFind} />
@@ -1316,6 +1598,19 @@ export default function EditorWorkspace() {
             </div>
           </aside>
         ) : null}
+        {aiWritingOpen ? (
+          <AIWritingPanel
+            open={aiWritingOpen}
+            projectId={activeProjectId}
+            activeDoc={activeFileDoc}
+            selection={aiSelection}
+            initial={aiWritingInitial}
+            mainFilePath={mainDoc?.path ?? 'main.tex'}
+            onClose={closeAiWriting}
+            onLocateSource={locateAiSource}
+            onAskCopilot={handleAskCopilot}
+          />
+        ) : null}
       </div>
       {compileOpen ? (
         <CompileLogPanel
@@ -1326,6 +1621,7 @@ export default function EditorWorkspace() {
           onClear={handleClearCompile}
           onRunDemo={() => void handleRunDemoCompile()}
           onOpenDiagnostic={handleOpenDiagnostic}
+          onAiAssist={handleProblemAiAssist}
           onSwitchTab={(tab) => setCompile({ dockTab: tab })}
         />
       ) : null}

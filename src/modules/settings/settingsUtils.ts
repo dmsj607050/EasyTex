@@ -1,8 +1,17 @@
 import type { AiSettings, Locale, ShortcutAction } from '@/types';
+import type {
+  AiProviderPreset as ServerAiProviderPreset,
+  ModelConfig,
+  ModelConfigPublic,
+  ModelProviderId,
+} from '@shared/aiContracts';
 import type { TranslateFn } from '@/i18n';
 import { useAppStore } from '@/store/useAppStore';
 import { useProjectStore } from '@/store/useProjectStore';
 import { useAiStore } from '@/store/useAiStore';
+import { redactBackupSecrets } from '@/lib/secretRedaction';
+
+export { redactBackupSecrets, containsSecretLikeValue, REDACTED } from '@/lib/secretRedaction';
 
 /* ----------------------------- Constants ----------------------------- */
 
@@ -101,6 +110,199 @@ export const AI_PROVIDER_PRESETS: Record<AiProvider, AiProviderPreset> = {
   },
   custom: { model: '', endpoint: '', models: [] },
 };
+
+/* ----------------------------- AI server configs (V0.4) ----------------------------- */
+
+/**
+ * V0.4 model configs live in the local AI service (GET/PUT /api/ai/config).
+ * These helpers are pure and drive the Settings AI section + assistant model bar.
+ * API keys are never part of these structures.
+ */
+
+export const AI_SERVER_PROVIDER_ORDER: ModelProviderId[] = [
+  'openai-compatible',
+  'anthropic',
+  'local-openai',
+  'eastex-test',
+];
+
+export interface AiServerProviderFallback {
+  defaultEndpoint: string;
+  defaultModel: string;
+  contextWindow: number;
+  requiresKey: boolean;
+  isLocal: boolean;
+  isTestProvider?: boolean;
+}
+
+/** Client-side fallback defaults, used when the service cannot be reached or omits a preset. */
+export const AI_SERVER_PROVIDER_FALLBACKS: Record<ModelProviderId, AiServerProviderFallback> = {
+  'openai-compatible': {
+    defaultEndpoint: 'https://api.openai.com/v1',
+    defaultModel: 'gpt-4o-mini',
+    contextWindow: 128000,
+    requiresKey: true,
+    isLocal: false,
+  },
+  anthropic: {
+    defaultEndpoint: 'https://api.anthropic.com',
+    defaultModel: 'claude-sonnet-4-20250514',
+    contextWindow: 200000,
+    requiresKey: true,
+    isLocal: false,
+  },
+  'local-openai': {
+    defaultEndpoint: 'http://127.0.0.1:11434/v1',
+    defaultModel: 'qwen2.5:7b',
+    contextWindow: 128000,
+    requiresKey: false,
+    isLocal: true,
+  },
+  'eastex-test': {
+    defaultEndpoint: 'test://eastex-test',
+    defaultModel: 'eastex-test',
+    contextWindow: 128000,
+    requiresKey: false,
+    isLocal: true,
+    isTestProvider: true,
+  },
+};
+
+export interface AiServerProviderView {
+  provider: ModelProviderId;
+  labelKey: string;
+  description: string;
+  defaultEndpoint: string;
+  defaultModel: string;
+  requiresKey: boolean;
+  isLocal: boolean;
+  isTestProvider: boolean;
+}
+
+export function aiServerProviderLabelKey(provider: ModelProviderId): string {
+  return 'settings.ai.studio.provider.' + provider;
+}
+
+/**
+ * Resolve a provider's display/description/defaults. Prefers server-preset
+ * defaults (so UI and server never drift) while keeping localized labels in
+ * base.ts; falls back to local defaults when the service list is unavailable.
+ */
+export function aiServerProviderView(
+  provider: ModelProviderId,
+  providers: ServerAiProviderPreset[] | undefined,
+  locale: Locale,
+): AiServerProviderView {
+  const fallback = AI_SERVER_PROVIDER_FALLBACKS[provider] ?? AI_SERVER_PROVIDER_FALLBACKS['openai-compatible'];
+  const preset = providers?.find((item) => item.id === provider);
+  const description = preset ? (locale === 'en' ? preset.labelEn : preset.description) : '';
+  return {
+    provider,
+    labelKey: aiServerProviderLabelKey(provider),
+    description,
+    defaultEndpoint: preset?.defaultEndpoint ?? fallback.defaultEndpoint,
+    defaultModel: preset?.defaultModel ?? fallback.defaultModel,
+    requiresKey: preset?.requiresKey ?? fallback.requiresKey,
+    isLocal: preset?.isLocal ?? fallback.isLocal,
+    isTestProvider: preset?.isTestProvider ?? fallback.isTestProvider ?? provider === 'eastex-test',
+  };
+}
+
+/** Strip public-only key fields before sending a config back to PUT /api/ai/config. */
+export function toModelConfig(config: ModelConfigPublic | ModelConfig): ModelConfig {
+  return {
+    id: config.id,
+    name: config.name,
+    provider: config.provider,
+    endpoint: config.endpoint,
+    model: config.model,
+    temperature: config.temperature,
+    maxTokens: config.maxTokens,
+    contextWindow: config.contextWindow,
+    timeoutMs: config.timeoutMs,
+    stream: config.stream,
+    isLocal: config.isLocal,
+    enabled: config.enabled,
+    ...(config.apiKeyEnv ? { apiKeyEnv: config.apiKeyEnv } : {}),
+    ...(config.apiVersion ? { apiVersion: config.apiVersion } : {}),
+    createdAt: config.createdAt,
+    updatedAt: config.updatedAt,
+  };
+}
+
+export function toModelConfigs(configs: ModelConfigPublic[]): ModelConfig[] {
+  return configs.map(toModelConfig);
+}
+
+/** Generate a fresh config id matching the server rule /^[a-z0-9][a-z0-9_-]{1,40}$/i. */
+export function nextAiConfigId(existingIds: string[] = []): string {
+  const used = new Set(existingIds);
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    const stamp = Date.now().toString(36);
+    const rand = Math.random().toString(36).replace(/[^a-z0-9]/g, '').slice(2, 6) || 'x';
+    const id = ('cfg-' + stamp + rand).slice(0, 36);
+    if (/^[a-z0-9][a-z0-9_-]{1,40}$/i.test(id) && !used.has(id)) return id;
+  }
+  return 'cfg-' + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
+}
+
+export interface CreateAiConfigDraftOptions {
+  providers?: ServerAiProviderPreset[];
+  existingIds?: string[];
+  name?: string;
+  id?: string;
+  now?: string;
+}
+
+/** Build a valid new config draft with provider defaults (never includes a key). */
+export function createAiConfigDraft(provider: ModelProviderId, options: CreateAiConfigDraftOptions = {}): ModelConfig {
+  const fallback = AI_SERVER_PROVIDER_FALLBACKS[provider] ?? AI_SERVER_PROVIDER_FALLBACKS['openai-compatible'];
+  const preset = options.providers?.find((item) => item.id === provider);
+  const now = options.now ?? new Date().toISOString();
+  const defaultModel = preset?.defaultModel ?? fallback.defaultModel;
+  const providerLabel =
+    provider === 'openai-compatible'
+      ? 'OpenAI 兼容接口'
+      : provider === 'anthropic'
+        ? 'Anthropic Claude'
+        : provider === 'local-openai'
+          ? '本地 OpenAI 兼容服务'
+          : 'EasyTex 测试模型（模拟）';
+  return {
+    id: options.id ?? nextAiConfigId(options.existingIds ?? []),
+    name: options.name ?? (provider === 'eastex-test' ? 'EasyTex 测试模型（模拟）' : providerLabel + ' / ' + defaultModel),
+    provider,
+    endpoint: preset?.defaultEndpoint ?? fallback.defaultEndpoint,
+    model: defaultModel,
+    temperature: 0.2,
+    maxTokens: 2048,
+    contextWindow: fallback.contextWindow,
+    timeoutMs: 60000,
+    stream: true,
+    isLocal: preset?.isLocal ?? fallback.isLocal,
+    enabled: true,
+    ...(provider === 'anthropic' ? { apiVersion: '2023-06-01' } : {}),
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+/** Build a config draft from an existing public config (drops key metadata). */
+export function editAiConfigDraft(config: ModelConfigPublic): ModelConfig {
+  return toModelConfig(config);
+}
+
+/** Fill required default endpoint/model/name so ad-hoc test requests pass validation. */
+export function normalizeAiConfigDraft(draft: ModelConfig, providers?: ServerAiProviderPreset[], locale: Locale = 'zh'): ModelConfig {
+  const view = aiServerProviderView(draft.provider, providers, locale);
+  const firstProviderPreset = providers?.find((item) => item.id === draft.provider);
+  return {
+    ...draft,
+    name: draft.name.trim() || firstProviderPreset?.label || view.labelKey,
+    endpoint: draft.endpoint.trim() || view.defaultEndpoint,
+    model: draft.model.trim() || view.defaultModel,
+  };
+}
 
 /* ----------------------------- LaTeX ----------------------------- */
 
@@ -321,16 +523,20 @@ export function backupFileName(now: Date = new Date()): string {
   );
 }
 
+/* V0.4: credential redaction lives in src/lib/secretRedaction.ts (pure, unit-tested). */
+
 export function buildBackupPayload(): Record<string, unknown> {
   const app = useAppStore.getState();
   const projectState = useProjectStore.getState();
   const ai = useAiStore.getState();
+  const safeAiSettings = redactBackupSecrets({ ...app.settings.ai, apiKey: '' });
   return {
     app: 'EasyTex',
     kind: 'eastex-project-backup',
-    version: '0.1.0',
+    version: '0.4.0',
     exportedAt: new Date().toISOString(),
-    settings: app.settings,
+    // API keys are never exported: V0.4 keeps them in local-service memory or env only.
+    settings: { ...app.settings, ai: safeAiSettings },
     projects: projectState.projects,
     documents: projectState.documents,
     figures: projectState.figures,
@@ -342,7 +548,7 @@ export function buildBackupPayload(): Record<string, unknown> {
     submissions: projectState.submissions,
     reviewComments: projectState.reviewComments,
     venues: projectState.venues,
-    ai: { messages: ai.messages, citations: ai.citations },
+    ai: redactBackupSecrets({ messages: ai.messages, citations: ai.citations }),
   };
 }
 

@@ -1,0 +1,88 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[margin=0.7in]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb}
+\usepackage{times}
+\title{Semantic Anchor Alignment for Open-Vocabulary Remote Sensing}
+\author{Lin Chen \and Yiming Zhao \and Sofia Alvarez}
+\date{December 2026}
+\begin{document}
+\maketitle
+\begin{abstract}
+Open-vocabulary segmentation (OVS) aims to recognize unseen categories without mask annotations. We introduce the Semantic Anchor Bank (SAB), a compact module that interacts with learnable class anchors through bidirectional refinement. Experiments on two remote sensing benchmarks show that our approach improves mIoU by 6.8 points over strong baselines while using 86.2M parameters.
+\end{abstract}
+\section{Introduction}
+\label{sec:intro}
+Remote sensing imagery requires models that generalize to rare land-cover categories. Existing zero-shot methods align image features with text embeddings, but they suffer from weak spatial grounding. Our Semantic Anchor Bank (SAB) addresses this limitation by refining anchor representations through a bidirectional refinement process. The Anchor Refinement Module (ARM) further enforces semantic consistency across scales.
+
+We evaluate the proposed framework on the LoveDA and DeepGlobe datasets. All results in this manuscript are illustrative fixture data for testing literature extraction and research assistance. The proposed method achieves 52.3\% mIoU on LoveDA and 48.6\% mIoU on DeepGlobe with a latency of 36.2 milliseconds per image.
+\section{Related Work}
+\label{sec:related}
+Open-vocabulary segmentation (OVS) has been studied extensively. Prior work explores frozen vision-language backbones and prompt learning. Anchor-based methods such as the Anchor Refinement Module (ARM) align region proposals with class prototypes. Unlike these approaches, we maintain a Semantic Anchor Bank (SAB) that is updated by bidirectional refinement.
+\section{Method}
+\label{sec:method}
+Given an input image, the frozen CLIP encoder produces multi-scale tokens. The Semantic Anchor Bank (SAB) stores learnable class anchors. We define the alignment loss as
+\begin{equation}
+\mathcal{L}_{align} = \frac{1}{N}\sum_{i=1}^{N} \left\| a_i - \frac{1}{|R_i|}\sum_{j \in R_i} f_j \right\|_2^2,
+\label{eq:align}
+\end{equation}
+where $a_i$ is a class anchor and $f_j$ is a visual feature. The Anchor Refinement Module (ARM) applies bidirectional refinement to update both anchors and visual tokens. We train for 50 epochs with a batch size of 8 on a single GPU. The total inference latency is measured in milliseconds per image and the model requires 86.2M parameters.
+
+\subsection{Inference Details}
+At inference time, the model outputs a segmentation map for each pixel from the similarity between visual tokens and class anchors. No mask annotations are used during training. The semantic consistency loss is computed at three feature scales.
+\section{Experiments}
+\label{sec:experiments}
+Table~\ref{tab:main} reports accuracy, latency, parameter count and throughput. Our method improves mIoU from 45.5\% to 52.3\% while keeping latency under 40 milliseconds.
+\begin{table}[t]
+\centering
+\caption{Comparison on LoveDA. Accuracy is mIoU in percent, latency is milliseconds, parameters are in millions and throughput is in FPS.}
+\label{tab:main}
+\begin{tabular}{lcccc}
+\toprule
+Method & mIoU (\%) & Latency (ms) & Params (M) & FPS \\
+\midrule
+Baseline & 45.5 & 62.4 & 120.5 & 15.8 \\
+Ours & 52.3 & 36.2 & 86.2 & 24.3 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Anchor Initialization}
+The Semantic Anchor Bank (SAB) initializes class anchors from frozen text embeddings. Each anchor is normalized and shared across all spatial locations. The Anchor Refinement Module (ARM) then updates anchors with region-level visual statistics. We find that bidirectional refinement stabilizes training when the number of classes is large. In particular, the anchor update and the visual token update are performed alternately for three rounds. The Semantic Anchor Bank (SAB) keeps the number of parameters small because it only stores one anchor per class.
+
+\subsection{Training Objective}
+The total objective combines the alignment loss in Eq.~\eqref{eq:align} with a semantic consistency loss and a sparsity regularizer. We set the consistency weight to 0.5 and the sparsity weight to 0.01 in all experiments. The model is trained for 50 epochs with a batch size of 8. We use the AdamW optimizer with a learning rate of 6e-5 and a cosine schedule. No mask annotations are used; only image-level class names and bounding-box-free captions are provided during training.
+
+\subsection{Implementation}
+All experiments run on a single NVIDIA A100 GPU with 40GB memory. The frozen CLIP backbone uses ViT-B/16. The Semantic Anchor Bank (SAB) adds 4.2M parameters, and the Anchor Refinement Module (ARM) adds 8.1M parameters, while the total model requires 86.2M parameters. Inference latency is 36.2 milliseconds per image at 512x512 resolution. Throughput reaches 24.3 FPS on LoveDA.
+
+\section{Experiments}
+\subsection{Datasets and Metrics}
+We evaluate on LoveDA and DeepGlobe. LoveDA contains 7 land-cover categories, and DeepGlobe contains 6 categories. We report mIoU as the primary metric, together with latency in milliseconds, parameters in millions and throughput in FPS. All numbers in this fixture are illustrative demo data for testing research assistance.
+
+\subsection{Main Results}
+On LoveDA, the baseline reaches 45.5\% mIoU, while our method reaches 52.3\% mIoU, a gain of 6.8 points. On DeepGlobe, the baseline reaches 41.2\% mIoU and our method reaches 48.6\% mIoU. The Semantic Anchor Bank (SAB) improves rare categories such as water and forest. The Anchor Refinement Module (ARM) contributes 2.1 points of mIoU in the ablation study. Latency decreases from 62.4 milliseconds to 36.2 milliseconds, and throughput increases from 15.8 FPS to 24.3 FPS.
+
+\subsection{Ablation Study}
+Removing the Semantic Anchor Bank (SAB) reduces mIoU from 52.3\% to 47.1\%. Removing the Anchor Refinement Module (ARM) reduces mIoU to 50.2\%. Replacing bidirectional refinement with unidirectional refinement reduces mIoU to 51.0\%. These results suggest that both components are important for open-vocabulary segmentation (OVS).
+
+\section{Limitations}
+Our experiments cover two remote sensing benchmarks. The Semantic Anchor Bank (SAB) is trained with image-level labels only, and the Anchor Refinement Module (ARM) may overfit to frequent classes. Future work will study larger backbones, additional datasets and open-vocabulary segmentation (OVS) under distribution shift.
+
+\appendix
+\section{Additional Implementation Details}
+The alignment loss uses a temperature of 0.07. The Anchor Refinement Module (ARM) uses three refinement rounds. The Semantic Anchor Bank (SAB) uses 512-dimensional anchors. The segmentation head projects visual tokens to 512 dimensions. We do not use test-time augmentation. All reported numbers are measured with a single model and a single run.
+
+\section{Reproducibility Statement}
+We provide the full configuration for the Semantic Anchor Bank (SAB) and the Anchor Refinement Module (ARM). The alignment loss is defined in Eq.~\eqref{eq:align}. We report mIoU to one decimal place. The fixture is intended for EasyTex V0.4 tests; all metric values are synthetic.
+
+\section{Conclusion}
+\label{sec:conclusion}
+We presented the Semantic Anchor Bank (SAB) and the Anchor Refinement Module (ARM) for open-vocabulary remote sensing segmentation. The method improves mIoU by 6.8 points and reduces latency to 36.2 milliseconds. Future work will explore larger backbones and additional remote sensing benchmarks.
+
+\begin{thebibliography}{9}
+\bibitem{chen2024anchor} L. Chen and Y. Zhao. Anchor refinement for open-vocabulary segmentation. In \emph{Proceedings of the Conference on Computer Vision}, 2024.
+\bibitem{smith2024ovs} A. Smith and B. Lee. Open-vocabulary segmentation with frozen vision-language models. \emph{arXiv preprint}, 2024.
+\end{thebibliography}
+\end{document}

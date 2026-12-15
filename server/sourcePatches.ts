@@ -252,6 +252,7 @@ export function applySourcePatches(input: {
   candidateId?: string;
   intent?: SourceTransaction['intent'];
   tableEdit?: SourceTransaction['tableEdit'];
+  textEdit?: SourceTransaction['textEdit'];
 }): ApplyResult {
   const { dataDir, projectId, mainFile } = input;
   const validated = validateSourcePatches({
@@ -281,6 +282,7 @@ export function applySourcePatches(input: {
     ...(input.candidateId ? { candidateId: input.candidateId } : {}),
     ...(input.intent ? { intent: input.intent } : {}),
     ...(input.tableEdit ? { tableEdit: input.tableEdit } : {}),
+    ...(input.textEdit ? { textEdit: input.textEdit } : {}),
   };
   const book = readTransactionBook(dataDir, projectId);
   book.entries.push(transaction);

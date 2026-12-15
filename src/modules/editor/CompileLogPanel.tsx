@@ -30,6 +30,8 @@ interface CompileLogPanelProps {
   onRunDemo: () => void;
   onOpenDiagnostic: (diagnostic: LatexDiagnostic) => void;
   onSwitchTab: (tab: 'log' | 'problems') => void;
+  /** V0.4: compile-fix assistant for a diagnostic. */
+  onAiAssist?: (diagnostic: LatexDiagnostic, index: number) => void;
 }
 
 function LevelIcon({ level }: { level: CompileLogLine['level'] }) {
@@ -78,6 +80,7 @@ export function CompileLogPanel({
   onRunDemo,
   onOpenDiagnostic,
   onSwitchTab,
+  onAiAssist,
 }: CompileLogPanelProps) {
   const { t, locale } = useI18n();
   const compile = useEditorStore((state) => state.compile);
@@ -304,6 +307,7 @@ export function CompileLogPanel({
           diagnostics={diagnostics}
           compiling={compiling}
           onOpenDiagnostic={onOpenDiagnostic}
+          onAiAssist={onAiAssist}
           onCompile={onCompile}
           onShowLog={() => onSwitchTab('log')}
         />

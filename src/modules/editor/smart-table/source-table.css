@@ -147,3 +147,16 @@
 .st-source-diag.is-error { color: var(--danger); }
 .st-source-diag.is-warn { color: var(--warn); }
 .st-source-diag-msg { color: var(--ink-2); font-family: var(--font-mono); font-size: 9.5px; overflow-wrap: anywhere; }
+
+/* V0.4 uncertain metric direction */
+.st-source-select.is-uncertain { border-color: var(--warn); background: var(--warn-soft); color: var(--ink); }
+.st-source-select.is-uncertain:hover:not(:disabled) { border-color: var(--warn); }
+.st-source-select.is-uncertain:focus-visible { border-color: var(--warn); box-shadow: 0 0 0 2px var(--warn-soft); }
+.st-source-direction-confirm { flex: none; }
+.st-source-confirm-list { margin: 5px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+.st-source-confirm-row { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+.st-source-confirm-info { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1 1 120px; }
+.st-source-confirm-header { font-size: 11px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.st-source-confirm-reason { font-size: 10px; line-height: 1.4; color: var(--muted); overflow-wrap: anywhere; }
+.st-source-confirm-row .st-btn { flex: none; }
+

@@ -27,7 +27,7 @@ import type {
 } from '../shared/visualContracts';
 import { validateLayoutCandidate } from '../server/layoutValidation';
 import { detectLatexEnvironment } from '../server/environment';
-import { buildSourceTablePatches, getEffectiveColumnDirection } from '../shared/latexTables';
+import { buildSourceTablePatches, getDirectionConfirmations, getEffectiveColumnDirection } from '../shared/latexTables';
 import * as svc from './helpers/localService';
 import { extractPdfText, findTextItem } from './helpers/pdf';
 import * as vis from './helpers/visualLayout';
@@ -801,7 +801,11 @@ describeVisual('EasyTex V0.3 visual LaTeX engine (real TeX)', () => {
       expect(stdModel.rows).toHaveLength(5); // header + 4 data rows
       expect(stdModel.columns.map((column) => column.headerText)).toEqual(['Method', 'mIoU (%)', 'OA (%)', 'FPS']);
       expect(stdModel.columns.map((column) => column.direction)).toEqual(['none', 'max', 'max', 'max']);
-      expect(stdModel.columns.map((column) => column.directionSource)).toEqual(['default', 'default', 'default', 'default']);
+      // V0.4 metric-name heuristic: mIoU/OA/FPS are recognized as higher-is-better => inferred.
+      expect(stdModel.columns.map((column) => column.directionSource)).toEqual(['default', 'inferred', 'inferred', 'inferred']);
+      expect(stdModel.columns.map((column) => column.directionBasis)).toEqual(['default', 'metric', 'metric', 'metric']);
+      expect(stdModel.columns.map((column) => column.directionCertain)).toEqual([true, true, true, true]);
+      expect(getDirectionConfirmations(stdModel)).toEqual([]);
       expect(stdModel.rows[0].kind).toBe('header');
       expect(stdModel.rows.slice(1).every((row) => row.kind === 'data')).toBe(true);
       expect(stdModel.rows[0].cells.every((cell) => cell.editable === false)).toBe(true);
@@ -814,6 +818,8 @@ describeVisual('EasyTex V0.3 visual LaTeX engine (real TeX)', () => {
       expect(wideModel.editability).toBe('full');
       expect(wideModel.columns.slice(1).map((column) => column.direction)).toEqual(['max', 'max', 'min', 'max']);
       expect(wideModel.columns.slice(1).map((column) => column.directionSource)).toEqual(['inferred', 'inferred', 'inferred', 'inferred']);
+      expect(wideModel.columns.slice(1).map((column) => column.directionBasis)).toEqual(['arrow', 'arrow', 'arrow', 'arrow']);
+      expect(wideModel.columns.slice(1).map((column) => column.directionCertain)).toEqual([true, true, true, true]);
       expect(getEffectiveColumnDirection(wideModel.columns[1])).toBe('max');
       expect(getEffectiveColumnDirection(wideModel.columns[3])).toBe('min');
       expect(getEffectiveColumnDirection(wideModel.columns[4])).toBe('max');

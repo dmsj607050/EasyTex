@@ -15,6 +15,7 @@ import type {
   LayoutValidationReport,
   SourcePatch,
   TableEditSummary,
+  TextEditSummary,
   TrialRequest,
   TrialResult,
   TrialStreamEvent,
@@ -134,12 +135,13 @@ export interface PreparedTrial {
   input: TrialRequest;
   projectId: string;
   mainFile: string;
-  baselineResult: CompileResult;
-  baselineMap: DocumentObjectMap;
+  baselineResult: CompileResult | null;
+  baselineMap: DocumentObjectMap | null;
   candidateFingerprint: string;
   patches: SourcePatch[];
   intent: LayoutIntent | null;
   tableEdit: TableEditSummary | null;
+  textEdit: TextEditSummary | null;
   engine: CompileRequest['engine'];
   bibliography: 'auto' | 'bibtex' | 'biber';
   effectiveBib: 'bibtex' | 'biber' | 'none';
@@ -181,15 +183,19 @@ export async function prepareTrial(dataDir: string, compiler: CompilerService, i
   if (!Array.isArray(input.patches) || input.patches.length === 0) {
     throw new ApiError(400, 'empty-patches', 'A trial needs at least one source patch.');
   }
-  const latest = readLatestResult(dataDir, projectId);
-  if (!latest) throw new ApiError(409, 'stale-base', 'No successful official build exists for this project. Compile the manuscript before using visual layout tools.');
-  if (input.baseJobId && input.baseJobId !== latest.jobId) {
-    throw new ApiError(409, 'stale-base', 'The baseline job is no longer the current official PDF. Reload the object map and try again.', {
-      baseJobId: input.baseJobId,
-      latestJobId: latest.jobId,
-    });
+  const textEdit = input.textEdit ?? null;
+  if (textEdit && (input.intent || input.tableEdit)) {
+    throw new ApiError(400, 'mixed-edit', 'A trial cannot mix a text edit with a layout intent or table edit.');
   }
-  const mainFile = latest.mainFile;
+  // V0.4 compile-fix: the project is generally broken, so there may be no fresh
+  // official build (or none at all). The trial still compiles the patched
+  // current sources in isolation; baseline geometry is used only when available.
+  const compileFix = textEdit?.kind === 'compile-fix';
+  const latest = readLatestResult(dataDir, projectId);
+  if (!latest && !compileFix) {
+    throw new ApiError(409, 'stale-base', 'No successful official build exists for this project. Compile the manuscript before using visual layout tools.');
+  }
+  const mainFile = latest?.mainFile ?? 'main.tex';
   const current = computeProjectFingerprint(dataDir, projectId, { mainFile });
   if (input.baseFingerprint && input.baseFingerprint !== current) {
     throw new ApiError(409, 'stale-base', 'The source files changed after the object map was loaded. Recompile and remap before a trial compile.', {
@@ -197,35 +203,80 @@ export async function prepareTrial(dataDir: string, compiler: CompilerService, i
       currentFingerprint: current,
     });
   }
-  if (latest.fingerprint !== current) {
-    throw new ApiError(409, 'stale-base', 'The official PDF is stale relative to the current sources. Recompile before a trial compile.');
-  }
-  if (!latest.pdf?.hasSynctex) {
-    throw new ApiError(409, 'synctex-required', 'Visual trial verification needs SyncTeX data. Enable SyncTeX in LaTeX settings and recompile.');
+  if (!compileFix) {
+    if (latest && input.baseJobId && input.baseJobId !== latest.jobId) {
+      throw new ApiError(409, 'stale-base', 'The baseline job is no longer the current official PDF. Reload the object map and try again.', {
+        baseJobId: input.baseJobId,
+        latestJobId: latest.jobId,
+      });
+    }
+    if (latest && latest.fingerprint !== current) {
+      throw new ApiError(409, 'stale-base', 'The official PDF is stale relative to the current sources. Recompile before a trial compile.');
+    }
+    if (!latest?.pdf?.hasSynctex) {
+      throw new ApiError(409, 'synctex-required', 'Visual trial verification needs SyncTeX data. Enable SyncTeX in LaTeX settings and recompile.');
+    }
   }
   if (compiler.hasActiveOfficial(projectId)) {
     throw new ApiError(409, 'official-compile-running', 'An official compile is running for this project. Wait for it to finish before starting a trial compile.');
   }
   const validated = validateSourcePatches({ dataDir, projectId, mainFile, baseFingerprint: current, patches: input.patches });
-  const baselineMap = await loadOfficialMap(dataDir, projectId, latest.jobId);
+  let baselineMap: DocumentObjectMap | null = null;
+  if (latest && latest.pdf?.hasSynctex) {
+    if (compileFix) {
+      try {
+        baselineMap = await loadOfficialMap(dataDir, projectId, latest.jobId);
+      } catch {
+        baselineMap = null;
+      }
+    } else {
+      baselineMap = await loadOfficialMap(dataDir, projectId, latest.jobId);
+    }
+  }
+  if (textEdit) {
+    if (typeof textEdit.file !== 'string' || !textEdit.file || !Number.isInteger(textEdit.start) || !Number.isInteger(textEdit.end) || textEdit.start < 0 || textEdit.end < textEdit.start || typeof textEdit.originalText !== 'string' || typeof textEdit.newText !== 'string' || textEdit.originalText.length === 0) {
+      throw new ApiError(400, 'invalid-text-edit', 'The text edit must include file, start, end, originalText and newText.');
+    }
+    if (textEdit.originalText === textEdit.newText) {
+      throw new ApiError(400, 'noop-edit', 'The suggested text is identical to the original text.');
+    }
+    if (textEdit.objectId && baselineMap) {
+      const isParagraph = Boolean(baselineMap.model?.paragraphs?.some((paragraph) => paragraph.id === textEdit.objectId));
+      const isModelObject = Boolean(baselineMap.model?.objects?.some((object) => object.id === textEdit.objectId));
+      if (!isParagraph && !isModelObject) {
+        throw new ApiError(400, 'unknown-object', 'The text edit target is not a paragraph or object in the current paper model: ' + textEdit.objectId);
+      }
+    }
+    const matching = input.patches.some(
+      (patch) =>
+        patch.file === textEdit.file &&
+        patch.start === textEdit.start &&
+        patch.end === textEdit.end &&
+        patch.originalText === textEdit.originalText &&
+        patch.newText === textEdit.newText,
+    );
+    if (!matching) {
+      throw new ApiError(400, 'text-edit-mismatch', 'The source patches do not contain the exact text edit described by textEdit; nothing was compiled.');
+    }
+  }
   const targetId = input.intent?.objectId ?? input.tableEdit?.tableObjectId;
   let normalizedTableEdit = input.tableEdit ?? null;
   // Accept table edit summaries addressed by label (e.g. "table:standard") as
   // well as the canonical POM object id ("tab:label:tab:standard"), and
   // normalize to the canonical id used by mapping + validation.
-  if (input.tableEdit && targetId && !baselineMap.objects.some((obj) => obj.objectId === targetId)) {
+  if (baselineMap && input.tableEdit && targetId && !baselineMap.objects.some((obj) => obj.objectId === targetId)) {
     const byLabel = baselineMap.objects.find(
       (obj) => obj.type === 'table' && obj.label && (obj.label === input.tableEdit?.tableLabel || obj.label === input.tableEdit?.tableObjectId || 'table:' + obj.label.replace(/^tab:/, '') === input.tableEdit?.tableObjectId),
     );
     if (byLabel) normalizedTableEdit = { ...input.tableEdit, tableObjectId: byLabel.objectId };
   }
   const normalizedTargetId = input.intent?.objectId ?? normalizedTableEdit?.tableObjectId;
-  if (normalizedTargetId && !baselineMap.objects.some((obj) => obj.objectId === normalizedTargetId)) {
+  if (baselineMap && normalizedTargetId && !baselineMap.objects.some((obj) => obj.objectId === normalizedTargetId)) {
     throw new ApiError(400, 'unknown-object', 'The target object is not part of the current paper object model: ' + normalizedTargetId);
   }
   // Template constraints are enforced server-side too (not only in the
   // browser): a non-compliant intent is rejected before any trial compile.
-  if (input.intent && normalizedTargetId) {
+  if (baselineMap && input.intent && normalizedTargetId) {
     const pomObj = baselineMap.model?.objects?.find((obj) => obj.id === normalizedTargetId);
     if (pomObj) {
       const violations = validateIntentAgainstTemplate(input.intent, pomObj, baselineMap.template);
@@ -234,17 +285,21 @@ export async function prepareTrial(dataDir: string, compiler: CompilerService, i
       }
     }
   }
-  if (normalizedTableEdit && !baselineMap.template.allowTableEdit) {
+  if (baselineMap && normalizedTableEdit && !baselineMap.template.allowTableEdit) {
     throw new ApiError(400, 'template-violation', 'Template "' + baselineMap.template.name + '" does not allow table edits.', { violations: ['Table edits are not allowed by this template.'] });
   }
   const engineInput = input.engine;
-  const engine: CompileRequest['engine'] = engineInput === 'pdflatex' || engineInput === 'xelatex' || engineInput === 'lualatex' ? engineInput : latest.engine;
+  const engine: CompileRequest['engine'] = engineInput === 'pdflatex' || engineInput === 'xelatex' || engineInput === 'lualatex' ? engineInput : (latest?.engine ?? 'pdflatex');
   const bibliography: 'auto' | 'bibtex' | 'biber' = input.bibliography === 'bibtex' || input.bibliography === 'biber' ? input.bibliography : 'auto';
   const effectiveBib = detectEffectiveBibliography(dataDir, projectId);
   const trusted = resolveEffectiveTrust(dataDir, projectId, 'trusted') === 'trusted';
   const timeoutMs = clampTrialTimeout(input.timeoutMs, trusted);
   return {
-    input,
+    input: {
+      ...input,
+      baseFingerprint: input.baseFingerprint || current,
+      baseJobId: input.baseJobId || baselineMap?.jobId || latest?.jobId || 'no-baseline',
+    },
     projectId,
     mainFile,
     baselineResult: latest,
@@ -253,6 +308,7 @@ export async function prepareTrial(dataDir: string, compiler: CompilerService, i
     patches: input.patches,
     intent: input.intent ?? null,
     tableEdit: normalizedTableEdit,
+    textEdit,
     engine,
     bibliography,
     effectiveBib,
@@ -287,7 +343,7 @@ export function beginTrial(
       timeoutMs,
       trust: trusted ? 'trusted' : 'untrusted',
       patches,
-      baseJobId: baselineMap.jobId,
+      baseJobId: baselineMap?.jobId ?? prepared.input.baseJobId ?? 'no-baseline',
       baseFingerprint: prepared.input.baseFingerprint,
       candidateFingerprint: prepared.candidateFingerprint,
     },
@@ -334,6 +390,8 @@ export async function finishTrial(
   compileResult: CompileResult,
 ): Promise<TrialResult> {
   const { projectId, mainFile, baselineMap, baselineResult } = prepared;
+  const effectiveBaselineJobId = baselineMap?.jobId ?? prepared.input.baseJobId ?? 'no-baseline';
+  const effectiveBaseFingerprint = prepared.input.baseFingerprint || baselineMap?.fingerprint || '';
   const candDir = candidateDir(dataDir, projectId, candidateId);
   const jobMeta = readJsonFile<JobMetaLoose>(path.join(candDir, 'job.json')) ?? {};
   const workRoot = path.join(candDir, ...(jobMeta.workRel ?? 'work').split('/'));
@@ -345,14 +403,24 @@ export async function finishTrial(
   const candidateFingerprint = compileResult.fingerprint ?? prepared.candidateFingerprint;
   let candidateMap: DocumentObjectMap | null = null;
   let candidatePdfText: string | undefined;
-  let candidateTextItems: { str: string; fontName: string; page: number }[] | undefined;
+  let candidateTextItems: { str: string; fontName: string; page: number; x?: number; y?: number; width?: number; height?: number }[] | undefined;
   let mapError: string | undefined;
+  let candidateSourcesForValidation: Record<string, string> | undefined;
+  const baselineSourcesForValidation: Record<string, string> = {};
+  try {
+    for (const file of listProjectFiles(dataDir, projectId, true)) {
+      if (typeof file.text === 'string') baselineSourcesForValidation[file.path] = file.text;
+    }
+  } catch {
+    /* baseline source snapshot is optional for text-edit verification */
+  }
 
   if (compiledOk && candidatePdfUrl) {
     try {
       // POM must be parsed from the candidate work snapshot, not from project
       // files (the user may keep editing while the trial build runs).
       const sourceFiles = candidateSourcesFromWorkRoot(workRoot);
+      candidateSourcesForValidation = Object.fromEntries(sourceFiles.map((file) => [file.path, file.content]));
       candidateMap = await buildDocumentObjectMap({
         projectId,
         jobId: candidateId,
@@ -372,7 +440,15 @@ export async function finishTrial(
           const geom = await extractPdfGeometry(new Uint8Array(fs.readFileSync(pdfAbs)));
           candidatePdfText = geom.pages.map((page) => page.text).join('\n');
           candidateTextItems = geom.pages.flatMap((page) =>
-            page.textItems.map((item) => ({ str: item.str, fontName: item.fontName, page: page.page })),
+            page.textItems.map((item) => ({
+              str: item.str,
+              fontName: item.fontName,
+              page: page.page,
+              x: item.xTop ?? item.x,
+              y: item.yTop,
+              width: item.width,
+              height: item.height,
+            })),
           );
         } catch {
           /* table text verification is best-effort */
@@ -388,39 +464,99 @@ export async function finishTrial(
     }
   }
 
+  const candidateErrors = (compileResult.diagnostics ?? []).filter((d) => d.severity === 'error');
+  const candidateWarnings = (compileResult.diagnostics ?? []).filter((d) => d.severity === 'warning');
+  const candidateOverfull = (compileResult.diagnostics ?? []).filter((d) => d.category === 'box' && /Overfull/i.test(d.message + ' ' + (d as { raw?: string }).raw));
+  const candidateUndefinedRefs = (compileResult.diagnostics ?? []).filter((d) => d.category === 'undefined-reference' || d.category === 'undefined-citation');
   let validation: LayoutValidationReport;
-  if (!compiledOk) {
+  if (!compiledOk && !baselineMap && !candidateMap) {
+    // Compile-fix without any baseline build: report the compile failure directly.
+    validation = {
+      status: 'compile-failed',
+      summary: compileResult.status === 'cancelled' ? '试编译已取消，未产生候选 PDF。' : compileResult.status === 'timeout' ? '试编译超时，未产生候选 PDF。' : '试编译失败，未产生候选 PDF。',
+      checks: [{ id: 'no-compile-errors', label: '真实编译', status: 'fail', detail: 'Candidate compile ' + compileResult.status + ' (' + candidateErrors.length + ' error(s)); no candidate PDF to validate.' }],
+      before: null,
+      after: null,
+      baselineJobId: effectiveBaselineJobId,
+      baseFingerprint: effectiveBaseFingerprint,
+      candidateFingerprint,
+      pageCountBefore: 0,
+      pageCountAfter: 0,
+      newErrors: candidateErrors,
+      newWarnings: candidateWarnings,
+      newOverfull: candidateOverfull,
+      newUndefinedRefs: candidateUndefinedRefs,
+      movedObjects: [],
+      templateViolations: [],
+      notes: ['Baseline PDF and project sources are unchanged.'],
+      generatedAt: nowIso(),
+    };
+  } else if (!compiledOk) {
+    const baselineForValidation = baselineMap ?? candidateMap!;
     validation = validateLayoutCandidateSafe({
       projectId,
-      baseJobId: baselineMap.jobId,
-      baseFingerprint: prepared.input.baseFingerprint,
+      baseJobId: effectiveBaselineJobId,
+      baseFingerprint: effectiveBaseFingerprint,
       candidateFingerprint,
-      baselineMap,
-      candidateMap: candidateMap ?? baselineMap,
-      baselinePageCount: baselineMap.pageCount,
+      baselineMap: baselineForValidation,
+      candidateMap: candidateMap ?? baselineForValidation,
+      baselinePageCount: baselineMap?.pageCount ?? 0,
       candidatePageCount: 0,
-      baselineDiagnostics: baselineResult.diagnostics ?? [],
+      baselineDiagnostics: baselineResult?.diagnostics ?? [],
       candidateDiagnostics: compileResult.diagnostics ?? [],
       candidateStatus: compileResult.status,
       intent: prepared.intent,
       tableEdit: prepared.tableEdit,
+      textEdit: prepared.textEdit,
+      baselineSources: baselineSourcesForValidation,
+      candidateSources: candidateSourcesForValidation,
       generatedAt: nowIso(),
     });
+  } else if (!candidateMap && !baselineMap) {
+    // Compile-fix candidate compiled but mapping could not be built and the
+    // project had no baseline map: report honestly as unverifiable.
+    validation = {
+      status: 'unverifiable',
+      summary: '候选 PDF 已生成，但对象映射失败，无法可靠验证排版意图：' + (mapError ?? 'mapping error'),
+      checks: [
+        { id: 'no-compile-errors', label: '真实编译', status: 'pass', detail: 'Candidate compiled (' + compileResult.status + ').' },
+        { id: 'candidate-mapping', label: '候选对象映射', status: 'unknown', detail: mapError ?? 'mapping error' },
+      ],
+      before: null,
+      after: null,
+      baselineJobId: effectiveBaselineJobId,
+      baseFingerprint: effectiveBaseFingerprint,
+      candidateFingerprint,
+      pageCountBefore: 0,
+      pageCountAfter: compileResult.pages || 0,
+      newErrors: [],
+      newWarnings: candidateWarnings,
+      newOverfull: candidateOverfull,
+      newUndefinedRefs: candidateUndefinedRefs,
+      movedObjects: [],
+      templateViolations: [],
+      notes: [mapError ?? 'mapping error'],
+      generatedAt: nowIso(),
+    };
   } else if (!candidateMap) {
+    const baselineForValidation = baselineMap!;
     validation = validateLayoutCandidateSafe({
       projectId,
-      baseJobId: baselineMap.jobId,
-      baseFingerprint: prepared.input.baseFingerprint,
+      baseJobId: effectiveBaselineJobId,
+      baseFingerprint: effectiveBaseFingerprint,
       candidateFingerprint,
-      baselineMap,
-      candidateMap: baselineMap,
-      baselinePageCount: baselineMap.pageCount,
+      baselineMap: baselineForValidation,
+      candidateMap: baselineForValidation,
+      baselinePageCount: baselineForValidation.pageCount,
       candidatePageCount: compileResult.pages,
-      baselineDiagnostics: baselineResult.diagnostics ?? [],
+      baselineDiagnostics: baselineResult?.diagnostics ?? [],
       candidateDiagnostics: compileResult.diagnostics ?? [],
       candidateStatus: compileResult.status,
       intent: prepared.intent,
       tableEdit: prepared.tableEdit,
+      textEdit: prepared.textEdit,
+      baselineSources: baselineSourcesForValidation,
+      candidateSources: candidateSourcesForValidation,
       generatedAt: nowIso(),
     });
     validation = {
@@ -430,20 +566,27 @@ export async function finishTrial(
       notes: [...validation.notes, mapError ?? 'mapping error'],
     };
   } else {
+    // Text edits / compile fixes may have no (or only a stale) baseline build;
+    // geometric regression checks then compare against the candidate itself and
+    // the text-edit validation branch validates protected content + target text.
+    const baselineForValidation = baselineMap ?? candidateMap;
     validation = validateLayoutCandidateSafe({
       projectId,
-      baseJobId: baselineMap.jobId,
-      baseFingerprint: prepared.input.baseFingerprint,
+      baseJobId: effectiveBaselineJobId,
+      baseFingerprint: effectiveBaseFingerprint,
       candidateFingerprint,
-      baselineMap,
+      baselineMap: baselineForValidation,
       candidateMap,
-      baselinePageCount: baselineMap.pageCount,
+      baselinePageCount: baselineMap?.pageCount ?? 0,
       candidatePageCount: compileResult.pages || candidateMap.pageCount,
-      baselineDiagnostics: baselineResult.diagnostics ?? [],
+      baselineDiagnostics: baselineResult?.diagnostics ?? [],
       candidateDiagnostics: compileResult.diagnostics ?? [],
       candidateStatus: compileResult.status,
       intent: prepared.intent,
       tableEdit: prepared.tableEdit,
+      textEdit: prepared.textEdit,
+      baselineSources: baselineSourcesForValidation,
+      candidateSources: candidateSourcesForValidation,
       candidatePdfText,
       candidateTextItems,
       generatedAt: nowIso(),
@@ -455,12 +598,13 @@ export async function finishTrial(
     candidateId,
     projectId,
     status: compileResult.status,
-    baseJobId: baselineMap.jobId,
-    baseFingerprint: baselineMap.fingerprint,
+    baseJobId: effectiveBaselineJobId,
+    baseFingerprint: effectiveBaseFingerprint,
     candidateFingerprint,
     patches: prepared.patches,
     intent: prepared.intent,
     tableEdit: prepared.tableEdit,
+    textEdit: prepared.textEdit,
     logs: compileResult.logs ?? [],
     diagnostics: compileResult.diagnostics ?? [],
     errors: compileResult.errors ?? 0,
@@ -479,8 +623,8 @@ export async function finishTrial(
     writeCandidateMeta(candDir, {
       candidateId,
       projectId,
-      baseJobId: baselineMap.jobId,
-      baseFingerprint: baselineMap.fingerprint,
+      baseJobId: effectiveBaselineJobId,
+      baseFingerprint: effectiveBaseFingerprint,
       candidateFingerprint,
       mainFile,
       engine: prepared.engine,
@@ -493,6 +637,7 @@ export async function finishTrial(
       patches: prepared.patches,
       intent: prepared.intent,
       tableEdit: prepared.tableEdit,
+      textEdit: prepared.textEdit,
       candidatePdfUrl,
       createdAt: nowIso(),
       finishedAt: nowIso(),
@@ -628,11 +773,12 @@ export async function applyVisualPatches(
     mainFile,
     baseFingerprint: input.baseFingerprint,
     patches: input.patches,
-    reason: input.reason ?? (input.intent ? input.intent.reason : input.tableEdit ? 'Smart Table source edit' : 'Visual layout edit'),
-    objectId: input.objectId ?? input.intent?.objectId ?? input.tableEdit?.tableObjectId,
+    reason: input.reason ?? (input.intent ? input.intent.reason : input.tableEdit ? 'Smart Table source edit' : input.textEdit ? 'AI text edit' : 'Visual layout edit'),
+    objectId: input.objectId ?? input.intent?.objectId ?? input.tableEdit?.tableObjectId ?? input.textEdit?.objectId,
     candidateId: input.candidateId,
     intent: input.intent ?? null,
     tableEdit: input.tableEdit ?? null,
+    textEdit: input.textEdit ?? null,
   });
   let promoted = false;
   let promotedJobId: string | undefined;
@@ -701,33 +847,58 @@ export function visualHistoryState(dataDir: string, projectId: string): { undo: 
 
 /** Last-resort failed trial payload so the SSE client always receives a done event. */
 export function failedTrialResult(prepared: PreparedTrial, candidateId: string, message: string): TrialResult {
-  const validation = validateLayoutCandidateSafe({
-    projectId: prepared.projectId,
-    baseJobId: prepared.baselineMap.jobId,
-    baseFingerprint: prepared.input.baseFingerprint,
-    candidateFingerprint: prepared.candidateFingerprint,
-    baselineMap: prepared.baselineMap,
-    candidateMap: prepared.baselineMap,
-    baselinePageCount: prepared.baselineMap.pageCount,
-    candidatePageCount: 0,
-    baselineDiagnostics: prepared.baselineResult.diagnostics ?? [],
-    candidateDiagnostics: [],
-    candidateStatus: 'error',
-    intent: prepared.intent,
-    tableEdit: prepared.tableEdit,
-    generatedAt: nowIso(),
-  });
+  const baseJobId = prepared.baselineMap?.jobId ?? prepared.input.baseJobId ?? 'no-baseline';
+  const baseFingerprint = prepared.baselineMap?.fingerprint ?? prepared.input.baseFingerprint ?? '';
+  const validation = prepared.baselineMap
+    ? validateLayoutCandidateSafe({
+        projectId: prepared.projectId,
+        baseJobId,
+        baseFingerprint,
+        candidateFingerprint: prepared.candidateFingerprint,
+        baselineMap: prepared.baselineMap,
+        candidateMap: prepared.baselineMap,
+        baselinePageCount: prepared.baselineMap.pageCount,
+        candidatePageCount: 0,
+        baselineDiagnostics: prepared.baselineResult?.diagnostics ?? [],
+        candidateDiagnostics: [],
+        candidateStatus: 'error',
+        intent: prepared.intent,
+        tableEdit: prepared.tableEdit,
+        textEdit: prepared.textEdit,
+        generatedAt: nowIso(),
+      })
+    : {
+        status: 'unverifiable' as const,
+        summary: '试编译编排出现内部错误：' + message,
+        checks: [{ id: 'trial-orchestration', label: '试编译编排', status: 'unknown' as const, detail: message }],
+        before: null,
+        after: null,
+        baselineJobId: baseJobId,
+        baseFingerprint,
+        candidateFingerprint: prepared.candidateFingerprint,
+        pageCountBefore: 0,
+        pageCountAfter: 0,
+        newErrors: [],
+        newWarnings: [],
+        newOverfull: [],
+        newUndefinedRefs: [],
+        movedObjects: [],
+        templateViolations: [],
+        notes: [message],
+        generatedAt: nowIso(),
+      };
   return {
     ok: false,
     candidateId,
     projectId: prepared.projectId,
     status: 'error',
-    baseJobId: prepared.baselineMap.jobId,
-    baseFingerprint: prepared.baselineMap.fingerprint,
+    baseJobId,
+    baseFingerprint,
     candidateFingerprint: prepared.candidateFingerprint,
     patches: prepared.patches,
     intent: prepared.intent,
     tableEdit: prepared.tableEdit,
+    textEdit: prepared.textEdit,
     logs: [],
     diagnostics: [],
     errors: 1,

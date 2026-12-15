@@ -1,0 +1,30 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{booktabs}
+\usepackage{times}
+\title{Metric Direction Agent Fixture}
+\author{Layout Tester}
+\date{December 2026}
+\begin{document}
+\maketitle
+\section{Evaluation}
+\label{sec:eval}
+This fixture contains a single standard table with mixed known and unknown metric names. Accuracy, Latency, Params and FPS have well-known optimization directions; Stability is intentionally ambiguous and must be confirmed by the user before highlights or directions are trusted.
+
+\begin{table}[ht]
+\centering
+\caption{Mixed metric directions: Accuracy, Latency, Params and FPS are recognized; Stability is uncertain and requires user confirmation.}
+\label{tab:metrics}
+\begin{tabular}{lccccc}
+\toprule
+Method & Accuracy (\%) & Latency (ms) & Params (M) & FPS & Stability \\
+\midrule
+Baseline & 71.2 & 48.0 & 86.2 & 24.3 & 0.81 \\
+SCLIP & 74.5 & 41.2 & 78.4 & 28.6 & 0.77 \\
+GeoAnchor & 79.8 & 36.2 & 62.1 & 31.4 & 0.84 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The table is used by workflow E to verify that uncertain metric directions require explicit confirmation before an AI table-formatting plan becomes trial-ready.
+\end{document}

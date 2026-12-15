@@ -1,0 +1,221 @@
+
+> eastex@0.4.0 test:e2e
+> node scripts/e2e.mjs
+
+
+=== EasyTex E2E — isolated temporary preview stack ===
+Suites: V0.2 + V0.3 + V0.4; preview source: dist/
+Repo data snapshot before: repo .eastex: 58 files, 21 dirs, fingerprint ed6ddba30582703c…
+[stack] temp data dir: C:\Users\cgs\AppData\Local\Temp\eastex-e2e-APqfcu\.eastex
+[stack] starting isolated preview stack: web http://127.0.0.1:4183, service 127.0.0.1:4327
+[stack] ready in 5.0s: http://127.0.0.1:4183 (service env detected in 2947ms; temp data: C:\Users\cgs\AppData\Local\Temp\eastex-e2e-APqfcu\.eastex)
+
+[1/8] Shell, navigation, panels, theme & language
+  PASS  app shell renders with all regions
+  PASS  example project GeoAnchor is loaded by default
+  PASS  dashboard search filters and clears
+  PASS  dashboard quick-add task works and persists
+  PASS  AI quick action produces grounded response + copy action
+  PASS  command palette opens, searches and navigates
+  PASS  Research menu opens Terminology bank on first lazy mount
+  PASS  all eight primary modules navigate and render
+  PASS  sidebar & AI panels collapse, expand and resize
+  PASS  theme toggle works and persists after reload
+  PASS  language toggle switches UI to English and back
+  PASS  project switching updates project-scoped modules
+  PASS  no console errors during shell suite
+
+[2/8] Project creation, templates, import
+  PASS  new project dialog creates project and opens editor
+  PASS  no console errors during project creation
+  PASS  templates dialog creates project from template
+  PASS  no console errors during templates flow
+  PASS  import LaTeX via paste creates project and extracts title
+  PASS  no console errors during import flow
+
+[3/8] Editor: Monaco, find, formula, compile, preview, Smart Table, layout, visual
+  PASS  demo PDF preview is clearly labelled
+  PASS  Monaco source editing persists to store
+  PASS  find & replace all updates source
+  PASS  formula editor inserts KaTeX/LaTeX at cursor
+  PASS  bilingual modal opens with drafts and term hints
+    streamed while compiling: compiling | final: warning | mode: real
+  PASS  real local compile streams logs and renders PDF.js preview
+    fit-width px: 394 | fit-page px: 305 | search: 1 / 21 | selection chars: 81
+  PASS  PDF.js page navigation, zoom, fit, search and text selection
+    downloaded: eastex-proj-geoanchor.pdf
+  PASS  PDF download works
+    forward page: 第 2 / 5 页 | reverse line: 23
+  PASS  SyncTeX forward and reverse jump between source and PDF
+  PASS  Smart Table generates correct LaTeX and highlights best/second-best
+  PASS  Smart Table cell edit, auto-bold, undo and redo
+  PASS  Smart Table toggles, placement, style, add/delete history
+  PASS  Smart Table copy LaTeX to clipboard
+  PASS  Smart Table inserts generated LaTeX into main.tex
+  PASS  real compile reflects Smart Table edits with a single authoritative table
+    error mapped to main.tex:138 · stale PDF retained · recovered
+  PASS  compile errors show diagnostics, jump to source, and keep a stale PDF
+  PASS  Layout Studio updates intent, drag, and persists figure layout
+  PASS  Visual mode renders editable blocks and writes back to LaTeX
+  PASS  no console errors during Editor suite
+
+[4/8] Literature, Experiment, Figure, Venue, Review, Settings
+  PASS  Literature search, notes save, citation copy and term add
+  PASS  Experiment CSV import, compare and convert to Smart Table
+  PASS  Figure chart editing, SVG/PNG/PDF export and new chart
+  PASS  Venue search, CCF filter, detail, calendar and targets
+  PASS  Review rebuttal, task toggle, revision log and response save
+  PASS  Settings theme, language, editor select, shortcut recording, backup and reset demo
+  PASS  no console errors during module suite
+
+[5/8] Responsive, light theme and English audit
+  PASS  1440 light EN: all modules render without overflow or raw keys
+  PASS  1280 dark ZH: all modules render without overflow or raw keys
+  PASS  1920 dark ZH: all modules render without overflow or raw keys
+
+[6/8] Persistence, AI bridge and panel state
+  PASS  AI bridge opens closed panel and answers Dashboard recommendation
+  PASS  editor state, notes, settings and layout persist across reload
+  PASS  no console errors during persistence suite
+
+[7/8] Project filesystem: reset, CRUD, export ZIP, asset preview
+  PASS  reset demo restores pristine seed files and clears build cache
+  PASS  file explorer shows nested tree, main/generated badges, assets and local storage status
+  PASS  new file modal creates nested file on disk and in store
+  PASS  rename/move file updates path, tree, tabs and disk
+  PASS  set main entry manually and restore main.tex
+  PASS  delete file removes it from tree, store and disk
+  PASS  asset preview opens PDF and downloads it
+    exported entries: 8
+  PASS  export project ZIP downloads complete nested project
+  PASS  no console errors during file explorer suite
+
+[8/8] ZIP import, trust-gated compile, auto-compile, TeX environment & cache
+  PASS  ZIP import preserves nested folders and detects main entry
+    imported compile status: success
+  PASS  untrusted project compile asks for trust, then builds real PDF with citations & image
+    auto-compiled job: job-mxoe6dcs-5-bd4233
+  PASS  auto-compile after save is debounced and refreshes the PDF
+  PASS  settings shows real TeX environment and cleans build cache
+  PASS  reset demo removes imported project files and restores pristine seed
+  PASS  no console errors during V0.2 import/auto-compile suite
+
+[V0.3 1/6] Layout editing — GeoAnchor figure property trial / apply / undo / redo / conflict
+    setup: reset=false, engine=xelatex->pdflatex, compile=warning
+  PASS  V0.3 layout edit: GeoAnchor compiles; layout mode lists mapped overlays, inspector and source highlight
+  PASS  V0.3 layout edit: width preset + caption draft update intent and template checks; source stays untouched
+  PASS  V0.3 layout edit: trial produces candidate PDF, validation checks and source diff; source unchanged before apply
+  PASS  V0.3 layout edit: apply writes source, promotes PDF and refreshes map; undo/redo round-trips source and PDF
+  PASS  V0.3 layout edit: external edit during candidate preview surfaces conflict modal, keeps user edit and refreshes stale state
+  PASS  V0.3 layout edit: source never gains [H]/clearpage/forced breaks and the suite has no console errors
+
+[V0.3 2/6] Source table editing — tables fixture (standard editable + complex read-only)
+    setup: tables project=proj-r0qi58lm6, compile=warning
+  PASS  V0.3 source table: tables fixture compiles; standard table opens in SourceTableEditor with highlight plan and inferred directions
+  PASS  V0.3 source table: editing a numeric value updates best/second highlights, plan summary, LaTeX preview and keeps source unchanged
+    table apply: recompiled=false, pdfHas60.0=true
+  PASS  V0.3 source table: trial validates candidate; apply writes the value and the real PDF reflects it
+  PASS  V0.3 source table: complex table opens read-only with reasons and blocks trial/apply
+  PASS  V0.3 source table: no forbidden layout commands and no console errors
+
+[V0.3 3/6] Two-column floats — single→double switch (twocol-floats) and drag-to-zone intent (cross-page)
+  PASS  V0.3 two-column: single-column figure switches to figure* via trial and confirm-gated apply; PDF/map refresh
+    setup: twocol=proj-88vpco5zx/warning, cross-page=proj-nl45w8iqs/success
+  PASS  V0.3 drag: dragging a cross-page float to the page-top zone auto-trials, validates and applies a placement/move patch
+  PASS  V0.3 two-column/drag: sources stay free of [H]/clearpage and the suite has no console errors
+
+[V0.3 4/6] Restricted template — profile notes, blocked intents and allowed caption trial
+    setup: restricted project=proj-vorhx70sp, compile=success
+  PASS  V0.3 restricted template: notes from eastex-template.md, allowed [t] only, disabled width/centering/star, caption enabled
+  PASS  V0.3 restricted template: blocked page-bottom drag is rejected without a trial; allowed caption edit trials and validates
+  PASS  V0.3 restricted template: source keeps [t] and never gains figure*/[H]/clearpage; no console errors
+
+[V0.3 5/6] Ambiguity handling — dup-missing fixture (manual selection, no guessing)
+    setup: dup-missing project=proj-ezzoucmjk, compile=success
+  PASS  V0.3 ambiguity: duplicate-caption figures are ambiguous/low; caption-less table warns; manual list selection works
+  PASS  V0.3 ambiguity: manual selection never edits source and the suite has no console errors
+
+[V0.3 6/6] View controls, badges & locale — fig-single fixture
+    setup: fig-single project=proj-89mu9rzeq, compile=success
+  PASS  V0.3 view controls: maximize source/PDF/restore and hide sidebar/AI toggles work
+  PASS  V0.3 badges & locale: zh/en layout labels, candidate vs official vs stale states
+  PASS  V0.3 view/badges: no console errors across view controls, badges and locale
+
+[V0.4 1/7] Table agent — uncertain metric direction confirmation, second trial and undo/redo
+    setup: agent-table project=proj-w31asr0cj, seeded=true, compile=success
+    initial: highlights=10, patches=10, summary="10 处高亮变化"
+  PASS  V0.4 table agent: uncertain Stability column blocks trial/apply with a confirmation banner and proposed Max direction
+    first apply: recompiled=false, status=satisfied, pdfHas80.5=true
+  PASS  V0.4 table agent: confirming direction unlocks highlights/trial; edit + trial + apply writes value and PDF reflects it
+    reopen: directionConfirm=true, applyState=direction-confirm, trialState=idle
+    second apply: recompiled=false, status=satisfied, pdfHas88.0=true
+  PASS  V0.4 table agent: second trial after apply works (reopen editor, edit another value, trial, apply, PDF updated)
+  PASS  V0.4 table agent: undo after table apply reverts via pending bar and redo re-applies without conflict
+  PASS  V0.4 table agent: no forbidden layout commands and no console errors
+
+[V0.4 2/7] AI settings & provider protocol — eastex-test, stub real HTTP/SSE, 401/429/500 and key hygiene
+  PASS  V0.4 AI settings: keyless eastex-test provider is added, activated and tested through Settings; deterministic chat works
+  PASS  V0.4 AI settings: stub provider rejects missing key, keeps session key out of browser storage, tests real HTTP and clears key
+    protocol: normal deltas=5, slowAbortMs=335, stub scenarios=chat:200,fragmented:200,chat:401,429:429,500:500,slow:200,chat:200
+  PASS  V0.4 AI protocol (stub): SSE streaming + fragmented chunks, 401/429/500 classification and slow-stream cancellation
+  PASS  V0.4 AI secret hygiene: session key never appears in localStorage, backup export, project files or temp data dir
+  PASS  V0.4 AI settings/protocol: no console errors
+
+[V0.4 3/7] AI table agent — eastex-test plan, direction confirmation, auto trial, explicit apply and trust gate
+    plan: plan-mxoed5t2-24e33faa1c, toolCalls=getTableData+proposeTableFormatting, required=5
+  PASS  V0.4 AI table agent: eastex-test produces a direction-gated table plan (no source change, no auto-trial before confirmation)
+    apply: plan=plan-mxoed5u2-aca53aa25f, promotedJob=job-mxoed7lo-p-fw6hdg, validation=satisfied, checks=10
+  PASS  V0.4 AI table agent: confirm-directions runs deterministic patches + auto trial to satisfied candidate; apply requires explicit confirmation and promotes
+    untrusted gate: confirmStatus=200, planStatus=draft, applyStatus=409, applyError=trial-required
+  PASS  V0.4 AI table agent: untrusted project cannot auto-trial or auto-apply; source stays untouched
+
+[V0.4 4/7] AI Assistant UI — streaming chat, context sources, table-agent plan card, injection refusal, unverified citations, stop
+    chat: modelStatus=test, contextSources=15 (project,section,section,section,section,section,paragraph,paragraph,paragraph,paragraph,float,reference,experiment,table,task), replyLen=1600
+  PASS  V0.4 AI assistant: model bar + eastex-test streaming chat with project context sources and usage
+  PASS  V0.4 AI assistant: table-agent tool steps, direction confirmation, trial validation, PDF preview and apply through the plan card
+  PASS  V0.4 AI assistant: prompt-injection content never triggers tools, plans, key leaks or source changes
+  PASS  V0.4 AI assistant: fabricated citations are rendered as unverified with warnings
+  PASS  V0.4 AI assistant: Stop cancels a slow stub stream cleanly and the panel recovers
+  PASS  V0.4 AI assistant: no console errors during assistant suite
+
+[V0.4 5/7] AI writing panel — polish diff/protection/apply/undo, violation rejection and stub changed-number rejection
+    setup: writing project=proj-wmz8nrk2x, compile=success
+  PASS  V0.4 AI writing: polish draft shows diff, explanation and passing protection; apply updates source and undo restores it
+  PASS  V0.4 AI writing: eastex-test writing-violation is rejected by protection and cannot be applied
+  PASS  V0.4 AI writing: stub response altering a protected number is rejected as changed-number and never applied
+  PASS  V0.4 AI writing: no console errors during writing suite
+
+[V0.4 6/7] Literature KB & project terminology — persisted PDF reader, full-text search, extraction, review, consistency and export
+    literature: doc=lit-mxoef1ev-c23a470a, chunks=18, pages=2
+  PASS  V0.4 literature: uploading a real PDF persists it with extracted text and chunks
+  PASS  V0.4 literature reader: page navigation, zoom, text status, in-reader search and read-position persistence
+  PASS  V0.4 literature full-text search: hits carry page/section/snippet and open the reader at the hit page
+    terms: rows=6, sources=24, conflicts=3 (缩写与别名冲突（1） | 缩写冲突：SAB 同时对应 Study Removing the Semantic Anchor Bank、Semantic Anch)
+    terms review: approved=term-mxoef8fn-e1657a54, rejected=term-mxoef8fn-6ade2f65, consistency=(ok=false,issues=1), csvRows=10
+  PASS  V0.4 project terminology: extraction populates candidates with sources/conflicts; edit, approve, reject, filter, consistency and CSV export work
+  PASS  V0.4 literature/terminology: no console errors
+
+[V0.4 7/7] Problems AI assist — compile error → compile-fix plan → explicit apply → clean recompile
+    compile-fix: diagnostic=编译诊断 | Undefined control sequence. | main.tex:29 | syntax | \badmacro, validation=satisfied, checks=8
+  PASS  V0.4 compile-fix: compile error surfaces in Problems; AI fix auto-runs in compile-fix mode with protected, trial-validated plan and no source edits
+    compile-fix applied: compile=success, pdf=ready
+  PASS  V0.4 compile-fix: explicit apply removes the bad macro, source recompiles cleanly and the official PDF refreshes
+  PASS  V0.4 compile-fix: no console errors
+
+============================================
+E2E RESULT: 119 passed, 0 failed
+  V0.2: 66 passed, 0 failed | V0.3: 22 passed, 0 failed | V0.4: 31 passed, 0 failed
+Screenshots: B:\EasyTex\shots\e2e
+
+=== Isolation verification ===
+  stack: http://127.0.0.1:4183 (preview mode; web 4183, service 4327); startup 5.0s (root 1993ms, auth 2013ms, env detection 2947ms)
+  temp data dir: C:\Users\cgs\AppData\Local\Temp\eastex-e2e-APqfcu\.eastex
+  temp data used: yes (project dirs: ai-agent-table, ai-agent-untrusted, proj-1x14ovma7, proj-88vpco5zx, proj-89mu9rzeq, proj-caclbf3f4, proj-earf5dko3, proj-ezzoucmjk, proj-geoanchor, proj-jqmqdtxb1, proj-lumina, proj-nl45w8iqs, proj-o4zbwsnnm, proj-r0qi58lm6, proj-sketchmesh, proj-vorhx70sp, proj-w31asr0cj, proj-wmz8nrk2x; runtime.json port 4327, projects/builds initialized)
+  temp cleanup: yes (temp dir removed)
+  ports released: yes
+  repo .eastex before: 58 files, 21 dirs, fingerprint ed6ddba30582703c… -> unchanged
+  repo .eastex unchanged: YES
+ISOLATION RESULT: PASS — temp data used and cleaned; repo .eastex untouched
+
+Total elapsed: 13m 45.5s (stack startup 5.0s)
+EXIT:0 

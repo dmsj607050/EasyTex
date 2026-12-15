@@ -1,0 +1,132 @@
+%% EasyConf conference-template fixture (own class: eastexconf.cls).
+%% Simulated demo numbers only; used to check POM + real PDF mapping on a
+%% conference-style layout (full-width title/abstract, two columns, Fig. N).
+\documentclass{eastexconf}
+
+\title{EasyConf: Real-Template Visual Layout Checks for Conference Papers}
+\author{Ada Lovelace \quad Alan Turing \quad Grace Hopper\\
+\normalsize EasyTex Research Lab\\
+\normalsize\texttt{\{ada,alan,grace\}@eastex.example}}
+\date{Submitted to the EasyTex V0.4 Template Track, December 2026}
+
+\begin{document}
+\twocolumn[
+  \eastexmaketitle
+  \begin{eastexabstract}
+  Conference papers are usually typeset with a venue-specific class file rather than a plain article layout. We study whether a visual layout engine can map figures, tables, captions and section anchors to real PDF geometry on such a template without bundling any third-party class. Our fixture defines a compact two-column conference style with a full-width title and abstract block, times-like typography, compact headings and abbreviated figure captions. All numbers reported in this draft are simulated demo data for template compatibility checks; they are not empirical results.
+  \end{eastexabstract}
+  \eastexkeywords{conference template; visual layout; PDF geometry; SyncTeX; object mapping}
+]
+
+\section{Introduction}
+\label{sec:intro}
+Real conference submissions are prepared with a venue-provided class file that controls margins, column separation, title and abstract placement, heading sizes and caption labels. A visual editing workflow must therefore survive an unfamiliar template: its object model comes from the source, but every measurable rectangle comes from the compiled PDF. Any mismatch between the template and the mapper surfaces as shifted overlays, misclassified columns or captions that cannot be located.
+
+In this fixture we exercise a compact conference style implemented as a small user-supplied class, eastexconf.cls. The class keeps a two-column body, spans the title, author list and abstract across both columns, uses a times-like text face and prints figure captions as \texttt{Fig.~1:} while tables keep the conventional \texttt{Table~1:} label. The source remains ordinary LaTeX, so the paper object model can parse it without knowing anything about the class internals.
+
+Our goals are modest and concrete. First, the fixture must compile with the real local TeX Live installation using pdfLaTeX. Second, the object mapper must locate the teaser figure, the method figure and two tables on the pages where LaTeX actually placed them, distinguishing full-width floats from single-column floats. Third, the section and paragraph anchors must agree with raw SyncTeX lookups, and a layout trial must be validated against the real candidate PDF.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\linewidth]{figures/figure.png}
+\caption{TEASER-CAPTION: overview of the EasyConf pipeline spanning both columns of the conference page. All numbers in this draft are simulated demo data.}
+\label{fig:teaser}
+\end{figure*}
+
+\section{Related Work}
+\label{sec:related}
+Layout-aware authoring tools either render a fixed preview or measure the compiled output. Fixed previews are fast but drift away from the real typeset result as soon as a venue class changes spacing, column width or caption formatting. Measurement-based approaches parse the compiled PDF and bind semantic objects to measured rectangles, which is the route taken by our visual engine.
+
+Conference templates add several practical twists. A full-width title block is typically typeset with the optional argument of the two-column command or with a custom macro, so the first page mixes full-width and two-column material. Floats are often deferred: a starred figure or table may appear on a later page than the source line that declares it. Captions are frequently abbreviated, for example \texttt{Fig.~1:} instead of \texttt{Figure~1:}, and table bodies are often narrower than the caption line because tabular material is centred inside the column or text block.
+
+\section{Method}
+\label{sec:method}
+\subsection{Template Structure}
+\label{sec:template}
+The class loads the article base in two-column letterpaper mode, sets 0.72-inch margins with a 0.25-inch gutter, selects a times-like font and redefines the title block and section headings. The title, author list, abstract and keywords are emitted as the optional material of the two-column command, which makes them span the full text width on the first page. Everything after that block flows in two equal columns.
+
+Our fixture uses only packages that ship with a standard TeX Live installation: geometry, times, graphicx, booktabs and amsmath. No bibliography tool is required because the reference list is written inline with the built-in bibliography environment. This keeps the fixture self-contained while still exercising a realistic class-file lookup from the project working directory.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.85\linewidth]{figures/figure.png}
+\caption{METHOD-FIGURE-CAPTION: a single-column method diagram that must stay inside one column.}
+\label{fig:method}
+\end{figure}
+
+\subsection{Anchor Refinement}
+\label{sec:anchor}
+Objects are anchored to the PDF in three steps. Captions are matched against the real text runs, page hints and row baselines come from a batched SyncTeX view pass, and image, form and booktabs rule geometry is measured from the PDF operator list. The final rectangle of a float is assembled from its body and caption boxes, while the column class is decided from the measured width relative to the detected column geometry.
+
+Because the venue class controls the gutter and margins, the mapper must estimate the text area and column bounds from the typeset page rather than from hard-coded values. A narrower gutter, as in this fixture, shifts the two column edges closer to the centre and changes the expected width of a single-column figure. Full-width floats must still cross the gutter and span close to the full text width.
+
+\section{Experiments}
+\label{sec:experiments}
+We evaluate the template compatibility on the real compiled PDF produced by pdfLaTeX in the local test service. The main comparison in Table~\ref{tab:main} lists simulated benchmark numbers for the template track, including two ablation variants and an upper bound. All entries are demo data.
+
+\begin{table*}[t]
+\centering
+\caption{MAIN-TABLE-CAPTION: main comparison across three simulated benchmark suites with parameter counts and throughput.}
+\label{tab:main}
+\begin{tabular}{lccccc}
+\toprule
+Method & Bench A & Bench B & Bench C & Params (M) & FPS \\
+\midrule
+Baseline & 41.2 & 38.4 & 36.9 & 84.1 & 26.5 \\
+ConvNeXt & 44.8 & 41.7 & 39.2 & 88.3 & 24.1 \\
+EasyConf & 48.6 & 45.9 & 43.7 & 91.0 & 22.8 \\
+EasyConf-L & 52.3 & 49.4 & 47.1 & 142.6 & 15.4 \\
+Upper Bound & 55.1 & 52.0 & 49.8 & 210.2 & 9.7 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+The wide table spans both columns because it is declared with the starred table environment. Its caption line runs across the full text width, whereas the tabular material itself is narrower and centred inside the text block. This asymmetry is intentional: the mapper must use the rule and row geometry for the body rectangle but keep the caption span for the full box and for column classification.
+
+\subsection{Ablation Study}
+\label{sec:ablation}
+Table~\ref{tab:ablation} reports a simulated ablation of the two refinement stages in a single column. Removing either stage reduces accuracy by roughly two points in these demo numbers, and removing both stages costs more than seven points. The table is narrow enough to sit comfortably inside one column of the conference template.
+
+\begin{table}[t]
+\centering
+\caption{ABLATION-TABLE-CAPTION: ablation of the two refinement stages inside one column.}
+\label{tab:ablation}
+\begin{tabular}{lcc}
+\toprule
+Variant & Accuracy & Latency \\
+\midrule
+Full model & 81.7 & 21.9 \\
+w/o stage A & 79.4 & 20.8 \\
+w/o stage B & 78.1 & 20.1 \\
+w/o both & 74.6 & 19.3 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Across both tables the caption text is longer than the tabular body, so the full float box is wider than the body box. In a two-column document this is a useful stress test: a naive mapper that treats the caption width as the body width would overestimate the tabular rectangle, while one that ignores the caption would misclassify a full-width table as a single-column float.
+
+The teaser figure in Figure~\ref{fig:teaser} spans both columns at the top of its page, while the method diagram in Figure~\ref{fig:method} occupies a single column. Since figure captions in this class use the abbreviated \texttt{Fig.} label, caption matching must accept the short prefix in addition to the usual \texttt{Figure} form and must include the prefix inside the measured caption span.
+
+\section{Conclusion}
+\label{sec:conclusion}
+We introduced a small self-contained conference class fixture and checked that the paper object model, real PDF mapping, SyncTeX anchors and a layout trial all work on its compiled output. The template keeps the two-column structure of a conference paper while adding a full-width title, abstract and keywords block, a custom font choice, compact headings and abbreviated figure captions.
+
+The fixture deliberately avoids third-party venue classes, which are often copyrighted or unavailable in a local TeX installation. It nevertheless reproduces the layout features that matter for visual compatibility: starred full-width floats, single-column floats, captions wider than tabular bodies, deferred float placement and a class file resolved from the project directory. Extending the same checks to a venue-provided class is a matter of replacing the class file and recompiling.
+
+\begin{thebibliography}{9}
+\bibitem{lamport1994}
+L.~Lamport. \emph{LaTeX: A Document Preparation System}. Addison-Wesley, second edition, 1994.
+
+\bibitem{knuth1984}
+D.~E. Knuth. \emph{The TeXbook}. Addison-Wesley, 1984.
+
+\bibitem{midasi2026}
+M.~Midasi and R.~Takeda. SyncTeX-aware PDF inspection for authoring tools. \emph{Journal of Simulated Typesetting}, 12(3):45--58, 2026. Demo citation.
+
+\bibitem{lovelace2026}
+A.~Lovelace and A.~Turing. Measured layout validation for two-column manuscripts. In \emph{Proceedings of the EasyTex Template Track}, pages 1--10, 2026. Simulated demo reference.
+
+\bibitem{hopper2026}
+G.~Hopper. Anchor-based quality checks for compiled papers. \emph{EasyTex Technical Report} TR-2026-04, 2026. Simulated demo reference.
+\end{thebibliography}
+\end{document}

@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { LayoutIntent, SourcePatch, TableEditSummary } from '../shared/visualContracts';
+import type { LayoutIntent, SourcePatch, TableEditSummary, TextEditSummary } from '../shared/visualContracts';
 import { ApiError, assertProjectId } from './paths';
 
 /* ----------------------------- paths ----------------------------- */
@@ -147,6 +147,7 @@ export interface SourceTransaction {
   promotedJobId?: string;
   intent?: LayoutIntent | null;
   tableEdit?: TableEditSummary | null;
+  textEdit?: TextEditSummary | null;
 }
 
 interface TransactionBook {

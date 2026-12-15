@@ -1,0 +1,80 @@
+{
+  "passed": 119,
+  "failed": 0,
+  "failures": [],
+  "startedAt": "2026-12-15T07:34:14.050Z",
+  "isolation": {
+    "mode": "isolated",
+    "baseUrl": null,
+    "stackMode": "preview",
+    "distDir": "B:\\EasyTex\\dist",
+    "url": "http://127.0.0.1:4183",
+    "webPort": 4183,
+    "servicePort": 4327,
+    "tempDataDir": "C:\\Users\\cgs\\AppData\\Local\\Temp\\eastex-e2e-APqfcu\\.eastex",
+    "tempRoot": "C:\\Users\\cgs\\AppData\\Local\\Temp\\eastex-e2e-APqfcu",
+    "stackStartupMs": 4968,
+    "startupTimingsMs": {
+      "rootMs": 1993,
+      "authMs": 2013,
+      "healthMs": 2020,
+      "envMs": 2947,
+      "envTotalMs": 4967,
+      "totalStartupMs": 4968
+    },
+    "tempDataUsed": true,
+    "projectDirs": [
+      "ai-agent-table",
+      "ai-agent-untrusted",
+      "proj-1x14ovma7",
+      "proj-88vpco5zx",
+      "proj-89mu9rzeq",
+      "proj-caclbf3f4",
+      "proj-earf5dko3",
+      "proj-ezzoucmjk",
+      "proj-geoanchor",
+      "proj-jqmqdtxb1",
+      "proj-lumina",
+      "proj-nl45w8iqs",
+      "proj-o4zbwsnnm",
+      "proj-r0qi58lm6",
+      "proj-sketchmesh",
+      "proj-vorhx70sp",
+      "proj-w31asr0cj",
+      "proj-wmz8nrk2x"
+    ],
+    "runtimePort": 4327,
+    "tempCleaned": true,
+    "tempKept": false,
+    "portsReleased": true,
+    "repoDataBefore": {
+      "exists": true,
+      "fileCount": 58,
+      "fingerprint": "ed6ddba30582703c6c9b1283b95447939e85298a91d54a9ebd33e7a9dc99510d"
+    },
+    "repoDataAfter": {
+      "exists": true,
+      "fileCount": 58,
+      "fingerprint": "ed6ddba30582703c6c9b1283b95447939e85298a91d54a9ebd33e7a9dc99510d"
+    },
+    "repoDataUnchanged": true,
+    "changes": [],
+    "problems": []
+  },
+  "suites": {
+    "v02": {
+      "passed": 66,
+      "failed": 0
+    },
+    "v03": {
+      "passed": 22,
+      "failed": 0
+    },
+    "v04": {
+      "passed": 31,
+      "failed": 0
+    }
+  },
+  "finishedAt": "2026-12-15T07:47:59.598Z",
+  "elapsedMs": 825545
+}

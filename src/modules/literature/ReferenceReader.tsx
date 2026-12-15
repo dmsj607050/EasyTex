@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { Badge, Button } from '@/components/ui';
+import type { LiteratureDocument } from '@shared/aiContracts';
 import { useI18n } from '@/i18n';
 import { cn } from '@/lib/cn';
 import { formatNumber } from '@/lib/format';
@@ -30,6 +31,7 @@ import { useCopyAction } from './hooks';
 import { NotesView } from './NotesView';
 import { RatingStars } from './RatingStars';
 import { ReadingView } from './ReadingView';
+import type { PdfUploadState } from './ReadingView';
 import type { ReaderTab } from './types';
 import {
   READING_STATUSES,
@@ -48,6 +50,16 @@ interface ReferenceReaderProps {
   allTags: string[];
   /** Provided only in compact (single-pane) mode. */
   onBack?: () => void;
+  /** V0.4: persisted project literature document linked to this reference. */
+  persistedDoc?: LiteratureDocument | null;
+  /** V0.4: session PDF upload state when the reference was imported this session. */
+  uploadState?: PdfUploadState;
+  uploadError?: string;
+  linkedDocMissing?: boolean;
+  onOpenPersistedDoc?: (page?: number) => void;
+  onRetryUpload?: () => void;
+  onExtractDoc?: () => void;
+  extractingDoc?: boolean;
 }
 
 const READER_TABS: Array<{ id: ReaderTab; icon: typeof BookOpen; labelKey: string }> = [
@@ -56,7 +68,21 @@ const READER_TABS: Array<{ id: ReaderTab; icon: typeof BookOpen; labelKey: strin
   { id: 'bibtex', icon: Braces, labelKey: 'literature.reader.tab.bibtex' },
 ];
 
-export function ReferenceReader({ reference, projectId, pdfUrl, allTags, onBack }: ReferenceReaderProps) {
+export function ReferenceReader({
+  reference,
+  projectId,
+  pdfUrl,
+  allTags,
+  onBack,
+  persistedDoc,
+  uploadState = null,
+  uploadError,
+  linkedDocMissing = false,
+  onOpenPersistedDoc,
+  onRetryUpload,
+  onExtractDoc,
+  extractingDoc = false,
+}: ReferenceReaderProps) {
   const { t, locale } = useI18n();
   const copy = useCopyAction();
   const updateReference = useProjectStore((s) => s.updateReference);
@@ -192,10 +218,30 @@ export function ReferenceReader({ reference, projectId, pdfUrl, allTags, onBack 
             /
           </span>
           <span className="tabular-nums">{reference.year}</span>
-          {reference.pdfName ? (
+          {persistedDoc ? (
+            <Badge variant="teal" size="xs" data-testid="lit-persisted-badge">
+              <Paperclip className="h-2.5 w-2.5" aria-hidden="true" />
+              {t('literature.reader.persistedBadge')}
+            </Badge>
+          ) : reference.pdfName ? (
             <Badge variant="teal" size="xs">
               <Paperclip className="h-2.5 w-2.5" aria-hidden="true" />
               {t('literature.library.pdfBadge')}
+            </Badge>
+          ) : null}
+          {!persistedDoc && uploadState === 'uploading' ? (
+            <Badge variant="info" size="xs" dot data-testid="lit-uploading-badge">
+              {t('literature.reader.uploadingBadge')}
+            </Badge>
+          ) : null}
+          {!persistedDoc && uploadState === 'failed' ? (
+            <Badge variant="warn" size="xs" dot data-testid="lit-session-fallback-badge">
+              {t('literature.reader.sessionFallbackBadge')}
+            </Badge>
+          ) : null}
+          {!persistedDoc && linkedDocMissing ? (
+            <Badge variant="warn" size="xs" dot data-testid="lit-doc-missing-badge">
+              {t('literature.reader.missingDocBadge')}
             </Badge>
           ) : null}
 
@@ -431,7 +477,12 @@ export function ReferenceReader({ reference, projectId, pdfUrl, allTags, onBack 
           })}
         </div>
         <span className="inline-flex shrink-0 items-center gap-1.5 text-[10.5px] text-muted">
-          {pdfUrl ? (
+          {persistedDoc ? (
+            <>
+              <FileText className="h-3 w-3 text-ok" aria-hidden="true" />
+              {t('literature.reader.persistedShort')}
+            </>
+          ) : pdfUrl ? (
             <>
               <FileText className="h-3 w-3 text-ok" aria-hidden="true" />
               {t('literature.reader.localPdfShort')}
@@ -448,14 +499,25 @@ export function ReferenceReader({ reference, projectId, pdfUrl, allTags, onBack 
       {/* Reader panels */}
       <div className="flex min-h-[200px] flex-1 flex-col">
         {tab === 'reading' ? (
-          pdfUrl ? (
+          persistedDoc || pdfUrl ? (
             <div
               role="tabpanel"
               id="lit-reader-panel-reading"
               aria-labelledby="lit-reader-tab-reading"
               className="flex min-h-[420px] flex-1 flex-col overflow-hidden"
             >
-              <ReadingView reference={reference} pdfUrl={pdfUrl} />
+              <ReadingView
+                reference={reference}
+                pdfUrl={pdfUrl}
+                persistedDoc={persistedDoc}
+                uploadState={uploadState}
+                uploadError={uploadError}
+                linkedDocMissing={linkedDocMissing}
+                onOpenPersistedDoc={onOpenPersistedDoc}
+                onRetryUpload={onRetryUpload}
+                onExtractDoc={onExtractDoc}
+                extractingDoc={extractingDoc}
+              />
             </div>
           ) : (
             <div
@@ -464,7 +526,17 @@ export function ReferenceReader({ reference, projectId, pdfUrl, allTags, onBack 
               aria-labelledby="lit-reader-tab-reading"
               className="min-h-[220px] flex-1"
             >
-              <ReadingView reference={reference} />
+              <ReadingView
+                reference={reference}
+                persistedDoc={persistedDoc}
+                uploadState={uploadState}
+                uploadError={uploadError}
+                linkedDocMissing={linkedDocMissing}
+                onOpenPersistedDoc={onOpenPersistedDoc}
+                onRetryUpload={onRetryUpload}
+                onExtractDoc={onExtractDoc}
+                extractingDoc={extractingDoc}
+              />
             </div>
           )
         ) : null}
@@ -487,7 +559,7 @@ export function ReferenceReader({ reference, projectId, pdfUrl, allTags, onBack 
             aria-labelledby="lit-reader-tab-bibtex"
             className="min-h-[220px] flex-1"
           >
-            <BibtexView reference={reference} hasSessionPdf={Boolean(pdfUrl)} />
+            <BibtexView reference={reference} hasSessionPdf={Boolean(pdfUrl)} persistedDoc={persistedDoc} />
           </div>
         ) : null}
       </div>

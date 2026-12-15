@@ -482,6 +482,22 @@ export interface SourceDiffFile {
 
 /* ----------------------------- Trial & validation ----------------------------- */
 
+export interface TextEditSummary {
+  /** What kind of AI/deterministic text edit produced this patch set. */
+  kind: 'paragraph' | 'selection' | 'compile-fix' | 'writing' | 'other';
+  /** Optional POM paragraph id (e.g. para:main.tex#3) for target validation. */
+  objectId?: string;
+  file: string;
+  /** Offsets in the ORIGINAL file content (0-based, end exclusive). */
+  start: number;
+  end: number;
+  originalText: string;
+  newText: string;
+  action?: string;
+  /** Compile-fix: diagnostic that authorized narrow changes (cite/ref/label/graphic only). */
+  diagnostic?: { message?: string; category?: string; raw?: string; severity?: string };
+}
+
 export interface TrialRequest {
   projectId: string;
   baseFingerprint: SourceVersion;
@@ -489,6 +505,8 @@ export interface TrialRequest {
   patches: SourcePatch[];
   intent?: LayoutIntent | null;
   tableEdit?: TableEditSummary | null;
+  /** V0.4: AI text edits reuse the same isolated trial + validation pipeline. */
+  textEdit?: TextEditSummary | null;
   label?: string;
   engine?: LatexEngine;
   bibliography?: 'auto' | 'bibtex' | 'biber';
@@ -569,6 +587,7 @@ export interface TrialResult {
   patches: SourcePatch[];
   intent?: LayoutIntent | null;
   tableEdit?: TableEditSummary | null;
+  textEdit?: TextEditSummary | null;
   logs: CompileLogLine[];
   diagnostics: LatexDiagnostic[];
   errors: number;
@@ -597,6 +616,7 @@ export interface ApplyPatchesRequest {
   candidateId?: string;
   intent?: LayoutIntent | null;
   tableEdit?: TableEditSummary | null;
+  textEdit?: TextEditSummary | null;
   reason?: string;
   objectId?: string;
 }

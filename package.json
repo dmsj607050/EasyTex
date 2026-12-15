@@ -1,9 +1,9 @@
 {
   "name": "eastex",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.4.0",
   "type": "module",
-  "description": "EasyTex V0.2 — Real LaTeX Engine: AI-native research IDE with local TeX compilation, PDF.js preview, diagnostics and SyncTeX",
+  "description": "EasyTex V0.4 — AI Research Copilot: project-scoped AI research IDE with local LaTeX/PDF layout verification, PDF literature knowledge base, terminology, protected bilingual writing, trial-validated AI plans and auditable tools",
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "build": "tsc --noEmit && vite build",
@@ -13,6 +13,7 @@
     "test:watch": "vitest",
     "test:e2e": "node scripts/e2e.mjs",
     "capture": "node scripts/capture.mjs",
+    "capture:v04": "node scripts/capture-v04.mjs",
     "dev:web": "vite",
     "preview:web": "vite preview --host 127.0.0.1 --port 4173",
     "service": "node --import tsx server/index.ts",

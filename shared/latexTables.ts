@@ -49,7 +49,10 @@ import type {
 
 export type SourceTableAlign = 'l' | 'c' | 'r';
 export type SourceTableDirection = 'max' | 'min' | 'none';
+/** Kept backward compatible: both header arrows and metric-name heuristics report 'inferred'. */
 export type SourceTableDirectionSource = 'inferred' | 'explicit' | 'default';
+/** How a column direction was determined (V0.4). */
+export type SourceTableDirectionBasis = 'arrow' | 'metric' | 'default' | 'explicit';
 export type SourceTableHighlight = 'none' | 'best' | 'second';
 export type SourceTableCellKind = 'text' | 'number' | 'empty' | 'unsupported';
 export type SourceTableRowKind = 'header' | 'data';
@@ -92,6 +95,17 @@ export interface SourceTableColumn {
   headerText: string;
   direction: SourceTableDirection;
   directionSource: SourceTableDirectionSource;
+  /**
+   * Whether `direction` can be trusted without asking the user (V0.4).
+   * True for explicit overrides, single header arrows, recognized metric names and
+   * non-numeric columns; false for numeric columns whose header has no reliable
+   * higher/lower signal (defaulted to max) or carries conflicting arrows.
+   */
+  directionCertain: boolean;
+  /** How `direction` was determined. */
+  directionBasis: SourceTableDirectionBasis;
+  /** Short technical reason (English) for the direction decision. */
+  directionReason: string;
 }
 
 export interface SourceTableModel {
@@ -124,6 +138,37 @@ export interface SourceTableModel {
 export type SourceTableHighlightMap = Record<string, SourceTableHighlight>;
 /** Explicit per-column direction overrides keyed by column index. */
 export type SourceTableDirections = Record<number, SourceTableDirection>;
+
+/** Result of classifying a metric header name without looking at cell values (V0.4). */
+export interface MetricDirectionClassification {
+  /** Suggested direction from the metric name alone; null when unrecognized or conflicting. */
+  direction: 'max' | 'min' | null;
+  /** Canonical matched keyword/phrase when recognized. */
+  matched?: string;
+  /** Short technical reason (English). */
+  reason: string;
+}
+
+/**
+ * One numeric column whose direction cannot be inferred reliably and therefore needs an
+ * explicit user/tool decision before highlights, trial compilation or apply are trusted.
+ * Structurally compatible with `DirectionConfirmation` in shared/aiContracts.ts.
+ */
+export interface SourceTableDirectionConfirmation {
+  column: number;
+  header: string;
+  /** Proposed/effective direction (alias of `proposed`, matching aiContracts.DirectionConfirmation). */
+  direction: SourceTableDirection;
+  /** Proposed direction for the uncertain column (same value as `direction`). */
+  proposed: SourceTableDirection;
+  /** Always false: entries describe columns whose direction is not certain. */
+  certain: boolean;
+  reason: string;
+  /** True when the table is editable and a decision is required before trial/apply. */
+  required: boolean;
+  /** Always false for returned entries: unresolved columns have not been confirmed yet. */
+  confirmed: boolean;
+}
 
 /**
  * Source object reference accepted by parseSourceTable. `ParsedFloatObject`,
@@ -1479,12 +1524,275 @@ export function getEffectiveColumnDirection(
   return column.direction;
 }
 
-function inferColumnDirection(numeric: boolean, rawHeaderTexts: string[]): { direction: SourceTableDirection; source: SourceTableDirectionSource } {
+/* ----------------------------- Metric-name heuristics (V0.4) ----------------------------- */
+
+/** Whole-token keywords that reliably mean higher-is-better (matched after normalization). */
+const HIGHER_IS_BETTER_TOKENS = new Set([
+  'accuracy', 'acc', 'miou', 'iou', 'oa', 'aa', 'f1', 'precision', 'recall',
+  'auc', 'auroc', 'map', 'ap', 'bleu', 'rouge', 'meteor', 'cider', 'psnr', 'ssim', 'dice',
+  'throughput', 'fps', 'hz', 'ghz', 'speedup', 'score', 'scores', 'reward', 'success',
+  'coverage', 'ndcg', 'mrr', 'r2', 'hit', 'hits',
+]);
+
+/** Whole-token keywords that reliably mean lower-is-better. */
+const LOWER_IS_BETTER_TOKENS = new Set([
+  'params', 'param', 'parameter', 'parameters', 'size',
+  'flops', 'gflops', 'tflops', 'mflops', 'macs', 'gmacs', 'tmacs',
+  'memory', 'mem', 'vram', 'latency', 'time', 'runtime', 'timing', 'hours',
+  'cost', 'error', 'errors', 'loss', 'losses', 'rmse', 'mae', 'mse', 'perplexity',
+  'wer', 'cer', 'fid', 'lpips', 'bandwidth', 'energy', 'overhead', 'mbps', 'gbps', 'kbps',
+]);
+
+/**
+ * Multi-word metric names (already normalized to lowercase space-separated tokens).
+ * The longest matching phrase wins; shorter phrases such as 'top 1' are only used when no
+ * more specific phrase (e.g. 'top 1 error') matches.
+ */
+const METRIC_DIRECTION_PHRASES: { phrase: string; direction: 'max' | 'min' }[] = [
+  { phrase: 'top 1 error', direction: 'min' },
+  { phrase: 'top 5 error', direction: 'min' },
+  { phrase: 'number of parameters', direction: 'min' },
+  { phrase: 'frames per second', direction: 'max' },
+  { phrase: 'power consumption', direction: 'min' },
+  { phrase: 'wall clock time', direction: 'min' },
+  { phrase: 'parameter count', direction: 'min' },
+  { phrase: 'parameters count', direction: 'min' },
+  { phrase: 'param count', direction: 'min' },
+  { phrase: 'params count', direction: 'min' },
+  { phrase: 'inference latency', direction: 'min' },
+  { phrase: 'inference time', direction: 'min' },
+  { phrase: 'training time', direction: 'min' },
+  { phrase: 'test time', direction: 'min' },
+  { phrase: 'compute time', direction: 'min' },
+  { phrase: 'wall time', direction: 'min' },
+  { phrase: 'model size', direction: 'min' },
+  { phrase: 'model parameters', direction: 'min' },
+  { phrase: 'parameter size', direction: 'min' },
+  { phrase: 'memory usage', direction: 'min' },
+  { phrase: 'memory footprint', direction: 'min' },
+  { phrase: 'gpu memory', direction: 'min' },
+  { phrase: 'peak memory', direction: 'min' },
+  { phrase: 'error rate', direction: 'min' },
+  { phrase: 'gpu hours', direction: 'min' },
+  { phrase: 'training hours', direction: 'min' },
+  { phrase: 'inference cost', direction: 'min' },
+  { phrase: 'energy consumption', direction: 'min' },
+  { phrase: 'top 1 accuracy', direction: 'max' },
+  { phrase: 'top 5 accuracy', direction: 'max' },
+  { phrase: 'top 1 acc', direction: 'max' },
+  { phrase: 'top 5 acc', direction: 'max' },
+  { phrase: 'success rate', direction: 'max' },
+  { phrase: 'frame rate', direction: 'max' },
+  { phrase: 'frames second', direction: 'max' },
+  { phrase: 'hit rate', direction: 'max' },
+  { phrase: 'top 1', direction: 'max' },
+  { phrase: 'top 5', direction: 'max' },
+];
+
+/**
+ * Normalize a metric header for keyword matching: strip LaTeX/markup, arrows, percent/units
+ * punctuation, split compounds (Top-1/Top1, BLEU-4, mAP@50) and lowercase.
+ */
+function normalizeMetricHeader(header: string): { text: string; tokens: string[] } {
+  let s = String(header ?? '');
+  // Drop LaTeX formatting wrappers but keep their content: \textbf{Params} -> {Params}.
+  s = s.replace(/\\(?:text|mathrm|mathbf|mathit|textbf|textit|emph|operatorname|mathsf|mathtt|textsf|textrm|mbox|ensuremath|textnormal|textup|textsc|textsl|textmd)\s*/g, ' ');
+  // Drop remaining commands (\uparrow, \mu, ...) and escaped specials (\%, \#, ...).
+  s = s.replace(/\\[a-zA-Z]+\*?/g, ' ');
+  s = s.replace(/\\[%&#_${}]/g, ' ');
+  s = s.replace(/\\/g, ' ');
+  s = s.replace(/[{}$^_~|]/g, ' ');
+  s = s.replace(/[↑↓⇑⇓→←↔↗↘]/g, ' ');
+  s = s.replace(/²/g, '2').replace(/³/g, '3');
+  s = s.normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
+  s = s.toLowerCase();
+  s = s.replace(/\btop\s*[-_]?\s*([1-9])\b/g, 'top $1');
+  s = s.replace(/\b(map|ap|bleu|ndcg|acc|hit)(\d+)\b/g, '$1 $2');
+  s = s.replace(/\brouge\s*[-_]?\s*([a-z0-9])\b/g, 'rouge $1');
+  s = s.replace(/[^a-z0-9]+/g, ' ').trim();
+  return { text: s, tokens: s ? s.split(/\s+/) : [] };
+}
+
+function containsTokenPhrase(tokens: string[], phraseTokens: string[]): boolean {
+  if (phraseTokens.length === 0 || phraseTokens.length > tokens.length) return false;
+  for (let i = 0; i + phraseTokens.length <= tokens.length; i += 1) {
+    let matched = true;
+    for (let j = 0; j < phraseTokens.length; j += 1) {
+      if (tokens[i + j] !== phraseTokens[j]) {
+        matched = false;
+        break;
+      }
+    }
+    if (matched) return true;
+  }
+  return false;
+}
+
+/**
+ * Classify a metric header name alone into a higher/lower-is-better suggestion.
+ * Whole tokens/phrases are matched, so 'hyperparameters' / 'timestamp' stay unknown while
+ * 'params', 'parameter', 'Parameters (M)', 'Training Time (s)' and 'Parameters ↑' classify
+ * (arrow symbols are ignored here; arrow precedence is applied by the table parser).
+ */
+export function classifyMetricHeader(header: string): MetricDirectionClassification {
+  const { tokens } = normalizeMetricHeader(header);
+  if (tokens.length === 0) return { direction: null, reason: 'empty metric header' };
+  let longestPhrases: { phrase: string; direction: 'max' | 'min' }[] = [];
+  let longestLength = 0;
+  for (const entry of METRIC_DIRECTION_PHRASES) {
+    const phraseTokens = entry.phrase.split(' ');
+    if (!containsTokenPhrase(tokens, phraseTokens)) continue;
+    if (phraseTokens.length > longestLength) {
+      longestLength = phraseTokens.length;
+      longestPhrases = [entry];
+    } else if (phraseTokens.length === longestLength) {
+      longestPhrases.push(entry);
+    }
+  }
+  const signals: { direction: 'max' | 'min'; term: string }[] = longestPhrases.map((entry) => ({
+    direction: entry.direction,
+    term: entry.phrase,
+  }));
+  const seen = new Set<string>();
+  for (const token of tokens) {
+    if (seen.has(token)) continue;
+    seen.add(token);
+    if (HIGHER_IS_BETTER_TOKENS.has(token)) signals.push({ direction: 'max', term: token });
+    else if (LOWER_IS_BETTER_TOKENS.has(token)) signals.push({ direction: 'min', term: token });
+  }
+  const higher = signals.find((signal) => signal.direction === 'max');
+  const lower = signals.find((signal) => signal.direction === 'min');
+  if (higher && lower) {
+    // A generic 'score' suffix must not override a specific lower-is-better metric
+    // (e.g. 'FID Score', 'LPIPS Score', 'Loss Score' => lower-is-better).
+    const higherTerms = signals.filter((signal) => signal.direction === 'max').map((signal) => signal.term);
+    const onlyGenericHigher = higherTerms.every((term) => term === 'score' || term === 'scores');
+    if (onlyGenericHigher) {
+      return {
+        direction: 'min',
+        matched: lower.term,
+        reason: 'metric "' + lower.term + '" indicates lower-is-better',
+      };
+    }
+    return {
+      direction: null,
+      matched: higher.term + ' / ' + lower.term,
+      reason:
+        'conflicting metric keywords (' +
+        higher.term +
+        ': higher-is-better vs ' +
+        lower.term +
+        ': lower-is-better)',
+    };
+  }
+  const chosen = higher ?? lower;
+  if (!chosen) return { direction: null, reason: 'unrecognized metric name' };
+  return {
+    direction: chosen.direction,
+    matched: chosen.term,
+    reason: 'metric "' + chosen.term + '" indicates ' + (chosen.direction === 'max' ? 'higher' : 'lower') + '-is-better',
+  };
+}
+
+/** Convenience wrapper around classifyMetricHeader; null means unknown/conflicting. */
+export function inferMetricDirection(header: string): 'max' | 'min' | null {
+  return classifyMetricHeader(header).direction;
+}
+
+interface InferredColumnDirection {
+  direction: SourceTableDirection;
+  source: SourceTableDirectionSource;
+  certain: boolean;
+  basis: SourceTableDirectionBasis;
+  reason: string;
+}
+
+function inferColumnDirection(numeric: boolean, rawHeaderTexts: string[], displayHeaderText?: string): InferredColumnDirection {
   const { up, down } = headerArrowHints(rawHeaderTexts);
-  if (up && !down) return { direction: 'max', source: 'inferred' };
-  if (down && !up) return { direction: 'min', source: 'inferred' };
-  if (numeric) return { direction: 'max', source: 'default' };
-  return { direction: 'none', source: 'default' };
+  if (up && down) {
+    if (numeric) {
+      return {
+        direction: 'max',
+        source: 'default',
+        certain: false,
+        basis: 'default',
+        reason: 'conflicting header arrows (↑ and ↓); defaulted to higher-is-better',
+      };
+    }
+    return {
+      direction: 'none',
+      source: 'default',
+      certain: true,
+      basis: 'default',
+      reason: 'conflicting header arrows; non-numeric column',
+    };
+  }
+  if (up) {
+    return { direction: 'max', source: 'inferred', certain: true, basis: 'arrow', reason: 'header arrow indicates higher-is-better' };
+  }
+  if (down) {
+    return { direction: 'min', source: 'inferred', certain: true, basis: 'arrow', reason: 'header arrow indicates lower-is-better' };
+  }
+  if (!numeric) {
+    return { direction: 'none', source: 'default', certain: true, basis: 'default', reason: 'non-numeric column; no direction needed' };
+  }
+  const header =
+    displayHeaderText !== undefined && displayHeaderText !== ''
+      ? displayHeaderText
+      : rawHeaderTexts.map((raw) => decodeHeaderDisplay(raw)).join(' ').trim();
+  const classified = classifyMetricHeader(header);
+  if (classified.direction === 'max' || classified.direction === 'min') {
+    return { direction: classified.direction, source: 'inferred', certain: true, basis: 'metric', reason: classified.reason };
+  }
+  const conflict = /conflicting/i.test(classified.reason);
+  return {
+    direction: 'max',
+    source: 'default',
+    certain: false,
+    basis: 'default',
+    reason: conflict ? classified.reason + '; defaulted to higher-is-better' : 'unrecognized metric header; defaulted to higher-is-better',
+  };
+}
+
+/**
+ * Return the unresolved uncertain numeric columns of a model (V0.4).
+ * A column is reported when it contains numeric data, its direction is not certain
+ * (`directionCertain === false`) and no valid explicit override is supplied in `directions`.
+ * `required` is true for editable tables (a decision is needed before trial/apply) and false
+ * for read-only tables (reported for tooling/audit only).
+ */
+export function getDirectionConfirmations(
+  model: SourceTableModel,
+  directions?: SourceTableDirections,
+): SourceTableDirectionConfirmation[] {
+  const required = model.editability === 'full';
+  const out: SourceTableDirectionConfirmation[] = [];
+  for (const column of model.columns) {
+    if (column.directionCertain) continue;
+    const override = directions?.[column.index];
+    if (override === 'max' || override === 'min' || override === 'none') continue;
+    if (!columnHasNumericValues(model, column.index)) continue;
+    const proposed: SourceTableDirection = column.direction === 'min' ? 'min' : column.direction === 'none' ? 'none' : 'max';
+    out.push({
+      column: column.index,
+      header: column.headerText,
+      direction: proposed,
+      proposed,
+      certain: false,
+      reason: column.directionReason,
+      required,
+      confirmed: false,
+    });
+  }
+  return out;
+}
+
+/** Alias of getDirectionConfirmations (V0.4 AI tools consume this shape). */
+export function uncertainDirectionColumns(
+  model: SourceTableModel,
+  directions?: SourceTableDirections,
+): SourceTableDirectionConfirmation[] {
+  return getDirectionConfirmations(model, directions);
 }
 
 /* ============================================================
@@ -1669,13 +1977,17 @@ export function parseSourceTable(input: SourceTableParseInput): SourceTableModel
         row.kind === 'data' &&
         row.cells.some((cell) => cell.col === columnIndex && parseSourceTableNumber(cell.value) !== null),
     );
-    const inferred = inferColumnDirection(numeric, rawHeaderTexts);
+    const headerText = displayParts.join(' ').trim();
+    const inferred = inferColumnDirection(numeric, rawHeaderTexts, headerText);
     return {
       index: columnIndex,
       align: def.align,
-      headerText: displayParts.join(' ').trim(),
+      headerText,
       direction: inferred.direction,
       directionSource: inferred.source,
+      directionCertain: inferred.certain,
+      directionBasis: inferred.basis,
+      directionReason: inferred.reason,
     };
   });
 
@@ -1890,6 +2202,9 @@ function applyValueEdits(model: SourceTableModel, values: Record<string, string>
 interface DirectionState {
   direction: SourceTableDirection;
   source: SourceTableDirectionSource;
+  certain: boolean;
+  basis: SourceTableDirectionBasis;
+  reason: string;
 }
 
 interface ResolvedDirections {
@@ -1928,19 +2243,45 @@ function resolveWorkingDirections(
     const override = explicit[column.index];
     const baseColumn = baseByIndex.get(column.index);
     if (override !== undefined) {
-      state = { direction: override, source: 'explicit' };
+      state = {
+        direction: override,
+        source: 'explicit',
+        certain: true,
+        basis: 'explicit',
+        reason: 'explicit direction override',
+      };
     } else if (baseColumn?.directionSource === 'explicit') {
-      state = { direction: baseColumn.direction, source: 'explicit' };
+      state = {
+        direction: baseColumn.direction,
+        source: 'explicit',
+        certain: true,
+        basis: 'explicit',
+        reason: baseColumn.directionReason || 'explicit direction override',
+      };
     } else {
       const inferred = inferColumnDirection(
         columnHasNumericValues(working, column.index),
         rawHeaderTextsForColumn(working, column.index),
+        column.headerText,
       );
-      state = { direction: inferred.direction, source: inferred.source };
+      state = {
+        direction: inferred.direction,
+        source: inferred.source,
+        certain: inferred.certain,
+        basis: inferred.basis,
+        reason: inferred.reason,
+      };
     }
     states[column.index] = state;
     directions[column.index] = state.direction;
-    return { ...column, direction: state.direction, directionSource: state.source };
+    return {
+      ...column,
+      direction: state.direction,
+      directionSource: state.source,
+      directionCertain: state.certain,
+      directionBasis: state.basis,
+      directionReason: state.reason,
+    };
   });
   return { model: { ...working, columns }, directions, states };
 }
@@ -2256,7 +2597,16 @@ export function buildSourceTablePatches(input: SourceTablePatchInput): SourceTab
     ...reparsed,
     columns: reparsed.columns.map((column) => {
       const state = resolved.states[column.index];
-      return state ? { ...column, direction: state.direction, directionSource: state.source } : column;
+      return state
+        ? {
+            ...column,
+            direction: state.direction,
+            directionSource: state.source,
+            directionCertain: state.certain,
+            directionBasis: state.basis,
+            directionReason: state.reason,
+          }
+        : column;
     }),
   };
   if (reparsed.editability !== 'full') {

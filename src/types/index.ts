@@ -224,6 +224,8 @@ export interface Reference {
   doi?: string;
   url?: string;
   pdfName?: string;
+  /** V0.4: id of the persisted AI literature document (PDF + chunks) linked to this reference. */
+  literatureId?: string;
   addedAt: string;
   lastReadAt?: string;
   rating?: number;
@@ -517,13 +519,22 @@ export interface LatexSettings {
 }
 
 export interface AiSettings {
+  /** Legacy UI provider marker. V0.4 real model configs live in the local AI service; 'eastex-demo' keeps the offline demo assistant. */
   provider: 'eastex-demo' | 'openai' | 'anthropic' | 'deepseek' | 'ollama' | 'custom';
   model: string;
+  /**
+   * @deprecated V0.4 never persists API keys in localStorage. Kept only for
+   * type compatibility; always '' and stripped on rehydrate/backup.
+   */
   apiKey: string;
   endpoint: string;
   temperature: number;
   contextScope: 'project' | 'document' | 'selection';
   stream: boolean;
+  /** V0.4 default context scope sent to the local AI service. */
+  sendScope?: 'selection' | 'paragraph' | 'document' | 'project';
+  /** V0.4 realtime translation toggle (explicit opt-in). */
+  realtimeTranslate?: boolean;
 }
 
 export interface LiteratureSettings {
@@ -606,10 +617,31 @@ export interface RevealRequest {
 }
 
 export interface AiCitation {
-  kind: 'file' | 'paragraph' | 'reference' | 'table' | 'figure' | 'experiment' | 'venue';
+  kind:
+    | 'file'
+    | 'paragraph'
+    | 'reference'
+    | 'table'
+    | 'figure'
+    | 'experiment'
+    | 'venue'
+    | 'literature'
+    | 'term'
+    | 'diagnostic'
+    | 'section';
   id: string;
   label: string;
   detail?: string;
+  /** V0.4: source verification for literature/evidence citations. */
+  verified?: boolean;
+  literatureId?: string;
+  literatureTitle?: string;
+  page?: number;
+  chunkId?: string;
+  snippet?: string;
+  file?: string;
+  objectId?: string;
+  note?: string;
 }
 
 export interface AiAction {
@@ -623,6 +655,16 @@ export interface AiAction {
   targetId?: string;
 }
 
+export interface AiToolStep {
+  id: string;
+  name: string;
+  title: string;
+  permission?: string;
+  status: 'running' | 'done' | 'error';
+  argsPreview?: string;
+  summary?: string;
+}
+
 export interface AiMessage {
   id: string;
   role: 'user' | 'assistant';
@@ -632,6 +674,19 @@ export interface AiMessage {
   actions?: AiAction[];
   pending?: boolean;
   error?: boolean;
+  /** V0.4: project-scoped history bucket (never leak across projects). */
+  projectId?: string;
+  /** V0.4: tool-call timeline shown as human-readable steps. */
+  toolSteps?: AiToolStep[];
+  /** V0.4: model provenance badge (demo vs test vs real). */
+  model?: { provider: string; model: string; isTest: boolean; simulated: boolean };
+  /** V0.4: edit plans produced by this turn (diff/trial/apply). */
+  plans?: import('@shared/aiContracts').AiEditPlan[];
+  /** V0.4: streamed context/usage metadata. */
+  contextSources?: import('@shared/aiContracts').ResearchContextSource[];
+  usage?: import('@shared/aiContracts').Usage;
+  /** V0.4: retry source text for failed generations. */
+  retryText?: string;
 }
 
 export interface AiChatRequest {

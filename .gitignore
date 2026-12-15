@@ -1,6 +1,7 @@
 node_modules/
 dist/
 shots/
+docs/screenshots/.fixtures/
 .eastex/
 .tmp-*/
 coverage/

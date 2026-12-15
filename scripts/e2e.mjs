@@ -20,6 +20,8 @@ fs.mkdirSync(SHOTS, { recursive: true });
 /** Base URL of the app under test; set by the runner before any suite runs. */
 let BASE = '';
 let browser = null;
+/** Isolated stack (when running isolated); exposes dataDir to suites that assert on-disk hygiene. */
+let activeStack = null;
 const results = { passed: 0, failed: 0, failures: [], startedAt: new Date().toISOString() };
 function assert(cond, msg) { if (!cond) throw new Error(msg); }
 function assertIncludes(text, needle, label) { if (!String(text).includes(needle)) throw new Error((label || 'text') + ' missing "' + needle + '" (got: ' + String(text).slice(0, 140).replace(/\n/g, ' | ') + ')'); }
@@ -88,8 +90,10 @@ async function runSuites() {
 browser = await chromium.launch({ channel: 'msedge', headless: true });
 const onlyV03 = ['1', 'true', 'yes', 'on'].includes(String(process.env.E2E_V03_ONLY || '').trim().toLowerCase());
 const skipV03 = ['1', 'true', 'yes', 'on'].includes(String(process.env.E2E_SKIP_V03 || '').trim().toLowerCase());
+const onlyV04 = ['1', 'true', 'yes', 'on'].includes(String(process.env.E2E_V04_ONLY || '').trim().toLowerCase());
+const skipV04 = ['1', 'true', 'yes', 'on'].includes(String(process.env.E2E_SKIP_V04 || '').trim().toLowerCase());
 results.suites = {};
-if (!onlyV03) {
+if (!onlyV03 && !onlyV04) {
 
 /* ============================ SUITE 1 — Shell, nav, panels ============================ */
 console.log('\n[1/8] Shell, navigation, panels, theme & language');
@@ -1049,12 +1053,21 @@ results.suites.v02 = { passed: results.passed, failed: results.failed };
 }
 
 /* ============================ V0.3 — Visual LaTeX Engine suites ============================ */
-if (!skipV03) {
+if (!skipV03 && !onlyV04) {
   const passedBeforeV03 = results.passed;
   const failedBeforeV03 = results.failed;
   const { runV03Suites } = await import('./e2e-v03.mjs');
   await runV03Suites({ browser, check, freshContext, resetDemoViaSettings, serviceJson, readStore, goModule, SHOTS, BASE });
   results.suites.v03 = { passed: results.passed - passedBeforeV03, failed: results.failed - failedBeforeV03 };
+}
+
+/* ============================ V0.4 — AI Research Copilot suites ============================ */
+if (!skipV04 && !onlyV03) {
+  const passedBeforeV04 = results.passed;
+  const failedBeforeV04 = results.failed;
+  const { runV04Suites } = await import('./e2e-v04.mjs');
+  await runV04Suites({ browser, check, freshContext, resetDemoViaSettings, serviceJson, readStore, goModule, SHOTS, BASE, DATA_DIR: activeStack ? activeStack.dataDir : null });
+  results.suites.v04 = { passed: results.passed - passedBeforeV04, failed: results.failed - failedBeforeV04 };
 }
 }
 
@@ -1076,9 +1089,19 @@ async function runIsolatedRunner() {
   results.isolation = { mode: isolated ? 'isolated' : 'legacy', baseUrl: legacyBaseUrl || null, stackMode, distDir: distDirEnv || 'dist' };
   const onlyV03Run = ['1', 'true', 'yes', 'on'].includes(String(process.env.E2E_V03_ONLY || '').trim().toLowerCase());
   const skipV03Run = ['1', 'true', 'yes', 'on'].includes(String(process.env.E2E_SKIP_V03 || '').trim().toLowerCase());
+  const onlyV04Run = ['1', 'true', 'yes', 'on'].includes(String(process.env.E2E_V04_ONLY || '').trim().toLowerCase());
+  const skipV04Run = ['1', 'true', 'yes', 'on'].includes(String(process.env.E2E_SKIP_V04 || '').trim().toLowerCase());
   console.log('\n=== EasyTex E2E — ' + (isolated ? 'isolated temporary ' + stackMode + ' stack' : 'legacy E2E_BASE_URL') + ' ===');
   if (isolated) {
-    const suiteSelection = onlyV03Run ? 'V0.3 only (E2E_V03_ONLY=1)' : skipV03Run ? 'V0.2 only (E2E_SKIP_V03=1)' : 'V0.2 + V0.3';
+    const suiteSelection = onlyV04Run
+      ? 'V0.4 only (E2E_V04_ONLY=1)'
+      : onlyV03Run
+        ? 'V0.3 only (E2E_V03_ONLY=1)'
+        : skipV03Run
+          ? 'V0.2 only (E2E_SKIP_V03=1)'
+          : skipV04Run
+            ? 'V0.2 + V0.3 (E2E_SKIP_V04=1)'
+            : 'V0.2 + V0.3 + V0.4';
     console.log('Suites: ' + suiteSelection + '; preview source: ' + (stackMode === 'dev' ? 'live Vite dev server (src/)' : (distDirEnv || 'dist') + '/'));
   }
 
@@ -1115,6 +1138,7 @@ async function runIsolatedRunner() {
       return 1;
     }
     BASE = stack.baseUrl;
+    activeStack = stack;
   }
 
   const stackStartupMs = stack ? stack.timings.totalStartupMs || 0 : 0;
@@ -1180,10 +1204,11 @@ async function runIsolatedRunner() {
     try { fs.writeFileSync(path.join(SHOTS, 'report.json'), JSON.stringify(results, null, 2)); } catch (error) { console.error('[E2E] failed to write report.json: ' + error); }
     console.log('\n============================================');
     console.log('E2E RESULT: ' + results.passed + ' passed, ' + results.failed + ' failed');
-    if (results.suites && (results.suites.v02 || results.suites.v03)) {
+    if (results.suites && (results.suites.v02 || results.suites.v03 || results.suites.v04)) {
       const parts = [];
       if (results.suites.v02) parts.push('V0.2: ' + results.suites.v02.passed + ' passed, ' + results.suites.v02.failed + ' failed');
       if (results.suites.v03) parts.push('V0.3: ' + results.suites.v03.passed + ' passed, ' + results.suites.v03.failed + ' failed');
+      if (results.suites.v04) parts.push('V0.4: ' + results.suites.v04.passed + ' passed, ' + results.suites.v04.failed + ' failed');
       console.log('  ' + parts.join(' | '));
     }
     if (results.failures.length) { for (const f of results.failures) console.log('  - ' + f.name + ': ' + f.message.split('\n')[0]); }

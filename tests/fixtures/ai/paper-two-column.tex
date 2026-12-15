@@ -1,0 +1,134 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[a4paper,margin=0.72in]{geometry}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{fancyhdr}
+\usepackage{microtype}
+
+\pdfinfo{
+  /Title (Graph-Guided Retrieval for Scientific Writing)
+  /Author (Ada Lovelace and Alan Turing)
+  /Subject (EasyTex V0.4 literature fixture)
+  /Keywords (retrieval, reading order, knowledge base)
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small EasyTex Literature Fixture}
+\fancyhead[R]{\small Two-Column Reading Order Study}
+\fancyfoot[L]{\small Preprint draft}
+\fancyfoot[C]{\small\thepage}
+
+\title{\textbf{Graph-Guided Retrieval for Scientific Writing}}
+\author{Ada Lovelace \and Alan Turing}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+\thispagestyle{fancy}
+
+\begin{abstract}
+We present a local full-text knowledge base for scientific writing assistants. The system extracts reading-order text from two-column papers, removes running headers and footers, and indexes overlapping passages for retrieval. Experiments on a controlled fixture show that column-aware extraction improves phrase matching over naive content-stream order.
+\end{abstract}
+
+\section{Introduction}
+\label{sec:intro}
+Scientific writing assistants need reliable access to the papers that authors read. In this fixture the \mbox{\textbf{LEFTCOLUMN}} marker identifies the first column of the opening page, and every sentence that follows it is typeset before the right column begins. A local knowledge base must recover the reading order of a two-column paper before it can rank passages.
+
+We study a compact represen-\newline tation of the citation graph and a retrieval-\newline augmented generator that cites evidence from the knowledge base. The representation keeps passage identifiers, section labels, and page numbers together so that every answer can point back to the exact source text.
+
+Our contributions are threefold. First, we extract positioned text items from each page and recover the column order using the x-coordinate distribution. Second, we remove repeated running headers, footers, and page numbers near the page margins. Third, we rank overlapping passages with a BM25-style scorer and return verifiable snippets. The scorer builds on earlier retrieval work \cite{smith2023,chen2024}.
+
+The fixture is intentionally small and deterministic. It contains nine section headings, inline and displayed mathematics, a booktabs table with a caption, three bibliography entries, and running headers and footers on every page. These elements exercise the extraction pipeline without depending on external data sources or network services.
+
+A second reason to study reading order is that scientific writing is dense. Authors place definitions in the introduction, formal notation in the method section, and empirical evidence in the results section. When a retrieval system reads a page column by column, a query about a method can retrieve the exact passage that defines it, together with the page and section that give it context.
+
+The remaining paragraphs of the introduction add enough text to fill the left column completely. Filling the first column is important for the layout test, because the Related Work section must begin at the top of the second column rather than somewhere in the middle of the first one. The paragraph flow is controlled by the column width of the article class.
+
+Finally, we note that extraction must never invent content. When a PDF contains no extractable text, the pipeline reports that optical character recognition is required and stores no passages. This conservative policy keeps the knowledge base honest: a scanned page is marked as unreadable instead of being filled with guessed words.
+
+\section{Related Work}
+\label{sec:related}
+Prior work on document understanding \cite{wang2022} treats each page as a flat stream of text. In this fixture the \mbox{\textbf{RIGHTCOLUMN}} marker identifies the second column of the opening page, which must be read after the entire left column. Reading order recovery for academic PDFs usually combines layout analysis with heuristics.
+
+Some systems cluster text items into blocks and sort the blocks by geometric position. Others rely on the content stream and repair the order afterwards. Headers, footers, and page numbers are frequent sources of errors, because the same short line appears on every page and can be mistaken for a title or a section heading.
+
+A robust pipeline therefore separates three concerns. The first concern is geometry: text items carry coordinates from which lines and columns can be reconstructed. The second concern is repetition: running headers, footers, and page numbers repeat across pages and should be removed before indexing. The third concern is chunking: long passages must be split into overlapping windows that preserve section boundaries and page traceability.
+
+Passage retrieval adds another set of requirements. A search hit must cite the document, page, section, and an exact snippet that appears verbatim in the stored chunk. Users should be able to filter retrieval to a subset of documents in the current project, and the system must never read documents that belong to another project. These constraints are enforced by the project-scoped storage layout and by the citation verifier.
+
+The final paragraph of this section fills the right column so that the method section starts on the second page. A stable layout matters for the test suite: the fixture is compiled from source with pdfLaTeX, so the extracted text, the reading order, and the repeated header positions are reproducible across runs on the same TeX distribution.
+
+\section{Method}
+\label{sec:method}
+We model passage retrieval as a ranking problem over chunks extracted from a project-scoped literature library. Each chunk stores its text, page, section, and character offsets together with a content type. Given a query, the scorer combines term weights with phrase boost, title boost, and section boost.
+
+Formally, let $q$ denote the query and $d$ a chunk. The score is a weighted sum of a term-frequency component and a phrase component:
+\begin{equation}
+\label{eq:score}
+s(q, d) = \sum_{t \in q} \mathrm{idf}(t) \cdot \frac{f(t, d)\,(k_1 + 1)}{f(t, d) + k_1\,(1 - b + b\,|d| / \mathrm{avgdl})} + \gamma\,\phi(q, d),
+\end{equation}
+where $f(t, d)$ is the term frequency in the chunk, $|d|$ is the chunk length, and $\phi(q, d)$ rewards quoted phrases that appear verbatim. The parameters $k_1$ and $b$ follow standard BM25 defaults.
+
+\begin{table}[t]
+\centering
+\caption{Retrieval quality on the fixture corpus.}
+\label{tab:results}
+\begin{tabular}{lcc}
+\toprule
+Method & Recall & MRR \\
+\midrule
+Flat stream & 0.64 & 0.58 \\
+Column aware & 0.81 & 0.74 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Chunking targets passages of roughly seven hundred to eleven hundred characters with a small overlap. We split long paragraphs at sentence boundaries so that a chunk rarely ends in the middle of a sentence. Headings start new chunks, and the abstract is indexed as its own passage with the abstract content type.
+
+Running headers and footers are removed conservatively. A line is treated as a running header or footer only when it lies near the top or bottom margin, repeats on several pages, or is a pure page number. Removing only repeated marginal lines avoids deleting legitimate body text that happens to contain numbers or short phrases.
+
+Hyphenated words at line breaks are joined only when the suffix looks like a word fragment rather than a standalone word. For example, a word broken as \mbox{\emph{represen-} and} \emph{tation} is reconstructed, while a compound such as \emph{retrieval-augmented} keeps its hyphen. This conservative rule avoids corrupting technical terms while still repairing common line-break artifacts.
+
+\section{Experiments}
+\label{sec:experiments}
+The fixture is compiled with pdfLaTeX on a laptop-class machine. We compare a naive flat content stream with the column-aware reading order produced by our extractor. Recall and mean reciprocal rank are computed over a set of query and passage pairs written by hand for this fixture.
+
+For each query we record whether the target passage appears among the top results and at which rank. A hit is counted only when its snippet appears verbatim in the stored chunk text. This requirement prevents the evaluator from accepting snippets that were synthesized or paraphrased by the retrieval layer.
+
+We also verify that repeated headers, repeated footers, and page numbers never appear in the indexed text. Because the fixture prints the same header on every page and a page number at the bottom centre, any leakage would immediately show up in the extracted passages and in the phrase search results.
+
+\section{Results}
+\label{sec:results}
+The column-aware pipeline recovers the left column before the right column on every page, so the introduction is read before related work and the method before experiments. The flat stream interleaves lines from both columns on the opening page and produces passages that mix unrelated sentences.
+
+Phrase queries such as ``two-column reading order'' and ``running headers and footers'' return the intended passage at rank one. Quoted phrases receive an additional boost, and phrases that occur verbatim in a chunk are preferred over chunks that merely contain the same words far apart.
+
+The table reports recall and mean reciprocal rank for both pipelines. The column-aware extractor improves recall from 0.64 to 0.81 on the fixture queries, and mean reciprocal rank rises from 0.58 to 0.74. The gap is largest for queries whose answer sits in the right column of the opening page.
+
+\section{Discussion}
+\label{sec:discussion}
+The results show that reading order is a prerequisite for passage retrieval, not a cosmetic detail. When lines from two columns are interleaved, a chunk can contain half a sentence from the introduction and half a sentence from related work. Such chunks confuse both lexical matching and any downstream language model that reads the retrieved context.
+
+Our approach has limits. Column detection uses the x-coordinate distribution of text items and assumes a conventional two-column layout with a clear gutter. Pages with three columns, sidebars, or full-width tables may require a different strategy. The fixture only covers the common two-column academic layout.
+
+Headers and footers are removed only when they repeat or look like page numbers. A header that appears on a single page is kept, because the pipeline cannot distinguish it from a title or a section heading. This conservative choice may leave some noise, but it never removes body text on the basis of position alone.
+
+\section{Conclusion}
+\label{sec:conclusion}
+We described a local knowledge base that extracts reading-order text from two-column papers, removes repeated marginal lines, joins safe hyphenated line breaks, and ranks overlapping chunks with a BM25-style scorer. Every search hit is traceable to a page, a section, and an exact snippet.
+
+The implementation is deterministic and runs entirely on the local machine. Future work includes optical character recognition for scanned pages, layout detection for more than two columns, and cross-document retrieval with citation verification.
+
+\begin{thebibliography}{9}
+\bibitem{smith2023}
+A. Smith and B. Jones. Graph retrieval for scientific writing. In \emph{Proceedings of the Literature Workshop}, pages 1--12, 2023.
+
+\bibitem{chen2024}
+C. Chen, D. Park, and E. Rossi. Two-column reading order recovery. \emph{Journal of Document Analysis}, 2024.
+
+\bibitem{wang2022}
+F. Wang. Scanned document understanding. arXiv preprint, 2022.
+\end{thebibliography}
+
+\end{document}

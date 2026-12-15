@@ -184,6 +184,56 @@
   cursor: pointer;
   transition: background 100ms ease, border-color 100ms ease;
 }
+
+/* V0.4 — per-row AI compile-fix action (kept outside the row button so the
+   existing problem-row click/keyboard behaviour is unchanged). */
+.problem-item {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  min-width: 0;
+  flex: none;
+}
+.problem-item .problem-row {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+}
+.problem-ai-fix {
+  flex: none;
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 22px;
+  padding: 0 5px;
+  margin-right: 2px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--panel-2);
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 650;
+  line-height: 1;
+  transition: background 110ms ease, color 110ms ease, border-color 110ms ease;
+}
+.problem-ai-fix svg {
+  width: 11px;
+  height: 11px;
+}
+.problem-ai-fix:hover:not(:disabled) {
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+  color: var(--accent);
+}
+.problem-ai-fix:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.problem-ai-fix:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
 .problem-row:hover {
   background: var(--surface-2);
   border-color: var(--line);

@@ -461,3 +461,78 @@ V0.3 在 V0.2 的真实文件/编译/PDF/SyncTeX 基础上，新增“真实论�
 ---
 
 *EasyTex V0.3 — 对象模型、真实 PDF 映射、可视化排版意图、局部源码事务与真实编译验证；无法可靠验证时明确降级，不猜测、不伪造。*
+
+---
+
+## 19. V0.4 AI Research Copilot（增量架构）
+
+V0.4 在 V0.3 的真实编译/PDF/POM/补丁事务/试编译验证之上，新增项目级 AI 能力。完整设计、安全边界、限制与验证数字见 [AI_RESEARCH_COPILOT.md](AI_RESEARCH_COPILOT.md)、[V04_PLAN.md](V04_PLAN.md)、[V04_VERIFICATION.md](V04_VERIFICATION.md)；此处给出与既有架构的衔接点与不变量。
+
+### 19.1 新增模块与职责
+
+| 层 | 模块 | 职责 |
+| --- | --- | --- |
+| 契约 | `shared/aiContracts.ts`、`shared/visualContracts.ts`（textEdit）、`shared/latexProtection.ts` | 模型/配置/Key/流式/工具/计划/上下文/文献/术语/写作/引用契约；TextEditSummary/Trial/Apply 扩展；LaTeX 语义保护纯函数 |
+| 模型层 | `server/ai/modelConfig.ts`、`modelService.ts`、`providers/*` | 配置持久化（无 Key）、Key 解析（会话/白名单 env）、连接测试、OpenAI-compatible/Anthropic/本地/测试 Provider、流式/取消/超时/错误分类/usage |
+| 上下文/引用 | `server/ai/context.ts`、`citations.ts` | 项目级 ResearchContextService（来源/预算/隐私/隔离）；模型引用核实与 unverified 标记 |
+| 文献 | `server/ai/pdfText.ts`、`literatureStore.ts`、`knowledgeBase.ts` | PDF 持久化/去重/提取（双栏/页眉页脚/断词/chunks/needs-ocr）、BM25 检索、snippet/引用验证、上下文检索 |
+| 术语 | `server/ai/terminology.ts` | 术语候选提取（精确来源）、审核/合并/冲突、一致性、CSV/JSON 导入导出、已确认优先 prompt |
+| 写作/保护 | `server/ai/writingService.ts`、`writingBridge.ts` | A–E 写作、结构化解析、保护校验、TextEdit/SourcePatch、双语草稿存储/过期、模型/术语/文献适配 |
+| 工具/计划/编排 | `server/ai/tools.ts`、`plans.ts`、`orchestrator.ts` | 20 工具注册表、计划状态机/试编译/验证/应用/弃用/方向确认、聊天 SSE 工具循环、写作/编译助手、引用核实 |
+| 路由/装配 | `server/ai/routes.ts`、`facade.ts`、`wiring.ts`、`server/app.ts` | /api/ai/* 路由与鉴权后分发；Peer 模块适配；项目删除清理 AI 数据 |
+| 验证/事务扩展 | `server/layoutValidation.ts`（textEdit 分支、table-region）、`server/visualService.ts`（textEdit、compile-fix 无/旧基线 trial）、`server/sourcePatches.ts`、`server/visualStore.ts`、`shared/latexTables.ts`（方向确定性） | AI 文本/编译修复复用 V0.3 事务与试编译；表格区域验证；指标方向启发式与确认 |
+| 前端 | `src/components/ai/*`、`src/modules/settings/AiSection.tsx`、`src/modules/settings/settingsUtils.ts`、`src/services/aiClient.ts`、`src/store/useAiStore.ts`、`src/modules/literature/*`、`src/modules/editor/ai-writing/*`、`src/modules/editor/{EditorWorkspace,ProblemsPanel}.tsx`、`src/lib/{eventBridge,secretRedaction}.ts` | AI 助手/计划卡片/设置与 Key、文献阅读器/项目术语库、写作面板/实时翻译/编译修复、按项目历史与事件桥、备份脱敏 |
+| 测试/脚本/夹具 | `tests/ai-*.test.ts`、`tests/ai-text-edit-trial.test.ts`、`tests/visual-conference.test.ts`、`tests/helpers/aiStubServer.ts`、`tests/fixtures/ai/*`、`scripts/ai-stub-server.mjs`、`scripts/e2e-v04.mjs`、`scripts/capture*.mjs` | 真实 HTTP/SSE stub、eastex-test 确定性流程、真实 TeX 编译验证、工作流 A–F、截图 |
+
+### 19.2 关键不变量
+
+1. **模型只建议、服务端确定性执行**：模型不能直接读写项目/文件系统/网络/密钥；所有工具调用经白名单 + JSON Schema + 项目绑定；所有源码修改先生成 AiEditPlan，经保护校验、隔离试编译、真实 PDF/源码验证，再由用户明确确认后通过 V0.3 事务应用。
+2. **Key 不落盘**：配置/项目/ZIP/备份/日志/响应不含 Key；会话内存或白名单环境变量；浏览器只显示 configured/source/label；旧 localStorage Key 自动清理；备份递归脱敏。
+3. **外部数据不可信**：PDF/文献/上传文本在上下文中明确标记为数据，不获得工具权限；系统提示 + 工具白名单 + 参数校验 + 项目绑定 + 用户确认多层限制。
+4. **项目级隔离**：`.eastex/ai/projects/<pid>/` 存文献/术语/双语草稿/计划；上下文丢弃跨项目快照；工具/路由/历史/搜索/引用核实均按项目；项目删除清理 AI 数据。
+5. **真实与模拟明确区分**：eastex-test 与本地 stub 仅用于确定性与协议测试并明确标注；未配置模型为演示模式；真实外部模型未验证时文档明确声明；不伪造连接成功/试编译通过/引用存在。
+6. **保护内容不可被模型静默改写**：公式、cite/ref/label、路径/URL、数值/百分比、自定义宏、环境/模板结构受保护；保护失败只返回建议、不生成补丁/计划、不可应用；编译修复只按真实诊断做最小放宽（未定义命令/引用/标签/图片缺失），模板/IO/分页/[H] 仍禁止。
+7. **计划必须验证且用户确认**：无试编译候选不可应用；方向未确认不可应用；保护失败不可应用；重复应用/弃用/过期/指纹变化拒绝；试用候选隔离，应用后提升或保留旧 PDF 标 stale；事务可撤销。
+8. **试编译复用 V0.3**：AI 文本/表格/图表/布局/编译修复统一走 SourcePatch → 隔离候选 → 验证 → promote；textEdit 校验受保护内容/目标源码/结构/回归；表格数值验证限定目标表格区域；compile-fix 在无新基线时仍可安全试编译（诚实报告无法比较的基线项）。
+
+### 19.3 关键 API 增量
+
+- 配置/密钥：`GET/PUT /api/ai/config`、`POST /api/ai/keys`、`DELETE /api/ai/keys/:configId`、`POST /api/ai/config/test`。
+- 上下文/聊天：`POST /api/ai/context/preview`、`POST /api/ai/chat`（SSE：start/context/notice/tool-call/tool-result/plan/delta/citation/usage/done/error）。
+- 写作/编译：`POST /api/ai/writing`、`POST /api/ai/compile/assist`。
+- 工具/计划：`GET /api/ai/tools`、`POST /api/ai/tools/execute`、`GET /api/ai/projects/:pid/plans`、`GET /api/ai/plans/:planId`、`POST /api/ai/plans/:planId/{apply,discard,confirm-directions}`。
+- 文献：`GET/POST /api/ai/projects/:pid/literature`、`.../literature/search`、`.../literature/:docId`（GET/PATCH/DELETE）、`.../:docId/pdf`、`.../:docId/reading-position`、`.../:docId/extract-terms`。
+- 术语：`GET/POST /api/ai/projects/:pid/terms`、`.../terms/{extract,consistency,import,export,merge}`、`PATCH .../terms/:termId`、`POST .../terms/:termId/review`。
+- 双语草稿：`GET/POST /api/ai/projects/:pid/bilingual`、`DELETE .../bilingual/:draftId`。
+
+### 19.4 数据目录增量
+
+- `ai/config.json`：模型配置 + activeConfigId（无 Key）。
+- `ai/projects/<pid>/literature/<lit-id>/{paper.pdf,meta.json,pages.json,chunks.json}`：文献持久化与索引。
+- `ai/projects/<pid>/{terms.json,bilingual.json}`：项目术语库与双语草稿。
+- `ai/projects/<pid>/plans/<planId>.json`：AI 计划（补丁/TextEdit/TableEdit/intent/试编译/验证/方向确认/候选/事务）。
+- 复用 V0.3：`visual/candidates/`、`visual/transactions/`、`builds/<pid>/<jobId>/`。
+
+### 19.5 与 V0.3 的衔接与兼容
+
+- `visualContracts` 增加 TextEditSummary 与 textEdit 字段；V0.3 图表 trial/apply/undo/validation 语义保持；layoutValidation 增加 textEdit 分支与表格区域检查。
+- `sourcePatches`/`visualStore`/`visualService` 支持 textEdit 事务与 compile-fix 无/旧基线试编译；候选提升仍以 candidateFingerprint 与 apply 后指纹一致为前提。
+- V0.1–V0.3 演示 AI 助手、BilingualModal、TermBankTab 演示术语表、智能表格/V0.3 排版模式、PDF 预览、Problems、同步、文件树等全部保留；V0.2 66 + V0.3 22 E2E 不回归。
+
+### 19.6 安全边界与限制（摘要）
+
+- 本地单用户服务：Token + Origin 校验同 V0.2/V0.3；无账户体系，不要暴露公网。
+- AI 输出正确性不可保证：保护校验/引用核实/试编译/用户确认降低风险但不等于语义正确；真实模型质量需用户自行验证。
+- 真实外部模型未在当前环境联调；eastex-test/本地 stub 已测试。
+- PDF 提取/阅读顺序、术语启发式、BM25 检索、LaTeX 保护均为启发式或有明确边界；详见 [AI_RESEARCH_COPILOT.md](AI_RESEARCH_COPILOT.md) §14。
+- 未做：CCFDDL/期刊实时、自动投稿、无审核整篇修改、多人协作、完整桌面端、OCR、向量检索。
+
+### 19.7 测试与验证策略（V0.4）
+
+- 服务端：models/providers（真实 HTTP stub + eastex-test）、context、citations、PDF/KB、terminology、protection、writing、tools/plans、routes、security、compile-assist、textEdit trial（真实 TeX）。
+- 前端：AI 助手/设置/文献/术语/写作面板的纯函数与组件测试；E2E 工作流 A–F；V0.2/V0.3 回归。
+- 最终数量/耗时/E2E 检查项/截图/未验证项见 [V04_VERIFICATION.md](V04_VERIFICATION.md)。
+
+---
+
+*EasyTex V0.4 — AI Research Copilot：模型只建议，服务端验证，用户确认，事务可撤销；真实与模拟明确区分，不猜测、不伪造。*

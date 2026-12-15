@@ -18,6 +18,7 @@ import {
   Play,
   RotateCcw,
   ScrollText,
+  Sparkles,
   Type,
   XCircle,
   type LucideIcon,
@@ -45,6 +46,8 @@ export interface ProblemsPanelProps {
   onOpenDiagnostic: (diagnostic: LatexDiagnostic) => void;
   onCompile?: () => void;
   onShowLog?: () => void;
+  /** V0.4: open the AI writing panel in compile-fix mode for a diagnostic. */
+  onAiAssist?: (diagnostic: LatexDiagnostic, index: number) => void;
 }
 
 export type ProblemsFilter = 'all' | 'errors' | 'warnings';
@@ -85,7 +88,7 @@ function hasReliableLocation(diagnostic: LatexDiagnostic): boolean {
   );
 }
 
-export function ProblemsPanel({ diagnostics, compiling = false, onOpenDiagnostic, onCompile, onShowLog }: ProblemsPanelProps) {
+export function ProblemsPanel({ diagnostics, compiling = false, onOpenDiagnostic, onCompile, onShowLog, onAiAssist }: ProblemsPanelProps) {
   const { locale, t: translate } = useI18n();
   const [filter, setFilter] = useState<ProblemsFilter>('all');
   const items = diagnostics ?? [];
@@ -156,6 +159,23 @@ export function ProblemsPanel({ diagnostics, compiling = false, onOpenDiagnostic
             })}
           </div>
           <div className="problems-actions">
+            {onAiAssist && hasItems ? (
+              <Button
+                size="xs"
+                variant="secondary"
+                icon={Sparkles}
+                disabled={compiling}
+                onClick={() => {
+                  const targetIndex = Math.max(0, items.findIndex((item) => item.severity === 'error'));
+                  const target = items[targetIndex] ?? items[0];
+                  if (target) onAiAssist(target, items.indexOf(target));
+                }}
+                data-testid="problems-ai-assist"
+                title={t('diagnostics.aiAssistTitle', undefined, 'AI 修复：生成解释、最小修复与试编译，确认后才应用')}
+              >
+                {t('diagnostics.aiAssist', undefined, 'AI 修复')}
+              </Button>
+            ) : null}
             {onShowLog ? (
               <Button
                 size="xs"
@@ -241,6 +261,7 @@ export function ProblemsPanel({ diagnostics, compiling = false, onOpenDiagnostic
       ) : (
         <div data-testid="problems-list" className="problems-list" role="region" aria-label={t('diagnostics.listAria')}>
           {visible.map((diagnostic) => {
+            const diagnosticIndex = Math.max(0, items.indexOf(diagnostic));
             const mapped = hasReliableLocation(diagnostic);
             const CategoryIcon = CATEGORY_ICONS[diagnostic.category] ?? Info;
             const SeverityIcon = diagnostic.severity === 'error' ? XCircle : AlertTriangle;
@@ -261,6 +282,7 @@ export function ProblemsPanel({ diagnostics, compiling = false, onOpenDiagnostic
               ? t('diagnostics.rowAriaMapped', { severity: severityLabel, category: categoryLabel, message: messageText, file: file ?? '', line: line ?? '' })
               : t('diagnostics.rowAriaUnmapped', { severity: severityLabel, category: categoryLabel, message: messageText });
             return (
+              <div key={diagnostic.id} className="problem-item" data-testid={'problem-item-' + diagnostic.id}>
               <button
                 key={diagnostic.id}
                 type="button"
@@ -318,6 +340,25 @@ export function ProblemsPanel({ diagnostics, compiling = false, onOpenDiagnostic
                 </span>
                 <ChevronRight className="problem-chevron" aria-hidden="true" />
               </button>
+              {onAiAssist ? (
+                <button
+                  type="button"
+                  className="problem-ai-fix"
+                  data-testid={'problem-ai-fix-' + diagnosticIndex}
+                  data-diagnostic-id={diagnostic.id}
+                  title={t('diagnostics.aiAssistRowTitle', undefined, '让 AI 解释并修复这条诊断（先试编译，确认后才应用）')}
+                  aria-label={t('diagnostics.aiAssistRowAria', { message: diagnostic.message }, 'AI 修复此诊断')}
+                  disabled={compiling}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onAiAssist(diagnostic, diagnosticIndex);
+                  }}
+                >
+                  <Sparkles aria-hidden="true" />
+                  <span>AI</span>
+                </button>
+              ) : null}
+              </div>
             );
           })}
         </div>

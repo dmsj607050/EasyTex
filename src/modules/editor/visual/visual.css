@@ -61,6 +61,11 @@
   color: var(--accent) !important;
   border-color: var(--accent-line) !important;
 }
+.ed-ai-writing-btn.is-active {
+  background: var(--accent-soft) !important;
+  color: var(--accent) !important;
+  border-color: var(--accent-line) !important;
+}
 .ed-view-controls {
   display: flex;
   align-items: center;
