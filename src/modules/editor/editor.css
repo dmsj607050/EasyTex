@@ -155,6 +155,19 @@
 .ed-toolbar .ed-tb-label {
   display: inline;
 }
+.ed-toolbar-right {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.ed-view-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
 .ed-toolbar .ed-tb-kbd {
   height: 17px;
   min-width: 0;
@@ -182,7 +195,7 @@
     display: none;
   }
 }
-@container editor (max-width: 800px) {
+@container editor (max-width: 960px) {
   .ed-toolbar .ed-tb-kbd {
     display: none;
   }

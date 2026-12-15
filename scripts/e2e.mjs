@@ -1,11 +1,25 @@
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import path from 'node:path';
+import {
+  ROOT,
+  REPO_DATA_DIR,
+  startIsolatedStack,
+  snapshotDir,
+  finalizeIsolation,
+  summarizeSnapshot,
+  formatIsolationReport,
+  formatDuration,
+  isKeepEnabled,
+} from './e2e-stack.mjs';
 
-const BASE = process.env.E2E_BASE_URL || 'http://127.0.0.1:4173';
-const SHOTS = path.resolve('shots/e2e');
+process.chdir(ROOT);
+const SHOTS = path.join(ROOT, 'shots', 'e2e');
 fs.mkdirSync(SHOTS, { recursive: true });
 
+/** Base URL of the app under test; set by the runner before any suite runs. */
+let BASE = '';
+let browser = null;
 const results = { passed: 0, failed: 0, failures: [], startedAt: new Date().toISOString() };
 function assert(cond, msg) { if (!cond) throw new Error(msg); }
 function assertIncludes(text, needle, label) { if (!String(text).includes(needle)) throw new Error((label || 'text') + ' missing "' + needle + '" (got: ' + String(text).slice(0, 140).replace(/\n/g, ' | ') + ')'); }
@@ -70,7 +84,12 @@ const MODULES = [
   ['settings', 'settings-workspace'],
 ];
 
-const browser = await chromium.launch({ channel: 'msedge', headless: true });
+async function runSuites() {
+browser = await chromium.launch({ channel: 'msedge', headless: true });
+const onlyV03 = ['1', 'true', 'yes', 'on'].includes(String(process.env.E2E_V03_ONLY || '').trim().toLowerCase());
+const skipV03 = ['1', 'true', 'yes', 'on'].includes(String(process.env.E2E_SKIP_V03 || '').trim().toLowerCase());
+results.suites = {};
+if (!onlyV03) {
 
 /* ============================ SUITE 1 — Shell, nav, panels ============================ */
 console.log('\n[1/8] Shell, navigation, panels, theme & language');
@@ -1026,12 +1045,177 @@ console.log('\n[6/8] Persistence, AI bridge and panel state');
 /* ============================ SUITES 7–8 — V0.2 real filesystem & import ============================ */
 const { runV02Suites } = await import('./e2e-v02.mjs');
 await runV02Suites({ browser, check, freshContext, resetDemoViaSettings, serviceJson, readStore, goModule, SHOTS });
+results.suites.v02 = { passed: results.passed, failed: results.failed };
+}
 
-await browser.close();
-results.finishedAt = new Date().toISOString();
-fs.writeFileSync(path.join(SHOTS, 'report.json'), JSON.stringify(results, null, 2));
-console.log('\n============================================');
-console.log('E2E RESULT: ' + results.passed + ' passed, ' + results.failed + ' failed');
-if (results.failed) { for (const f of results.failures) console.log('  - ' + f.name + ': ' + f.message.split('\n')[0]); }
-console.log('Screenshots: ' + SHOTS);
-process.exit(results.failed ? 1 : 0);
+/* ============================ V0.3 — Visual LaTeX Engine suites ============================ */
+if (!skipV03) {
+  const passedBeforeV03 = results.passed;
+  const failedBeforeV03 = results.failed;
+  const { runV03Suites } = await import('./e2e-v03.mjs');
+  await runV03Suites({ browser, check, freshContext, resetDemoViaSettings, serviceJson, readStore, goModule, SHOTS, BASE });
+  results.suites.v03 = { passed: results.passed - passedBeforeV03, failed: results.failed - failedBeforeV03 };
+}
+}
+
+/* ============================ Runner — isolated temp stack or explicit E2E_BASE_URL ============================ */
+async function runIsolatedRunner() {
+  const runnerStartedAt = Date.now();
+  const keep = isKeepEnabled();
+  const legacyBaseUrl = (process.env.E2E_BASE_URL || '').trim().replace(/\/+$/, '');
+  const stackMode = String(process.env.EASYTEX_E2E_STACK_MODE || 'preview').trim().toLowerCase() || 'preview';
+  const distDirEnv = (process.env.EASYTEX_E2E_DIST_DIR || '').trim();
+  const isolated = !legacyBaseUrl;
+  let stack = null;
+  let beforeSnapshot = null;
+  let report = null;
+  let runError = null;
+  let verificationError = null;
+  let exitCode = 1;
+
+  results.isolation = { mode: isolated ? 'isolated' : 'legacy', baseUrl: legacyBaseUrl || null, stackMode, distDir: distDirEnv || 'dist' };
+  const onlyV03Run = ['1', 'true', 'yes', 'on'].includes(String(process.env.E2E_V03_ONLY || '').trim().toLowerCase());
+  const skipV03Run = ['1', 'true', 'yes', 'on'].includes(String(process.env.E2E_SKIP_V03 || '').trim().toLowerCase());
+  console.log('\n=== EasyTex E2E — ' + (isolated ? 'isolated temporary ' + stackMode + ' stack' : 'legacy E2E_BASE_URL') + ' ===');
+  if (isolated) {
+    const suiteSelection = onlyV03Run ? 'V0.3 only (E2E_V03_ONLY=1)' : skipV03Run ? 'V0.2 only (E2E_SKIP_V03=1)' : 'V0.2 + V0.3';
+    console.log('Suites: ' + suiteSelection + '; preview source: ' + (stackMode === 'dev' ? 'live Vite dev server (src/)' : (distDirEnv || 'dist') + '/'));
+  }
+
+  if (!isolated) {
+    BASE = legacyBaseUrl;
+    results.isolation.baseUrl = BASE;
+    console.log('E2E_BASE_URL is set -> using ' + BASE);
+    console.log('Legacy mode: no isolated stack is started; repo .eastex is NOT snapshotted/protected and reset-demo may modify it.');
+    console.log('Unset E2E_BASE_URL to run against a temporary data dir on dedicated ports.');
+  } else {
+    if (stackMode !== 'dev') {
+      const distIndex = distDirEnv ? path.resolve(ROOT, distDirEnv) : path.join(ROOT, 'dist');
+      if (!fs.existsSync(path.join(distIndex, 'index.html'))) {
+        throw new Error('dist/index.html is missing; run "npm run build" before the isolated E2E suite (or set EASYTEX_E2E_DIST_DIR to a draft build).');
+      }
+    }
+    beforeSnapshot = snapshotDir(REPO_DATA_DIR);
+    console.log('Repo data snapshot before: ' + summarizeSnapshot(beforeSnapshot));
+    try {
+      stack = await startIsolatedStack({ keep, build: false, requireSeedProjects: true, mode: stackMode, distDir: distDirEnv || undefined });
+    } catch (error) {
+      const message = String(error && error.message ? error.message : error);
+      results.isolation.stackStartError = message;
+      results.finishedAt = new Date().toISOString();
+      console.error('\n[E2E] failed to start isolated stack: ' + message);
+      const after = snapshotDir(REPO_DATA_DIR);
+      const changed = beforeSnapshot.fingerprint !== after.fingerprint;
+      results.isolation.repoDataUnchanged = !changed;
+      results.isolation.repoFingerprint = beforeSnapshot.fingerprint;
+      console.error('Repo data snapshot after failed startup: ' + summarizeSnapshot(after) + (changed ? ' [CHANGED]' : ' [unchanged]'));
+      // Do not clobber report.json from a previous completed run; keep startup failures separate.
+      try { fs.writeFileSync(path.join(SHOTS, 'report.startup-failed.json'), JSON.stringify(results, null, 2)); } catch { /* ignore */ }
+      console.error('Total elapsed: ' + formatDuration(Date.now() - runnerStartedAt));
+      return 1;
+    }
+    BASE = stack.baseUrl;
+  }
+
+  const stackStartupMs = stack ? stack.timings.totalStartupMs || 0 : 0;
+
+  try {
+    await runSuites();
+    exitCode = results.failed ? 1 : 0;
+  } catch (error) {
+    runError = error;
+    console.error('\n[E2E] runner error: ' + (error && error.stack ? error.stack : error));
+    exitCode = 1;
+  } finally {
+    try {
+      if (browser) {
+        await browser.close().catch(() => undefined);
+        browser = null;
+      }
+    } catch { /* ignore */ }
+    results.finishedAt = new Date().toISOString();
+    const elapsed = Date.now() - runnerStartedAt;
+
+    if (isolated && stack) {
+      try {
+        // Suite 8 ends by resetting the demo dataset, so a green run must have the 3 seed
+        // projects present in the temp data dir. If tests failed, only dir usage is required.
+        report = await finalizeIsolation({ stack, beforeSnapshot, requireSeedProjects: results.failed === 0 && !runError });
+        results.isolation = {
+          ...results.isolation,
+          mode: 'isolated',
+          stackMode: stack.mode,
+          distDir: stack.distDir,
+          url: stack.baseUrl,
+          webPort: stack.webPort,
+          servicePort: stack.servicePort,
+          tempDataDir: stack.dataDir,
+          tempRoot: stack.tempRoot,
+          stackStartupMs: Math.round(stackStartupMs),
+          startupTimingsMs: stack.timings,
+          tempDataUsed: report.used.ok,
+          projectDirs: report.used.projectDirs,
+          runtimePort: report.used.runtimePort,
+          tempCleaned: report.cleaned,
+          tempKept: report.kept,
+          portsReleased: report.stopState.portsReleased,
+          repoDataBefore: { exists: beforeSnapshot.exists, fileCount: beforeSnapshot.fileCount, fingerprint: beforeSnapshot.fingerprint },
+          repoDataAfter: { exists: report.afterSnapshot.exists, fileCount: report.afterSnapshot.fileCount, fingerprint: report.afterSnapshot.fingerprint },
+          repoDataUnchanged: report.changes.length === 0,
+          changes: report.changes,
+          problems: report.problems,
+        };
+        if (!report.ok) {
+          verificationError = new Error('Isolation verification failed:\n' + report.problems.map((p) => '  - ' + p).join('\n'));
+          exitCode = 1;
+        }
+      } catch (error) {
+        verificationError = error;
+        exitCode = 1;
+        console.error('[E2E] isolation finalization error: ' + (error && error.stack ? error.stack : error));
+      }
+    }
+
+    results.elapsedMs = elapsed;
+    try { fs.writeFileSync(path.join(SHOTS, 'report.json'), JSON.stringify(results, null, 2)); } catch (error) { console.error('[E2E] failed to write report.json: ' + error); }
+    console.log('\n============================================');
+    console.log('E2E RESULT: ' + results.passed + ' passed, ' + results.failed + ' failed');
+    if (results.suites && (results.suites.v02 || results.suites.v03)) {
+      const parts = [];
+      if (results.suites.v02) parts.push('V0.2: ' + results.suites.v02.passed + ' passed, ' + results.suites.v02.failed + ' failed');
+      if (results.suites.v03) parts.push('V0.3: ' + results.suites.v03.passed + ' passed, ' + results.suites.v03.failed + ' failed');
+      console.log('  ' + parts.join(' | '));
+    }
+    if (results.failures.length) { for (const f of results.failures) console.log('  - ' + f.name + ': ' + f.message.split('\n')[0]); }
+    console.log('Screenshots: ' + SHOTS);
+
+    if (isolated && stack && report) {
+      console.log('\n=== Isolation verification ===');
+      console.log(formatIsolationReport({ stack, beforeSnapshot, report }));
+      console.log('  repo .eastex unchanged: ' + (report.changes.length === 0 ? 'YES' : 'NO'));
+      if (report.kept) console.log('  temp dir kept (E2E_KEEP=1): ' + stack.tempRoot + ' (stack log: ' + stack.logPath + ')');
+      if (report.ok) {
+        console.log('ISOLATION RESULT: PASS — ' + (report.kept ? 'temp data used, temp dir KEPT by E2E_KEEP=1' : 'temp data used and cleaned') + '; repo .eastex untouched');
+      } else {
+        console.log('ISOLATION RESULT: FAIL\n' + report.problems.map((p) => '  - ' + p).join('\n'));
+      }
+    } else if (isolated && stack && !report) {
+      console.log('\nISOLATION RESULT: FAIL — isolation verification did not complete');
+    } else if (!isolated) {
+      console.log('\nIsolation: skipped (legacy E2E_BASE_URL mode: ' + BASE + ')');
+    }
+
+    if (runError) console.log('\nRunner error:\n' + (runError.stack || runError));
+    if (verificationError) console.log('\n' + verificationError.message);
+    console.log('\nTotal elapsed: ' + formatDuration(elapsed) + (stack ? ' (stack startup ' + formatDuration(stackStartupMs) + ')' : ''));
+  }
+
+  return exitCode;
+}
+
+runIsolatedRunner()
+  .then((code) => { process.exitCode = code; process.exit(code); })
+  .catch((error) => {
+    console.error('[E2E] fatal runner failure: ' + (error && error.stack ? error.stack : error));
+    process.exit(1);
+  });

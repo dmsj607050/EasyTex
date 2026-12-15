@@ -1,0 +1,70 @@
+{
+  "passed": 88,
+  "failed": 0,
+  "failures": [],
+  "startedAt": "2026-12-15T03:28:14.955Z",
+  "isolation": {
+    "mode": "isolated",
+    "baseUrl": null,
+    "stackMode": "preview",
+    "distDir": "B:\\EasyTex\\dist",
+    "url": "http://127.0.0.1:4183",
+    "webPort": 4183,
+    "servicePort": 4327,
+    "tempDataDir": "C:\\Users\\cgs\\AppData\\Local\\Temp\\eastex-e2e-QNir7F\\.eastex",
+    "tempRoot": "C:\\Users\\cgs\\AppData\\Local\\Temp\\eastex-e2e-QNir7F",
+    "stackStartupMs": 3940,
+    "startupTimingsMs": {
+      "rootMs": 1575,
+      "authMs": 1587,
+      "healthMs": 1594,
+      "envMs": 2345,
+      "envTotalMs": 3939,
+      "totalStartupMs": 3940
+    },
+    "tempDataUsed": true,
+    "projectDirs": [
+      "proj-07ycmgmx4",
+      "proj-1bd3iodmy",
+      "proj-4cbziu192",
+      "proj-6sjw3ags9",
+      "proj-7hg1epzsy",
+      "proj-fd9tbo4b4",
+      "proj-flheh6ist",
+      "proj-g9sqim8ei",
+      "proj-geoanchor",
+      "proj-lumina",
+      "proj-p2epufom7",
+      "proj-sketchmesh"
+    ],
+    "runtimePort": 4327,
+    "tempCleaned": true,
+    "tempKept": false,
+    "portsReleased": true,
+    "repoDataBefore": {
+      "exists": true,
+      "fileCount": 13,
+      "fingerprint": "d904035bd81d1a6d00edc3054fbcb9e1ef4c6105466fc1ee631fb738b468d947"
+    },
+    "repoDataAfter": {
+      "exists": true,
+      "fileCount": 13,
+      "fingerprint": "d904035bd81d1a6d00edc3054fbcb9e1ef4c6105466fc1ee631fb738b468d947"
+    },
+    "repoDataUnchanged": true,
+    "changes": [],
+    "problems": []
+  },
+  "suites": {
+    "v02": {
+      "passed": 66,
+      "failed": 0
+    },
+    "v03": {
+      "passed": 22,
+      "failed": 0
+    }
+  },
+  "finishedAt": "2026-12-15T03:37:38.802Z",
+  "elapsedMs": 563846
+}

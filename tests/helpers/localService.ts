@@ -233,7 +233,26 @@ export async function importFixtureProject(
   if (result.skipped.length > 0) {
     throw new Error('Unexpected skipped files importing ' + projectId + ': ' + JSON.stringify(result.skipped));
   }
+  // Importing through the real API marks a project untrusted. Fixture projects in
+  // this suite are synthetic trusted inputs (passing trust:'trusted'), so record
+  // the server-side trust metadata explicitly. Tests for the untrusted path use
+  // importFiles directly or reset trust via setProjectTrust.
+  await setProjectTrust(ts, projectId, 'trusted', 'created');
   return result;
+}
+
+/** Server-authoritative trust metadata helper (V0.3). */
+export async function setProjectTrust(
+  ts: TestService,
+  projectId: string,
+  trust: 'trusted' | 'untrusted',
+  origin?: 'seed' | 'created' | 'template' | 'imported',
+): Promise<void> {
+  const res = await apiJson(ts, '/api/fs/projects/' + encodeURIComponent(projectId) + '/trust', {
+    method: 'POST',
+    body: { trust, ...(origin ? { origin } : {}) },
+  });
+  if (res.status !== 200) throw new Error('setProjectTrust failed: HTTP ' + res.status + ' ' + JSON.stringify(res.body));
 }
 
 export async function listProjectFiles(

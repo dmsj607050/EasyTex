@@ -8,9 +8,12 @@ import {
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
 } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
+  Ban,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -18,10 +21,15 @@ import {
   Download,
   FileCheck2,
   FileText,
+  FlaskConical,
+  GripVertical,
+  Info,
+  LayoutTemplate,
   LoaderCircle,
   Maximize2,
   Minus,
   MousePointerClick,
+  MousePointer2,
   MoveHorizontal,
   Plus,
   RefreshCw,
@@ -41,6 +49,15 @@ import {
 import { toastError, toastSuccess } from '@/store/useToastStore';
 import { cn } from '@/lib/cn';
 import { clamp } from '@/lib/format';
+import type {
+  Confidence,
+  DocumentObjectMap,
+  LayoutAnchorRef,
+  MappedAnchor,
+  MappedFloatGeometry,
+  PdfRect,
+  TemplateProfile,
+} from '@shared/visualContracts';
 import { pdfjsLib } from './pdfjsSetup';
 import type {
   PageViewport,
@@ -53,6 +70,7 @@ import type {
   RenderTask,
 } from './pdfjsSetup';
 import './realPdf.css';
+import './layoutOverlay.css';
 
 /* ============================================================
  * Real PDF.js preview — replaces the demo preview once a real
@@ -80,6 +98,53 @@ export interface PdfSyncTarget {
   nonce: number;
 }
 
+export type PdfInteractionMode = 'browse' | 'sync' | 'layout';
+
+export interface PdfLayoutDropTarget {
+  kind: 'page-top' | 'page-bottom' | 'paragraph' | 'section';
+  page: number;
+  anchor?: LayoutAnchorRef;
+  column: 'auto' | 'single' | 'double';
+}
+
+/**
+ * Emitted only for valid (non-blocked) drops. Coordinates are PDF points
+ * (1/72 in) with the origin at the TOP-LEFT of the target page.
+ */
+export interface PdfLayoutDrop {
+  objectId: string;
+  page: number;
+  x: number;
+  y: number;
+  column: 'single' | 'double';
+  target: PdfLayoutDropTarget;
+  zoneLabel: string;
+  blockedReason?: string;
+}
+
+export interface PdfLayoutBlockedInfo {
+  objectId: string;
+  objectLabel?: string;
+  page: number;
+  zoneLabel: string;
+  reason: string;
+  drop: PdfLayoutDrop;
+}
+
+export interface PdfLayoutConfig {
+  map: DocumentObjectMap | null;
+  selectedObjectId: string | null;
+  template?: TemplateProfile | null;
+  busy?: boolean;
+  onSelectObject: (id: string | null) => void;
+  onExitEdit: () => void;
+  onLayoutDrop: (drop: PdfLayoutDrop) => void;
+  /** Optional extra notification for blocked drops (local hint is always shown). */
+  onLayoutBlocked?: (info: PdfLayoutBlockedInfo) => void;
+}
+
+export type RealPdfLayoutConfig = PdfLayoutConfig;
+
 export interface RealPdfPreviewProps {
   projectId: string;
   /** Last successful compile job id. */
@@ -92,6 +157,13 @@ export interface RealPdfPreviewProps {
   syncTarget?: PdfSyncTarget | null;
   onReverseSync?: (page: number, x: number, y: number) => void;
   reverseBusy?: boolean;
+  /** Controlled interaction mode; omitted = internal state starting in 'browse'. */
+  interactionMode?: PdfInteractionMode;
+  onInteractionModeChange?: (mode: PdfInteractionMode) => void;
+  /** True when this PDF is a trial/candidate build (shows candidate badge, data-pdf-kind="candidate"). */
+  candidate?: boolean;
+  /** Layout edit configuration (object map, selection, drop callbacks). */
+  layout?: PdfLayoutConfig | null;
   className?: string;
 }
 
@@ -121,6 +193,12 @@ const FALLBACK_PAGE_WIDTH = 595.28;
 const FALLBACK_PAGE_HEIGHT = 841.89;
 
 const PROBE_RATIO = 0.44; // page under the 44% viewport line is "current"
+
+const DRAG_THRESHOLD_PX = 6;
+const TOP_BAND_RATIO = 0.18;
+const BOTTOM_BAND_RATIO = 0.18;
+const ANCHOR_BAND_HIT_PT = 24;
+const BLOCKED_NOTICE_MS = 4500;
 
 /* ----------------------------- types ----------------------------- */
 
@@ -452,6 +530,647 @@ function safeFileName(projectId: string): string {
 }
 
 /* ============================================================
+ * V0.3 — layout edit mode helpers (object map / drop zones)
+ * ============================================================ */
+
+type Translate = (key: string, vars?: Record<string, string | number>) => string;
+
+type BlockCode = 'star' | 'placement-top' | 'placement-bottom' | 'anchor-move';
+
+interface LayoutGeometry {
+  pageWidth: number;
+  pageHeight: number;
+  textLeft: number;
+  textRight: number;
+  textTop: number;
+  textBottom: number;
+  columns: 1 | 2;
+  colLeft: { x: number; width: number };
+  colRight: { x: number; width: number };
+  centerX: number;
+  doubleHalf: number;
+  gutter: number;
+  topBand: number;
+  bottomBand: number;
+  anchorBand: number;
+}
+
+interface LayoutObjectView {
+  objectId: string;
+  type: 'figure' | 'table';
+  typeName: 'Figure' | 'Table';
+  number: number;
+  label?: string;
+  chipTitle: string;
+  confidence: Confidence;
+  confidenceLabel: string;
+  confidencePercent: number | null;
+  low: boolean;
+  ambiguous: boolean;
+  page: number;
+  rect: PdfRect;
+  column: 'single' | 'double' | 'unknown';
+  placement: string;
+  method: string;
+  envName: string;
+  captionPreview: string;
+  sourceFile: string;
+  sourceLine: number;
+}
+
+interface LayoutUnmappedView {
+  objectId: string;
+  chipTitle: string;
+  typeName: 'Figure' | 'Table';
+  number: number;
+  label?: string;
+}
+
+interface LayoutViews {
+  renderable: LayoutObjectView[];
+  unmapped: LayoutUnmappedView[];
+  byPage: Map<number, LayoutObjectView[]>;
+}
+
+type DropZoneKind = 'page-top' | 'page-bottom' | 'column-left' | 'column-right' | 'column-single' | 'double' | 'anchor';
+
+interface DropZoneSpec {
+  id: string;
+  key: string;
+  testid: string;
+  kind: DropZoneKind;
+  column: 'single' | 'double' | 'any';
+  columnSide?: 'left' | 'right';
+  anchorId?: string;
+  rect: PdfRect;
+  label: string;
+  blocked: boolean;
+  blockedCode?: BlockCode;
+}
+
+interface DropResolution {
+  page: number;
+  xPt: number;
+  yPt: number;
+  column: 'single' | 'double';
+  columnSide: 'left' | 'right' | null;
+  columns: 1 | 2;
+  targetKind: 'page-top' | 'page-bottom' | 'paragraph' | 'section';
+  anchor?: LayoutAnchorRef;
+  anchorId?: string;
+  position?: 'before' | 'after';
+  zoneLabel: string;
+  zoneKey: string;
+  blocked: boolean;
+  blockedCode?: BlockCode;
+  blockedReason?: string;
+}
+
+interface PointerSession {
+  objectId: string;
+  page: number;
+  pointerId: number;
+  startX: number;
+  startY: number;
+  moved: boolean;
+  element: HTMLElement | null;
+}
+
+interface DragState {
+  objectId: string;
+  page: number;
+  insidePage: boolean;
+  clientX: number;
+  clientY: number;
+  drop: DropResolution | null;
+}
+
+interface HoverTipState {
+  objectId: string;
+  left: number;
+  top: number;
+  placement: 'right' | 'left' | 'above' | 'below';
+}
+
+interface BlockedNotice {
+  objectId: string;
+  objectLabel: string;
+  page: number;
+  zoneLabel: string;
+  columnLabel: string;
+  reason: string;
+  code: string;
+  message: string;
+}
+
+function round2(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+function resolveLayoutGeometry(map: DocumentObjectMap | null, pageDim: PageDim | null | undefined): LayoutGeometry {
+  const pageWidth = Math.max(
+    24,
+    (pageDim && Number.isFinite(pageDim.rawWidth) && pageDim.rawWidth > 0 ? pageDim.rawWidth : 0) ||
+      (map?.layout && Number.isFinite(map.layout.pageWidth) && map.layout.pageWidth > 0 ? map.layout.pageWidth : 0) ||
+      (pageDim && Number.isFinite(pageDim.width) && pageDim.width > 0 ? pageDim.width : 0) ||
+      FALLBACK_PAGE_WIDTH,
+  );
+  const pageHeight = Math.max(
+    24,
+    (pageDim && Number.isFinite(pageDim.rawHeight) && pageDim.rawHeight > 0 ? pageDim.rawHeight : 0) ||
+      (map?.layout && Number.isFinite(map.layout.pageHeight) && map.layout.pageHeight > 0 ? map.layout.pageHeight : 0) ||
+      (pageDim && Number.isFinite(pageDim.height) && pageDim.height > 0 ? pageDim.height : 0) ||
+      FALLBACK_PAGE_HEIGHT,
+  );
+  const l = map?.layout ?? null;
+  let textLeft = l && Number.isFinite(l.textLeft) ? l.textLeft : pageWidth * 0.12;
+  let textRight = l && Number.isFinite(l.textRight) ? l.textRight : pageWidth * 0.88;
+  let textTop = l && Number.isFinite(l.textTop) ? l.textTop : pageHeight * 0.09;
+  let textBottom = l && Number.isFinite(l.textBottom) ? l.textBottom : pageHeight * 0.91;
+  textLeft = clamp(textLeft, 0, Math.max(0, pageWidth - 24));
+  textRight = clamp(textRight, textLeft + 24, pageWidth);
+  textTop = clamp(textTop, 0, Math.max(0, pageHeight - 32));
+  textBottom = clamp(textBottom, textTop + 32, pageHeight);
+  const textW = Math.max(24, textRight - textLeft);
+  const textH = Math.max(32, textBottom - textTop);
+  const columns: 1 | 2 = l?.columns === 2 || l?.pageLayout === 'two-column' ? 2 : 1;
+  const gutter = columns === 2 ? clamp(Number.isFinite(l?.gutter) ? (l?.gutter as number) : textW * 0.035, 4, textW * 0.14) : 0;
+  let colLeft: { x: number; width: number };
+  let colRight: { x: number; width: number };
+  if (columns === 2) {
+    const bounds = l?.columnBounds;
+    const boundsValid =
+      Array.isArray(bounds) &&
+      bounds.length >= 2 &&
+      bounds.every((b) => b && Number.isFinite(b.x) && Number.isFinite(b.width) && b.width > 8);
+    if (boundsValid && bounds) {
+      colLeft = {
+        x: clamp(bounds[0].x, textLeft, textRight - 16),
+        width: clamp(bounds[0].width, 8, textW),
+      };
+      colRight = {
+        x: clamp(bounds[1].x, textLeft, textRight - 16),
+        width: clamp(bounds[1].width, 8, textW),
+      };
+    } else {
+      const cw = Math.max(8, (textW - gutter) / 2);
+      colLeft = { x: textLeft, width: cw };
+      colRight = { x: textLeft + cw + gutter, width: cw };
+    }
+    colLeft.width = Math.max(8, Math.min(colLeft.width, textRight - colLeft.x));
+    colRight.width = Math.max(8, Math.min(colRight.width, textRight - colRight.x));
+  } else {
+    colLeft = { x: textLeft, width: textW };
+    colRight = colLeft;
+  }
+  const centerX = (textLeft + textRight) / 2;
+  const doubleHalf = columns === 2 ? Math.max(gutter / 2 + 12, textW * 0.085) : 0;
+  return {
+    pageWidth,
+    pageHeight,
+    textLeft,
+    textRight,
+    textTop,
+    textBottom,
+    columns,
+    colLeft,
+    colRight,
+    centerX,
+    doubleHalf,
+    gutter,
+    topBand: textH * TOP_BAND_RATIO,
+    bottomBand: textH * BOTTOM_BAND_RATIO,
+    anchorBand: Math.max(10, Math.min(20, textH * 0.028)),
+  };
+}
+
+function anchorTargetKind(kind: MappedAnchor['kind']): 'section' | 'paragraph' {
+  return kind === 'paragraph' ? 'paragraph' : 'section';
+}
+
+function anchorRefOf(anchor: MappedAnchor, position: 'before' | 'after'): LayoutAnchorRef {
+  return {
+    kind: anchorTargetKind(anchor.kind),
+    id: anchor.id,
+    file: anchor.file,
+    line: anchor.line,
+    position,
+  };
+}
+
+function anchorBaseLabel(anchor: MappedAnchor, tr: Translate): string {
+  if (anchor.kind === 'paragraph') {
+    return anchor.title
+      ? tr('pdfPreview.layout.zone.paragraphTitle', { title: anchor.title })
+      : tr('pdfPreview.layout.zone.paragraph', { line: anchor.line });
+  }
+  return anchor.title
+    ? tr('pdfPreview.layout.zone.section', { title: anchor.title })
+    : tr('pdfPreview.layout.zone.sectionUntitled');
+}
+
+function anchorsOnPage(map: DocumentObjectMap | null, page: number): MappedAnchor[] {
+  if (!map || !Array.isArray(map.anchors)) return [];
+  return map.anchors
+    .filter(
+      (anchor) =>
+        anchor &&
+        anchor.page === page &&
+        (anchor.kind === 'section' || anchor.kind === 'subsection' || anchor.kind === 'paragraph'),
+    )
+    .slice()
+    .sort((a, b) => a.y - b.y || a.x - b.x || String(a.id).localeCompare(String(b.id)));
+}
+
+function placementTokenAllowed(template: TemplateProfile | null | undefined, token: 't' | 'b'): boolean {
+  if (!template) return true;
+  if (template.allowPlacementChange === false) return false;
+  const list = Array.isArray(template.allowedPlacements) ? template.allowedPlacements : [];
+  if (list.length === 0) return false;
+  return list.some((entry) => typeof entry === 'string' && entry.toLowerCase().includes(token));
+}
+
+function anchorMoveAllowed(template: TemplateProfile | null | undefined): boolean {
+  return !template || template.allowAnchorMove !== false;
+}
+
+function doubleAllowed(template: TemplateProfile | null | undefined): boolean {
+  return !template || template.allowStar !== false;
+}
+
+function evaluateDropBlock(
+  template: TemplateProfile | null | undefined,
+  targetKind: 'page-top' | 'page-bottom' | 'paragraph' | 'section',
+  column: 'single' | 'double',
+): BlockCode | null {
+  if (column === 'double' && !doubleAllowed(template)) return 'star';
+  if (targetKind === 'page-top' && !placementTokenAllowed(template, 't')) return 'placement-top';
+  if (targetKind === 'page-bottom' && !placementTokenAllowed(template, 'b')) return 'placement-bottom';
+  if ((targetKind === 'paragraph' || targetKind === 'section') && !anchorMoveAllowed(template)) return 'anchor-move';
+  return null;
+}
+
+function blockCodeReason(code: BlockCode, tr: Translate): string {
+  switch (code) {
+    case 'star':
+      return tr('pdfPreview.layout.blocked.star');
+    case 'placement-top':
+      return tr('pdfPreview.layout.blocked.placementTop');
+    case 'placement-bottom':
+      return tr('pdfPreview.layout.blocked.placementBottom');
+    default:
+      return tr('pdfPreview.layout.blocked.anchorMove');
+  }
+}
+
+function columnTextFor(
+  column: 'single' | 'double',
+  side: 'left' | 'right' | null,
+  columns: 1 | 2,
+  tr: Translate,
+): string {
+  if (column === 'double') return tr('pdfPreview.layout.zone.columnDouble');
+  if (columns === 2) return side === 'right' ? tr('pdfPreview.layout.zone.columnRight') : tr('pdfPreview.layout.zone.columnLeft');
+  return tr('pdfPreview.layout.zone.columnSingle');
+}
+
+function buildLayoutViews(map: DocumentObjectMap | null, tr: Translate): LayoutViews {
+  const renderable: LayoutObjectView[] = [];
+  const unmapped: LayoutUnmappedView[] = [];
+  const byPage = new Map<number, LayoutObjectView[]>();
+  if (!map || !Array.isArray(map.objects)) return { renderable, unmapped, byPage };
+
+  const ordinals = new Map<string, number>();
+  const typeOrder: Record<'figure' | 'table', MappedFloatGeometry[]> = { figure: [], table: [] };
+  for (const obj of map.objects) {
+    if (!obj) continue;
+    if (obj.type === 'figure') typeOrder.figure.push(obj);
+    else if (obj.type === 'table') typeOrder.table.push(obj);
+  }
+  (['figure', 'table'] as const).forEach((type) => {
+    typeOrder[type]
+      .slice()
+      .sort(
+        (a, b) =>
+          (a.sourceRange?.start ?? 0) - (b.sourceRange?.start ?? 0) ||
+          String(a.sourceFile || '').localeCompare(String(b.sourceFile || '')) ||
+          String(a.objectId).localeCompare(String(b.objectId)),
+      )
+      .forEach((obj, index) => {
+        ordinals.set(obj.objectId, index + 1);
+      });
+  });
+
+  map.objects.forEach((obj, index) => {
+    if (!obj) return;
+    const typeName: 'Figure' | 'Table' = obj.type === 'table' ? 'Table' : 'Figure';
+    const number = ordinals.get(obj.objectId) ?? index + 1;
+    const label = typeof obj.label === 'string' && obj.label.trim() ? obj.label.trim() : undefined;
+    const chipTitle = typeName + ' ' + number + (label ? ' · ' + label : '');
+    const rect = obj.rect;
+    const valid =
+      obj.mapped === true &&
+      Boolean(rect) &&
+      Number.isFinite(rect?.x) &&
+      Number.isFinite(rect?.y) &&
+      Number.isFinite(rect?.width) &&
+      Number.isFinite(rect?.height) &&
+      rect.width >= 1 &&
+      rect.height >= 1 &&
+      Number.isFinite(obj.page) &&
+      obj.page >= 1;
+    if (!valid) {
+      unmapped.push({ objectId: obj.objectId, chipTitle, typeName, number, label });
+      return;
+    }
+    const ambiguous = obj.ambiguous === true;
+    const confidence: Confidence =
+      obj.confidence === 'high' || obj.confidence === 'medium' || obj.confidence === 'low' ? obj.confidence : 'low';
+    const low = confidence === 'low' || ambiguous;
+    const confidenceLabel =
+      confidence === 'high'
+        ? tr('pdfPreview.layout.conf.high')
+        : confidence === 'medium'
+          ? tr('pdfPreview.layout.conf.medium')
+          : tr('pdfPreview.layout.conf.low');
+    const scoreRaw =
+      typeof obj.confidenceScore === 'number' && Number.isFinite(obj.confidenceScore) ? obj.confidenceScore : null;
+    const confidencePercent =
+      scoreRaw === null ? null : clamp(Math.round(scoreRaw <= 1 ? scoreRaw * 100 : scoreRaw), 0, 100);
+    const view: LayoutObjectView = {
+      objectId: obj.objectId,
+      type: obj.type,
+      typeName,
+      number,
+      label,
+      chipTitle,
+      confidence,
+      confidenceLabel,
+      confidencePercent,
+      low,
+      ambiguous,
+      page: Math.round(obj.page),
+      rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+      column: obj.column === 'single' || obj.column === 'double' ? obj.column : 'unknown',
+      placement: obj.placement ?? obj.placementRaw ?? '',
+      method: obj.method || '',
+      envName: obj.envName || '',
+      captionPreview: (obj.captionText || '').replace(/s+/g, ' ').trim().slice(0, 140),
+      sourceFile: obj.sourceFile || '',
+      sourceLine: obj.sourceRange?.startLine ?? 0,
+    };
+    renderable.push(view);
+    const list = byPage.get(view.page);
+    if (list) list.push(view);
+    else byPage.set(view.page, [view]);
+  });
+
+  return { renderable, unmapped, byPage };
+}
+
+function buildDropZones(
+  map: DocumentObjectMap,
+  template: TemplateProfile | null | undefined,
+  page: number,
+  dim: PageDim | null | undefined,
+  tr: Translate,
+): DropZoneSpec[] {
+  const geom = resolveLayoutGeometry(map, dim);
+  const anchors = anchorsOnPage(map, page);
+  const zones: DropZoneSpec[] = [];
+  const textW = geom.textRight - geom.textLeft;
+  const middleTop = geom.textTop + geom.topBand;
+  const middleBottom = geom.textBottom - geom.bottomBand;
+  const middleH = Math.max(8, middleBottom - middleTop);
+  const topBlockedCode = placementTokenAllowed(template, 't') ? null : 'placement-top';
+  const bottomBlockedCode = placementTokenAllowed(template, 'b') ? null : 'placement-bottom';
+  const starBlockedCode = doubleAllowed(template) ? null : 'star';
+  const anchorBlockedCode = anchorMoveAllowed(template) ? null : 'anchor-move';
+  // Middle-area drops resolve to anchors when the page has anchors; otherwise they
+  // fall back to the page-top/page-bottom placement. Mirror that in the column zones.
+  const columnBlockedCode: BlockCode | null =
+    anchors.length > 0
+      ? anchorBlockedCode
+      : topBlockedCode && bottomBlockedCode
+        ? 'placement-top'
+        : null;
+
+  if (geom.columns === 2) {
+    zones.push({
+      id: 'column-left',
+      key: 'column-left',
+      testid: 'pdf-drop-zone-column',
+      kind: 'column-left',
+      column: 'single',
+      columnSide: 'left',
+      rect: { x: geom.colLeft.x, y: middleTop, width: geom.colLeft.width, height: middleH },
+      label: tr('pdfPreview.layout.zone.columnLeft'),
+      blocked: Boolean(columnBlockedCode),
+      blockedCode: columnBlockedCode ?? undefined,
+    });
+    zones.push({
+      id: 'column-right',
+      key: 'column-right',
+      testid: 'pdf-drop-zone-column',
+      kind: 'column-right',
+      column: 'single',
+      columnSide: 'right',
+      rect: { x: geom.colRight.x, y: middleTop, width: geom.colRight.width, height: middleH },
+      label: tr('pdfPreview.layout.zone.columnRight'),
+      blocked: Boolean(columnBlockedCode),
+      blockedCode: columnBlockedCode ?? undefined,
+    });
+    const left = Math.max(geom.textLeft, geom.centerX - geom.doubleHalf);
+    const right = Math.min(geom.textRight, geom.centerX + geom.doubleHalf);
+    zones.push({
+      id: 'double',
+      key: 'double',
+      testid: 'pdf-drop-zone-double',
+      kind: 'double',
+      column: 'double',
+      rect: { x: left, y: geom.textTop, width: Math.max(8, right - left), height: geom.textBottom - geom.textTop },
+      label: tr('pdfPreview.layout.zone.columnDouble'),
+      blocked: Boolean(starBlockedCode),
+      blockedCode: starBlockedCode ?? undefined,
+    });
+  } else {
+    zones.push({
+      id: 'column-single',
+      key: 'column-single',
+      testid: 'pdf-drop-zone-column',
+      kind: 'column-single',
+      column: 'single',
+      rect: { x: geom.colLeft.x, y: middleTop, width: geom.colLeft.width, height: middleH },
+      label: tr('pdfPreview.layout.zone.columnSingle'),
+      blocked: Boolean(columnBlockedCode),
+      blockedCode: columnBlockedCode ?? undefined,
+    });
+  }
+
+  for (const anchor of anchors) {
+    const y0 = clamp(anchor.y, geom.textTop, Math.max(geom.textTop, geom.textBottom - geom.anchorBand));
+    zones.push({
+      id: 'anchor-' + anchor.id,
+      key: 'anchor-' + anchor.id,
+      testid: 'pdf-drop-zone-anchor-' + anchor.id,
+      kind: 'anchor',
+      column: 'any',
+      anchorId: anchor.id,
+      rect: { x: geom.textLeft, y: y0, width: textW, height: geom.anchorBand },
+      label: anchorBaseLabel(anchor, tr),
+      blocked: Boolean(anchorBlockedCode),
+      blockedCode: anchorBlockedCode ?? undefined,
+    });
+  }
+
+  zones.push({
+    id: 'page-top',
+    key: 'page-top',
+    testid: 'pdf-drop-zone-page-top',
+    kind: 'page-top',
+    column: 'any',
+    rect: { x: geom.textLeft, y: geom.textTop, width: textW, height: geom.topBand },
+    label: tr('pdfPreview.layout.zone.pageTop'),
+    blocked: Boolean(topBlockedCode),
+    blockedCode: topBlockedCode ?? undefined,
+  });
+  zones.push({
+    id: 'page-bottom',
+    key: 'page-bottom',
+    testid: 'pdf-drop-zone-page-bottom',
+    kind: 'page-bottom',
+    column: 'any',
+    rect: { x: geom.textLeft, y: geom.textBottom - geom.bottomBand, width: textW, height: geom.bottomBand },
+    label: tr('pdfPreview.layout.zone.pageBottom'),
+    blocked: Boolean(bottomBlockedCode),
+    blockedCode: bottomBlockedCode ?? undefined,
+  });
+
+  return zones;
+}
+
+function resolveDropAt(
+  map: DocumentObjectMap | null,
+  template: TemplateProfile | null | undefined,
+  page: number,
+  xPt: number,
+  yPt: number,
+  dim: PageDim | null | undefined,
+  tr: Translate,
+): DropResolution {
+  const geom = resolveLayoutGeometry(map, dim);
+  const x = clamp(Number.isFinite(xPt) ? xPt : 0, 0, geom.pageWidth);
+  const y = clamp(Number.isFinite(yPt) ? yPt : 0, 0, geom.pageHeight);
+  const inDouble = geom.columns === 2 && Math.abs(x - geom.centerX) <= geom.doubleHalf;
+  const column: 'single' | 'double' = inDouble ? 'double' : 'single';
+  const columnSide: 'left' | 'right' | null =
+    column === 'single' && geom.columns === 2 ? (x < geom.centerX ? 'left' : 'right') : null;
+  const anchors = anchorsOnPage(map, page);
+  const textH = geom.textBottom - geom.textTop;
+  const topEnd = geom.textTop + textH * TOP_BAND_RATIO;
+  const bottomStart = geom.textBottom - textH * BOTTOM_BAND_RATIO;
+
+  let targetKind: 'page-top' | 'page-bottom' | 'paragraph' | 'section';
+  let anchorRef: LayoutAnchorRef | undefined;
+  let anchorId: string | undefined;
+  let position: 'before' | 'after' | undefined;
+  let zoneLabel: string;
+  let zoneKey: string;
+
+  if (y <= topEnd + 0.001) {
+    targetKind = 'page-top';
+    zoneKey = 'page-top';
+    zoneLabel = tr('pdfPreview.layout.zone.pageTop');
+    const first = anchors[0];
+    if (first) {
+      anchorRef = anchorRefOf(first, 'before');
+      anchorId = first.id;
+      position = 'before';
+    }
+  } else if (y >= bottomStart - 0.001) {
+    targetKind = 'page-bottom';
+    zoneKey = 'page-bottom';
+    zoneLabel = tr('pdfPreview.layout.zone.pageBottom');
+    const last = anchors[anchors.length - 1];
+    if (last) {
+      anchorRef = anchorRefOf(last, 'after');
+      anchorId = last.id;
+      position = 'after';
+    }
+  } else if (anchors.length === 0) {
+    if (y < (geom.textTop + geom.textBottom) / 2) {
+      targetKind = 'page-top';
+      zoneKey = 'page-top';
+      zoneLabel = tr('pdfPreview.layout.zone.pageTop');
+    } else {
+      targetKind = 'page-bottom';
+      zoneKey = 'page-bottom';
+      zoneLabel = tr('pdfPreview.layout.zone.pageBottom');
+    }
+  } else {
+    let chosen: MappedAnchor | null = null;
+    let bestDistance = Infinity;
+    for (const anchor of anchors) {
+      const distance = Math.abs(y - anchor.y);
+      if (distance <= ANCHOR_BAND_HIT_PT && distance < bestDistance) {
+        chosen = anchor;
+        bestDistance = distance;
+      }
+    }
+    if (!chosen) {
+      let above: MappedAnchor | null = null;
+      for (const anchor of anchors) {
+        if (anchor.y <= y) above = anchor;
+        else break;
+      }
+      chosen = above ?? anchors[0];
+    }
+    const pos: 'before' | 'after' = y >= chosen.y ? 'after' : 'before';
+    targetKind = anchorTargetKind(chosen.kind);
+    anchorRef = anchorRefOf(chosen, pos);
+    anchorId = chosen.id;
+    position = pos;
+    zoneKey = 'anchor-' + chosen.id;
+    zoneLabel =
+      anchorBaseLabel(chosen, tr) +
+      ' · ' +
+      tr(pos === 'before' ? 'pdfPreview.layout.zone.before' : 'pdfPreview.layout.zone.after');
+  }
+
+  const blockCode = evaluateDropBlock(template, targetKind, column);
+  return {
+    page,
+    xPt: x,
+    yPt: y,
+    column,
+    columnSide,
+    columns: geom.columns,
+    targetKind,
+    anchor: anchorRef,
+    anchorId,
+    position,
+    zoneLabel,
+    zoneKey,
+    blocked: Boolean(blockCode),
+    blockedCode: blockCode ?? undefined,
+    blockedReason: blockCode ? blockCodeReason(blockCode, tr) : undefined,
+  };
+}
+
+function pdfRectToCss(
+  rect: PdfRect,
+  scaleFactor: number,
+  pageWidth: number,
+  pageHeight: number,
+): { left: number; top: number; width: number; height: number } {
+  const left = clamp(rect.x * scaleFactor, 0, Math.max(0, pageWidth - 2));
+  const top = clamp(rect.y * scaleFactor, 0, Math.max(0, pageHeight - 2));
+  const width = clamp(rect.width * scaleFactor, 2, Math.max(2, pageWidth - left));
+  const height = clamp(rect.height * scaleFactor, 2, Math.max(2, pageHeight - top));
+  return { left, top, width, height };
+}
+
+/* ============================================================
  * Component
  * ============================================================ */
 
@@ -465,6 +1184,10 @@ export function RealPdfPreview({
   syncTarget = null,
   onReverseSync,
   reverseBusy = false,
+  interactionMode,
+  onInteractionModeChange,
+  candidate = false,
+  layout = null,
   className,
 }: RealPdfPreviewProps) {
   const { t, locale } = useI18n();
@@ -513,7 +1236,15 @@ export function RealPdfPreview({
   const [activeMatchIndex, setActiveMatchIndex] = useState(-1);
   const [searching, setSearching] = useState(false);
 
-  const [syncMode, setSyncMode] = useState(false);
+  // V0.3 interaction modes: controlled via interactionMode, internal fallback otherwise.
+  // Browse = Ctrl/Cmd+click reverse sync + text selection; Sync = plain-click reverse sync;
+  // Layout = visual object map overlay + drag-to-intent (no reverse sync / no text selection).
+  const [internalMode, setInternalMode] = useState<PdfInteractionMode>('browse');
+  const [selectedId, setSelectedId] = useState<string | null>(layout?.selectedObjectId ?? null);
+  const [dragState, setDragState] = useState<DragState | null>(null);
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [hoverTip, setHoverTip] = useState<HoverTipState | null>(null);
+  const [blockedNotice, setBlockedNotice] = useState<BlockedNotice | null>(null);
   const [syncHighlight, setSyncHighlight] = useState<SyncHighlightState | null>(null);
   const [downloadBusy, setDownloadBusy] = useState(false);
 
@@ -534,10 +1265,27 @@ export function RealPdfPreview({
   const paneSizeRef = useRef({ width: 0, height: 0 });
   const syncTargetRef = useRef<PdfSyncTarget | null>(syncTarget);
   const onReverseSyncRef = useRef<RealPdfPreviewProps['onReverseSync']>(onReverseSync);
-  const syncModeRef = useRef(syncMode);
   const statusRef = useRef<ViewerStatus>(status);
+  const modeRef = useRef<PdfInteractionMode>('browse');
+  const interactionModeRef = useRef<PdfInteractionMode | undefined>(interactionMode);
+  const onModeChangeRef = useRef<RealPdfPreviewProps['onInteractionModeChange']>(onInteractionModeChange);
+  const canUseLayoutRef = useRef(false);
+  const layoutConfigRef = useRef<PdfLayoutConfig | null>(layout ?? null);
+  const layoutMapRef = useRef<DocumentObjectMap | null>(layout?.map ?? null);
+  const layoutTemplateRef = useRef<TemplateProfile | null | undefined>(layout?.template ?? null);
+  const layoutBusyRef = useRef(false);
+  const selectedIdRef = useRef<string | null>(layout?.selectedObjectId ?? null);
+  const layoutViewsRef = useRef<LayoutViews>({ renderable: [], unmapped: [], byPage: new Map() });
+  const sessionRef = useRef<PointerSession | null>(null);
+  const dragRef = useRef<DragState | null>(null);
+  const blockedTimerRef = useRef(0);
+  const suppressPageClickUntilRef = useRef(0);
+  const prevPropSelectedRef = useRef<string | null>(layout?.selectedObjectId ?? null);
+  const hideHoverRef = useRef<() => void>(() => undefined);
+  const trRef = useRef<Translate>((key) => key);
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const rootRef = useRef<HTMLElement | null>(null);
   const pageElsRef = useRef<Array<HTMLElement | null>>([]);
   const canvasElsRef = useRef<Array<HTMLCanvasElement | null>>([]);
   const textLayerElsRef = useRef<Array<HTMLDivElement | null>>([]);
@@ -575,6 +1323,15 @@ export function RealPdfPreview({
     [baseScales, fitBase, zoomPct],
   );
 
+  const mode: PdfInteractionMode = interactionMode ?? internalMode;
+  const layoutActive = mode === 'layout';
+  const layoutConfig = layout ?? null;
+  const layoutMap = layoutConfig?.map ?? null;
+  const layoutTemplate = layoutConfig?.template ?? layoutMap?.template ?? null;
+  const layoutBusy = Boolean(layoutConfig?.busy);
+  const canUseLayout = Boolean(layoutConfig) || (interactionMode !== undefined && Boolean(onInteractionModeChange));
+  const layoutViews = useMemo(() => buildLayoutViews(layoutMap, tr), [layoutMap, tr]);
+
   const hasSyncTarget = Boolean(syncTarget);
   const syncNonce = syncTarget ? syncTarget.nonce : 0;
   const syncPage = syncTarget ? syncTarget.page : 0;
@@ -592,9 +1349,23 @@ export function RealPdfPreview({
   zoomPctRef.current = zoomPct;
   paneSizeRef.current = paneSize;
   syncTargetRef.current = syncTarget;
-  syncModeRef.current = syncMode;
   statusRef.current = status;
   onReverseSyncRef.current = onReverseSync;
+  modeRef.current = mode;
+  interactionModeRef.current = interactionMode;
+  onModeChangeRef.current = onInteractionModeChange;
+  canUseLayoutRef.current = canUseLayout;
+  layoutConfigRef.current = layoutConfig;
+  layoutMapRef.current = layoutMap;
+  layoutTemplateRef.current = layoutTemplate;
+  layoutBusyRef.current = layoutBusy;
+  selectedIdRef.current = selectedId;
+  layoutViewsRef.current = layoutViews;
+  trRef.current = tr;
+  hideHoverRef.current = () => {
+    setHoveredId(null);
+    setHoverTip(null);
+  };
 
   /* ----------------------------- small state helpers ----------------------------- */
 
@@ -1105,7 +1876,380 @@ export function RealPdfPreview({
     [goToMatch],
   );
 
+  /* ----------------------------- V0.3 layout edit mode handlers ----------------------------- */
+
+  const applyMode = useCallback((next: PdfInteractionMode) => {
+    if (interactionModeRef.current === undefined) setInternalMode(next);
+    onModeChangeRef.current?.(next);
+  }, []);
+
+  const clearDragSession = useCallback(() => {
+    sessionRef.current = null;
+    dragRef.current = null;
+    setDragState(null);
+    setHoveredId(null);
+    setHoverTip(null);
+  }, []);
+
+  const exitLayoutMode = useCallback(() => {
+    clearDragSession();
+    setBlockedNotice(null);
+    if (blockedTimerRef.current) {
+      window.clearTimeout(blockedTimerRef.current);
+      blockedTimerRef.current = 0;
+    }
+    if (interactionModeRef.current === undefined) {
+      setInternalMode('browse');
+      layoutConfigRef.current?.onExitEdit?.();
+    } else if (layoutConfigRef.current?.onExitEdit) {
+      layoutConfigRef.current.onExitEdit();
+    } else {
+      onModeChangeRef.current?.('browse');
+    }
+  }, [clearDragSession]);
+
+  const handleModeClick = useCallback(
+    (target: 'browse' | 'sync' | 'layout') => {
+      const current = modeRef.current;
+      if (target === 'layout') {
+        if (current === 'layout') {
+          exitLayoutMode();
+          return;
+        }
+        if (!canUseLayoutRef.current) return;
+        clearDragSession();
+        applyMode('layout');
+        return;
+      }
+      if (target === 'sync') {
+        // Clicking the active locate button returns to browse (V0.2 toggle compatibility).
+        applyMode(current === 'sync' ? 'browse' : 'sync');
+        return;
+      }
+      if (current !== 'browse') applyMode('browse');
+    },
+    [applyMode, clearDragSession, exitLayoutMode],
+  );
+
+  const selectObjectById = useCallback((id: string | null) => {
+    const config = layoutConfigRef.current;
+    if (id === selectedIdRef.current) return;
+    selectedIdRef.current = id;
+    setSelectedId(id);
+    config?.onSelectObject(id);
+  }, []);
+
+  const showBlockedNotice = useCallback((notice: BlockedNotice) => {
+    setBlockedNotice(notice);
+    if (blockedTimerRef.current) window.clearTimeout(blockedTimerRef.current);
+    blockedTimerRef.current = window.setTimeout(() => {
+      blockedTimerRef.current = 0;
+      setBlockedNotice(null);
+    }, BLOCKED_NOTICE_MS);
+  }, []);
+
+  const computeDropForClient = useCallback(
+    (clientX: number, clientY: number): { page: number; drop: DropResolution } | null => {
+      const total = numPagesRef.current || 0;
+      if (total <= 0) return null;
+      let page = 0;
+      let rect: DOMRect | null = null;
+      for (let p = 1; p <= total; p += 1) {
+        const el = pageElsRef.current[p - 1];
+        if (!el) continue;
+        const r = el.getBoundingClientRect();
+        if (clientX >= r.left - 2 && clientX <= r.right + 2 && clientY >= r.top - 2 && clientY <= r.bottom + 2) {
+          page = p;
+          rect = r;
+          break;
+        }
+      }
+      if (!page || !rect) return null;
+      const dim = dimsRef.current[page - 1];
+      if (!dim) return null;
+      const k = scaleRef.current * (dim.userUnit || 1);
+      const localX = clamp(clientX - rect.left, 0, Math.max(1, rect.width));
+      const localY = clamp(clientY - rect.top, 0, Math.max(1, rect.height));
+      const xPt = k > 0 ? localX / k : 0;
+      const yPt = k > 0 ? localY / k : 0;
+      const drop = resolveDropAt(layoutMapRef.current, layoutTemplateRef.current, page, xPt, yPt, dim, trRef.current);
+      return { page, drop };
+    },
+    [],
+  );
+
+    const finishDrop = useCallback(
+    (objectId: string, clientX: number, clientY: number) => {
+      if (modeRef.current !== 'layout' || disposedRef.current) return;
+      const config = layoutConfigRef.current;
+      const view = layoutViewsRef.current.renderable.find((item) => item.objectId === objectId) ?? null;
+      const objectLabel = view?.chipTitle ?? objectId;
+      suppressPageClickUntilRef.current = Date.now() + 300;
+      const translate = trRef.current;
+      if (layoutBusyRef.current) {
+        const reason = translate('pdfPreview.layout.blocked.busy');
+        showBlockedNotice({
+          objectId,
+          objectLabel,
+          page: 0,
+          zoneLabel: '',
+          columnLabel: '',
+          reason,
+          code: 'busy',
+          message: translate('pdfPreview.layout.blockedBusy', { object: objectLabel }),
+        });
+        return;
+      }
+      const computed = computeDropForClient(clientX, clientY);
+      if (!computed) {
+        const reason = translate('pdfPreview.layout.blocked.outside');
+        showBlockedNotice({
+          objectId,
+          objectLabel,
+          page: 0,
+          zoneLabel: '',
+          columnLabel: '',
+          reason,
+          code: 'outside',
+          message: translate('pdfPreview.layout.blockedOutside', { object: objectLabel }),
+        });
+        return;
+      }
+      const { page, drop } = computed;
+      const columnLabel = columnTextFor(drop.column, drop.columnSide, drop.columns, translate);
+      const target: PdfLayoutDropTarget = {
+        kind: drop.targetKind,
+        page,
+        ...(drop.anchor ? { anchor: drop.anchor } : {}),
+        column: drop.column,
+      };
+      const payload: PdfLayoutDrop = {
+        objectId,
+        page,
+        x: round2(drop.xPt),
+        y: round2(drop.yPt),
+        column: drop.column,
+        target,
+        zoneLabel: drop.zoneLabel,
+        ...(drop.blocked ? { blockedReason: drop.blockedReason ?? '' } : {}),
+      };
+      if (drop.blocked) {
+        const reason = drop.blockedReason ?? translate('pdfPreview.layout.blocked.anchorMove');
+        showBlockedNotice({
+          objectId,
+          objectLabel,
+          page,
+          zoneLabel: drop.zoneLabel,
+          columnLabel,
+          reason,
+          code: drop.blockedCode ?? 'template',
+          message: translate('pdfPreview.layout.blockedDrop', {
+            object: objectLabel,
+            target: drop.zoneLabel,
+            column: columnLabel,
+            reason,
+          }),
+        });
+        config?.onLayoutBlocked?.({ objectId, objectLabel, page, zoneLabel: drop.zoneLabel, reason, drop: payload });
+        return;
+      }
+      setBlockedNotice(null);
+      if (blockedTimerRef.current) {
+        window.clearTimeout(blockedTimerRef.current);
+        blockedTimerRef.current = 0;
+      }
+      config?.onLayoutDrop(payload);
+    },
+    [computeDropForClient, showBlockedNotice],
+  );
+
+  const handleObjectPointerDown = useCallback(
+    (objectId: string, page: number, event: ReactPointerEvent<HTMLElement>) => {
+      if (modeRef.current !== 'layout' || event.button !== 0) return;
+      event.stopPropagation();
+      selectObjectById(objectId);
+      setBlockedNotice(null);
+      setHoverTip(null);
+      if (layoutBusyRef.current) return;
+      const element = event.currentTarget;
+      sessionRef.current = {
+        objectId,
+        page,
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        moved: false,
+        element,
+      };
+      try {
+        element.setPointerCapture(event.pointerId);
+      } catch {
+        /* pointer capture is best-effort */
+      }
+    },
+    [selectObjectById],
+  );
+
+  const handleObjectPointerMove = useCallback(
+    (event: ReactPointerEvent<HTMLElement>) => {
+      const session = sessionRef.current;
+      if (!session || session.pointerId !== event.pointerId) return;
+      event.stopPropagation();
+      if (!session.moved) {
+        const distance = Math.hypot(event.clientX - session.startX, event.clientY - session.startY);
+        if (distance <= DRAG_THRESHOLD_PX) return;
+        session.moved = true;
+        setHoveredId(null);
+        setHoverTip(null);
+        setBlockedNotice(null);
+      }
+      const computed = computeDropForClient(event.clientX, event.clientY);
+      const previous = dragRef.current;
+      const next: DragState = computed
+        ? {
+            objectId: session.objectId,
+            page: computed.page,
+            insidePage: true,
+            clientX: event.clientX,
+            clientY: event.clientY,
+            drop: computed.drop,
+          }
+        : {
+            objectId: session.objectId,
+            page: previous?.page ?? session.page,
+            insidePage: false,
+            clientX: event.clientX,
+            clientY: event.clientY,
+            drop: null,
+          };
+      dragRef.current = next;
+      setDragState(next);
+    },
+    [computeDropForClient],
+  );
+
+  const handleObjectPointerUp = useCallback(
+    (event: ReactPointerEvent<HTMLElement>) => {
+      const session = sessionRef.current;
+      if (!session || session.pointerId !== event.pointerId) return;
+      event.stopPropagation();
+      sessionRef.current = null;
+      try {
+        if (session.element?.hasPointerCapture(event.pointerId)) session.element.releasePointerCapture(event.pointerId);
+      } catch {
+        /* ignore */
+      }
+      const wasDrag = session.moved;
+      dragRef.current = null;
+      setDragState(null);
+      setHoverTip(null);
+      if (wasDrag) finishDrop(session.objectId, event.clientX, event.clientY);
+    },
+    [finishDrop],
+  );
+
+  const handleObjectPointerCancel = useCallback((event: ReactPointerEvent<HTMLElement>) => {
+    const session = sessionRef.current;
+    if (!session || session.pointerId !== event.pointerId) return;
+    sessionRef.current = null;
+    try {
+      if (session.element?.hasPointerCapture(event.pointerId)) session.element.releasePointerCapture(event.pointerId);
+    } catch {
+      /* ignore */
+    }
+    dragRef.current = null;
+    setDragState(null);
+    setHoveredId(null);
+    setHoverTip(null);
+  }, []);
+
+  const handleObjectLostCapture = useCallback((event: ReactPointerEvent<HTMLElement>) => {
+    const session = sessionRef.current;
+    if (!session || session.pointerId !== event.pointerId) return;
+    sessionRef.current = null;
+    dragRef.current = null;
+    setDragState(null);
+    setHoveredId(null);
+    setHoverTip(null);
+  }, []);
+
+  const handleObjectClick = useCallback(
+    (objectId: string, event: ReactMouseEvent<HTMLElement>) => {
+      if (modeRef.current !== 'layout') return;
+      event.stopPropagation();
+      selectObjectById(objectId);
+    },
+    [selectObjectById],
+  );
+
+  const handleObjectKeyDown = useCallback(
+    (objectId: string, event: ReactKeyboardEvent<HTMLElement>) => {
+      if (modeRef.current !== 'layout') return;
+      if (event.key === 'Escape' && (sessionRef.current || dragRef.current)) {
+        event.preventDefault();
+        event.stopPropagation();
+        clearDragSession();
+        return;
+      }
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        event.stopPropagation();
+        selectObjectById(objectId);
+      }
+    },
+    [clearDragSession, selectObjectById],
+  );
+
+  const handleObjectPointerEnter = useCallback((objectId: string, event: ReactPointerEvent<HTMLElement>) => {
+    if (modeRef.current !== 'layout') return;
+    if (dragRef.current) return;
+    setHoveredId(objectId);
+    const rect = event.currentTarget.getBoundingClientRect();
+    const viewportW = typeof window !== 'undefined' ? window.innerWidth : 1440;
+    const viewportH = typeof window !== 'undefined' ? window.innerHeight : 900;
+    const margin = 8;
+    const tooltipW = 264;
+    const estimatedH = 250;
+    const rootRect = rootRef.current?.getBoundingClientRect() ?? null;
+    const rootLeft = rootRect ? rootRect.left + margin : margin;
+    const rootRight = rootRect ? rootRect.right - margin : viewportW - margin;
+    // Prefer keeping the tooltip inside the preview pane; fall back to the viewport in very narrow panes.
+    const boundsLeft = rootRect && rootRight - rootLeft >= tooltipW + 16 ? rootLeft : margin;
+    const boundsRight = rootRect && rootRight - rootLeft >= tooltipW + 16 ? rootRight : viewportW - margin;
+    let placement: HoverTipState['placement'];
+    let left: number;
+    let top: number;
+    if (rect.right + margin + tooltipW <= boundsRight) {
+      placement = 'right';
+      left = rect.right + margin;
+      top = clamp(rect.top, margin, Math.max(margin, viewportH - 280));
+    } else if (rect.left - margin - tooltipW >= boundsLeft) {
+      placement = 'left';
+      left = rect.left - margin - tooltipW;
+      top = clamp(rect.top, margin, Math.max(margin, viewportH - 280));
+    } else if (rect.bottom + margin + estimatedH <= viewportH - margin) {
+      placement = 'below';
+      left = clamp(rect.left, boundsLeft, Math.max(boundsLeft, boundsRight - tooltipW));
+      top = rect.bottom + margin;
+    } else {
+      placement = 'above';
+      left = clamp(rect.left, boundsLeft, Math.max(boundsLeft, boundsRight - tooltipW));
+      top = Math.max(rect.top - margin, margin + 240);
+    }
+    setHoverTip({ objectId, left, top, placement });
+  }, []);
+
+  const handleObjectPointerLeave = useCallback((objectId: string) => {
+    if (dragRef.current || sessionRef.current) return;
+    setHoveredId((current) => (current === objectId ? null : current));
+    setHoverTip((current) => (current?.objectId === objectId ? null : current));
+  }, []);
+
   const handlePageMouseDown = useCallback((event: ReactMouseEvent<HTMLElement>) => {
+    if (modeRef.current === 'layout') {
+      dragStartRef.current = null;
+      return;
+    }
     dragStartRef.current = { x: event.clientX, y: event.clientY };
     const target = event.target as Element | null;
     if (target && typeof target.closest === 'function') {
@@ -1117,10 +2261,16 @@ export function RealPdfPreview({
   const handlePageClick = useCallback((page: number, event: ReactMouseEvent<HTMLElement>) => {
     const drag = dragStartRef.current;
     dragStartRef.current = null;
+    if (modeRef.current === 'layout') {
+      // Object boxes stop propagation; clicking empty page space clears selection.
+      if (Date.now() <= suppressPageClickUntilRef.current) return;
+      if (layoutConfigRef.current) selectObjectById(null);
+      return;
+    }
     const explicit = event.ctrlKey || event.metaKey;
     const dragDistance = drag ? Math.hypot(event.clientX - drag.x, event.clientY - drag.y) : 0;
     if (!explicit) {
-      if (!syncModeRef.current) return;
+      if (modeRef.current !== 'sync') return;
       if (event.detail > 1) return;
       if (dragDistance > 5) return;
       const selection = typeof window.getSelection === 'function' ? window.getSelection() : null;
@@ -1156,7 +2306,7 @@ export function RealPdfPreview({
         /* ignore mapping failures (e.g. document swapped mid-click) */
       }
     })();
-  }, []);
+  }, [selectObjectById]);
 
   /* ----------------------------- zoom / fit ----------------------------- */
 
@@ -1242,9 +2392,11 @@ export function RealPdfPreview({
     (event: ReactKeyboardEvent<HTMLInputElement>) => {
       if (event.key === 'Enter') {
         event.preventDefault();
+        event.stopPropagation();
         stepMatch(event.shiftKey ? -1 : 1);
       } else if (event.key === 'Escape') {
         event.preventDefault();
+        event.stopPropagation();
         closeSearch();
         window.requestAnimationFrame(() => searchToggleRef.current?.focus());
       }
@@ -1332,6 +2484,12 @@ export function RealPdfPreview({
         }
         downloadObjectUrlRef.current = '';
       }
+      if (blockedTimerRef.current) {
+        window.clearTimeout(blockedTimerRef.current);
+        blockedTimerRef.current = 0;
+      }
+      sessionRef.current = null;
+      dragRef.current = null;
       for (const runtime of runtimeRef.current.values()) {
         if (runtime.renderTask) {
           try {
@@ -1672,6 +2830,7 @@ export function RealPdfPreview({
       if (scrollRaf) return;
       scrollRaf = window.requestAnimationFrame(() => {
         scrollRaf = 0;
+        hideHoverRef.current();
         updateCurrentPageFromScroll();
       });
     };
@@ -1920,6 +3079,91 @@ export function RealPdfPreview({
     };
   }, []);
 
+  /* V0.3 — keep the local layout selection in sync with the controlled selectedObjectId. */
+  useEffect(() => {
+    const propSelected = layout?.selectedObjectId ?? null;
+    if (prevPropSelectedRef.current !== propSelected) {
+      prevPropSelectedRef.current = propSelected;
+      selectedIdRef.current = propSelected;
+      setSelectedId(propSelected);
+    }
+  }, [layout?.selectedObjectId]);
+
+  useEffect(() => {
+    if (layoutActive) return;
+    const propSelected = layout?.selectedObjectId ?? null;
+    prevPropSelectedRef.current = propSelected;
+    selectedIdRef.current = propSelected;
+    setSelectedId(propSelected);
+  }, [layoutActive, layout?.selectedObjectId]);
+
+  /* Reset transient layout interaction state when the mode changes. */
+  useEffect(() => {
+    clearDragSession();
+    setBlockedNotice(null);
+    if (blockedTimerRef.current) {
+      window.clearTimeout(blockedTimerRef.current);
+      blockedTimerRef.current = 0;
+    }
+    if (mode === 'layout') {
+      try {
+        window.getSelection()?.removeAllRanges();
+      } catch {
+        /* ignore */
+      }
+    }
+  }, [mode, clearDragSession]);
+
+  /* Cancel an in-flight drag / stale notice when the document, map or busy state changes. */
+  useEffect(() => {
+    if (sessionRef.current || dragRef.current) clearDragSession();
+    setBlockedNotice(null);
+    if (blockedTimerRef.current) {
+      window.clearTimeout(blockedTimerRef.current);
+      blockedTimerRef.current = 0;
+    }
+  }, [pdfDoc, layoutMap, layoutBusy, clearDragSession]);
+
+  /* Esc in layout mode: cancel drag -> clear selection -> exit layout.
+   * Registered in the capture phase and stops immediate propagation so the
+   * parent (EditorWorkspace also listens for Esc) does not double-handle it;
+   * parent handlers bail out on event.defaultPrevented in any case. */
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.isComposing) return;
+      if (modeRef.current !== 'layout') return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        typeof target.closest === 'function' &&
+        target.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], .monaco-editor')
+      ) {
+        return;
+      }
+      if (document.querySelector('[role="dialog"]')) return;
+      // Cancel an in-flight drag even if the parent's Esc handler already ran
+      // (same-target listeners still fire after stopPropagation, not immediate).
+      if (sessionRef.current || dragRef.current) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        clearDragSession();
+        return;
+      }
+      if (event.defaultPrevented) return;
+      if (selectedIdRef.current) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        selectObjectById(null);
+        return;
+      }
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      exitLayoutMode();
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [clearDragSession, exitLayoutMode, selectObjectById]);
+
   /* ----------------------------- render-time derived values ----------------------------- */
 
   const matchesByPage = useMemo(() => {
@@ -1974,18 +3218,138 @@ export function RealPdfPreview({
   const staleText = staleMessage && staleMessage.trim() ? staleMessage : tr('pdfPreview.staleDefault');
   const skeletonCount = clamp(Math.round(initialPages && initialPages > 0 ? initialPages : 1), 1, 3);
   const downloadLabel = downloadBusy ? tr('pdfPreview.downloading') : tr('pdfPreview.download');
-  const syncTitle = syncMode ? tr('pdfPreview.syncToggleActiveTitle') : tr('pdfPreview.syncToggleTitle');
 
   const dimsForRender = pageDims.length > 0 ? pageDims : [];
   const fallback = fallbackDim();
+
+  /* ----------------------------- V0.3 layout mode derived values ----------------------------- */
+
+  const selectedView = selectedId ? layoutViews.renderable.find((item) => item.objectId === selectedId) ?? null : null;
+  const selectedUnmapped = selectedId ? layoutViews.unmapped.find((item) => item.objectId === selectedId) ?? null : null;
+  const hoveredView = hoverTip ? layoutViews.renderable.find((item) => item.objectId === hoverTip.objectId) ?? null : null;
+  const draggedView = dragState ? layoutViews.renderable.find((item) => item.objectId === dragState.objectId) ?? null : null;
+  const selectedLow = Boolean(selectedView?.low);
+  const unmappedCount = layoutViews.unmapped.length;
+  let unmappedText = '';
+  if (layoutActive) {
+    if (!layoutMap) {
+      unmappedText = tr('pdfPreview.layout.unmapped.noMap');
+    } else if (layoutViews.renderable.length === 0) {
+      unmappedText = tr('pdfPreview.layout.unmapped.noGeometry');
+    } else if (unmappedCount > 0) {
+      const separator = locale === 'en' ? ', ' : '、';
+      const names = layoutViews.unmapped.slice(0, 4).map((item) => item.chipTitle).join(separator);
+      const items = names + (unmappedCount > 4 ? ' …' : '');
+      unmappedText = tr('pdfPreview.layout.unmapped.some', { count: unmappedCount, items });
+    }
+    if (selectedUnmapped) {
+      unmappedText = (unmappedText ? unmappedText + ' ' : '') + tr('pdfPreview.layout.unmapped.selected');
+    }
+  }
+
+  const dragPage = dragState?.page ?? 0;
+  const dragActive = Boolean(dragState);
+  const targetZones = useMemo(() => {
+    if (!layoutActive || !layoutMap || !dragActive) return [];
+    const dim = pageDims[dragPage - 1];
+    if (!dim) return [];
+    return buildDropZones(layoutMap, layoutTemplate, dragPage, dim, tr);
+  }, [layoutActive, layoutMap, layoutTemplate, dragActive, dragPage, pageDims, tr]);
+  const blockedZonesCount = targetZones.reduce((count, zone) => count + (zone.blocked ? 1 : 0), 0);
+  const activeDrop = dragState?.drop ?? null;
+  const columnTargetActive = Boolean(
+    activeDrop && activeDrop.targetKind !== 'page-top' && activeDrop.targetKind !== 'page-bottom',
+  );
+  const isZoneActive = (zone: DropZoneSpec): boolean => {
+    if (!activeDrop) return false;
+    if (zone.kind === 'page-top') return activeDrop.targetKind === 'page-top';
+    if (zone.kind === 'page-bottom') return activeDrop.targetKind === 'page-bottom';
+    if (zone.kind === 'double') return columnTargetActive && activeDrop.column === 'double';
+    if (zone.kind === 'column-left') {
+      return columnTargetActive && activeDrop.column === 'single' && activeDrop.columnSide === 'left';
+    }
+    if (zone.kind === 'column-right') {
+      return columnTargetActive && activeDrop.column === 'single' && activeDrop.columnSide === 'right';
+    }
+    if (zone.kind === 'column-single') return columnTargetActive && activeDrop.column === 'single';
+    if (zone.kind === 'anchor') return columnTargetActive && Boolean(zone.anchorId) && activeDrop.anchorId === zone.anchorId;
+    return false;
+  };
+  const isColumnZoneActive = (zone: DropZoneSpec): boolean => {
+    if (!activeDrop) return false;
+    if (zone.kind === 'double') return activeDrop.column === 'double';
+    if (zone.kind === 'column-left') return activeDrop.column === 'single' && activeDrop.columnSide === 'left';
+    if (zone.kind === 'column-right') return activeDrop.column === 'single' && activeDrop.columnSide === 'right';
+    if (zone.kind === 'column-single') return activeDrop.column === 'single';
+    return false;
+  };
+
+  const dragColumnLabel = activeDrop
+    ? columnTextFor(activeDrop.column, activeDrop.columnSide, activeDrop.columns, tr)
+    : '';
+  // Keep the in-flow hint bar text stable while dragging so the PDF never shifts
+  // under the pointer; target/column details live in the ghost + overlay toast.
+  const layoutBarText = layoutBusy ? tr('pdfPreview.layout.busy') : tr('pdfPreview.layout.hint');
+  const allZonesBlocked = targetZones.length > 0 && blockedZonesCount === targetZones.length;
+  let blockedBannerText = '';
+  let blockedBannerCode = '';
+  if (layoutActive) {
+    if (blockedNotice) {
+      blockedBannerText = blockedNotice.message;
+      blockedBannerCode = blockedNotice.code;
+    } else if (dragState && allZonesBlocked) {
+      blockedBannerText = tr('pdfPreview.layout.blockedLegend', { count: blockedZonesCount });
+      blockedBannerCode = 'legend';
+    } else if (dragState && blockedZonesCount > 0) {
+      blockedBannerText =
+        dragState.drop && dragState.drop.blocked
+          ? tr('pdfPreview.layout.blockedLive', { reason: dragState.drop.blockedReason ?? '' })
+          : tr('pdfPreview.layout.blockedLegend', { count: blockedZonesCount });
+      blockedBannerCode = dragState.drop && dragState.drop.blocked ? dragState.drop.blockedCode ?? 'template' : 'legend';
+    }
+  }
+  const ghostLeft = dragState
+    ? clamp(dragState.clientX + 14, 8, Math.max(8, (typeof window !== 'undefined' ? window.innerWidth : 1440) - 300))
+    : 0;
+  const ghostTop = dragState
+    ? clamp(dragState.clientY + 14, 8, Math.max(8, (typeof window !== 'undefined' ? window.innerHeight : 900) - 150))
+    : 0;
+  const ghostTargetText = dragState
+    ? dragState.insidePage && dragState.drop
+      ? dragState.drop.blocked
+        ? tr('pdfPreview.layout.blockedLive', { reason: dragState.drop.blockedReason ?? '' })
+        : tr('pdfPreview.layout.ghostTarget', { target: dragState.drop.zoneLabel, column: dragColumnLabel })
+      : tr('pdfPreview.layout.dragOutside')
+    : '';
+  const layoutButtonTitle = !canUseLayout
+    ? tr('pdfPreview.mode.layoutDisabledTitle')
+    : layoutActive
+      ? tr('pdfPreview.mode.layoutActiveTitle')
+      : tr('pdfPreview.mode.layoutTitle');
+  const syncModeTitle = mode === 'sync' ? tr('pdfPreview.mode.syncActiveTitle') : tr('pdfPreview.mode.syncTitle');
+  const footerBusy = reverseBusy || (layoutActive && layoutBusy);
+  const footerText = reverseBusy
+    ? tr('pdfPreview.syncBusy')
+    : layoutActive
+      ? layoutBusy
+        ? tr('pdfPreview.layout.busyShort')
+        : tr('pdfPreview.layout.footerHint')
+      : mode === 'sync'
+        ? tr('pdfPreview.syncHintOn')
+        : tr('pdfPreview.syncHintOff');
+  const pageDragPage = dragState?.page ?? 0;
 
   /* ----------------------------- render ----------------------------- */
 
   return (
     <section
+      ref={rootRef}
       data-testid="pdf-preview"
       data-pdf-mode="real"
-      className={cn('rp-root', className)}
+      data-pdf-kind={candidate ? 'candidate' : 'real'}
+      data-interaction-mode={mode}
+      data-layout-busy={layoutActive && layoutBusy ? 'true' : undefined}
+      className={cn('rp-root', layoutActive && 'is-layout-mode', className)}
       aria-label={tr('pdfPreview.aria')}
     >
       <header className="rp-toolbar" role="toolbar" aria-label={tr('pdfPreview.toolbarAria')}>
@@ -1995,6 +3359,18 @@ export function RealPdfPreview({
               <FileCheck2 aria-hidden="true" />
               <span>{tr('pdfPreview.realBadge')}</span>
             </Badge>
+            {candidate ? (
+              <Badge
+                variant="violet"
+                size="xs"
+                className="rp-candidate-badge"
+                data-testid="pdf-candidate-badge"
+                title={tr('pdfPreview.candidateTitle')}
+              >
+                <FlaskConical aria-hidden="true" />
+                <span>{tr('pdfPreview.candidateBadge')}</span>
+              </Badge>
+            ) : null}
             {jobId ? (
               <span className="rp-job" title={tr('pdfPreview.jobTitle', { jobId })}>
                 {jobId}
@@ -2002,6 +3378,48 @@ export function RealPdfPreview({
             ) : null}
           </div>
           <div className="rp-controls">
+            <div className="rp-group rp-mode-group" role="group" aria-label={tr('pdfPreview.modeAria')}>
+              <button
+                type="button"
+                className="rp-chip rp-mode-btn"
+                aria-pressed={mode === 'browse'}
+                aria-label={tr('pdfPreview.mode.browseTitle')}
+                title={tr('pdfPreview.mode.browseTitle')}
+                onClick={() => handleModeClick('browse')}
+                data-testid="pdf-mode-browse"
+              >
+                <MousePointer2 aria-hidden="true" />
+                <span className="rp-btn-label">{tr('pdfPreview.mode.browse')}</span>
+              </button>
+              <button
+                type="button"
+                className="rp-chip rp-mode-btn"
+                aria-pressed={mode === 'sync'}
+                aria-label={syncModeTitle}
+                title={syncModeTitle}
+                onClick={() => handleModeClick('sync')}
+                data-testid="pdf-sync-toggle"
+              >
+                <MousePointerClick aria-hidden="true" />
+                <span className="rp-btn-label">{tr('pdfPreview.mode.sync')}</span>
+              </button>
+              <button
+                type="button"
+                className="rp-chip rp-mode-btn"
+                aria-pressed={layoutActive}
+                aria-label={layoutButtonTitle}
+                title={layoutButtonTitle}
+                disabled={!canUseLayout}
+                onClick={() => handleModeClick('layout')}
+                data-testid="pdf-layout-toggle"
+              >
+                <LayoutTemplate aria-hidden="true" />
+                <span className="rp-btn-label" data-testid="pdf-mode-edit" aria-pressed={layoutActive}>
+                  {tr('pdfPreview.mode.layout')}
+                </span>
+              </button>
+            </div>
+
             <div className="rp-group" role="group" aria-label={tr('pdfPreview.pageNavAria')}>
               <button
                 type="button"
@@ -2115,18 +3533,6 @@ export function RealPdfPreview({
               </button>
               <button
                 type="button"
-                className="rp-chip"
-                aria-pressed={syncMode}
-                aria-label={syncTitle}
-                title={syncTitle}
-                onClick={() => setSyncMode((value) => !value)}
-                data-testid="pdf-sync-toggle"
-              >
-                <MousePointerClick aria-hidden="true" />
-                <span className="rp-btn-label">{tr('pdfPreview.syncToggle')}</span>
-              </button>
-              <button
-                type="button"
                 className="rp-iconbtn"
                 aria-label={downloadLabel}
                 title={downloadLabel}
@@ -2211,7 +3617,85 @@ export function RealPdfPreview({
         </div>
       ) : null}
 
+      {layoutActive ? (
+        <div
+          className="rp-layout-bar"
+          data-testid="pdf-layout-hint"
+          role="note"
+          data-busy={layoutBusy ? 'true' : undefined}
+        >
+          <Info className="rp-layout-bar-icon" aria-hidden="true" />
+          <span className="rp-layout-bar-text">{layoutBarText}</span>
+          <span className="rp-layout-bar-meta">
+            {layoutBusy ? (
+              <span className="rp-layout-busy" data-testid="pdf-layout-busy" role="status">
+                <LoaderCircle className="rp-spin" aria-hidden="true" />
+                <span>{tr('pdfPreview.layout.busyShort')}</span>
+              </span>
+            ) : null}
+            {selectedView ? (
+              <span
+                className={cn('rp-layout-selected', selectedLow && 'is-low')}
+                data-testid="pdf-layout-selected"
+                data-object-id={selectedView.objectId}
+              >
+                <span>{tr('pdfPreview.layout.selected', { label: selectedView.chipTitle })}</span>
+              </span>
+            ) : null}
+            <button
+              type="button"
+              className="rp-chip rp-layout-exit"
+              onClick={exitLayoutMode}
+              aria-label={tr('pdfPreview.layout.exitTitle')}
+              title={tr('pdfPreview.layout.exitTitle')}
+              data-testid="pdf-layout-exit"
+            >
+              <X aria-hidden="true" />
+              <span className="rp-btn-label">{tr('pdfPreview.layout.exit')}</span>
+            </button>
+          </span>
+        </div>
+      ) : null}
+
+      {layoutActive && unmappedText ? (
+        <div
+          className="rp-layout-banner is-warn"
+          data-testid="pdf-layout-unmapped"
+          role="status"
+          aria-live="polite"
+          data-unmapped-count={unmappedCount}
+        >
+          <AlertTriangle aria-hidden="true" />
+          <span>{unmappedText}</span>
+        </div>
+      ) : null}
+
       <div className="rp-body" data-testid="real-pdf-viewer" data-state={status}>
+        {layoutActive ? (
+          <div className="rp-layout-toasts" aria-live="polite">
+            {selectedLow && selectedView ? (
+              <div
+                className="rp-layout-toast is-warn"
+                data-testid="pdf-layout-selected-warning"
+                role="status"
+              >
+                <AlertTriangle aria-hidden="true" />
+                <span>{tr('pdfPreview.layout.selectedLow')}</span>
+              </div>
+            ) : null}
+            {blockedBannerText ? (
+              <div
+                className="rp-layout-toast is-danger"
+                data-testid="pdf-layout-blocked"
+                role="alert"
+                data-blocked-code={blockedBannerCode || undefined}
+              >
+                <Ban aria-hidden="true" />
+                <span>{blockedBannerText}</span>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
         {status === 'error' ? (
           <div className="rp-state" data-testid="real-pdf-error" role="alert">
             <div className="rp-state-card">
@@ -2270,7 +3754,7 @@ export function RealPdfPreview({
                 </div>
               </div>
             ) : (
-              <div className={cn('rp-pages', syncMode && 'is-sync-mode')}>
+              <div className={cn('rp-pages', mode === 'sync' && 'is-sync-mode', layoutActive && 'is-layout-mode')}>
                 {Array.from({ length: numPages }, (_, index) => {
                   const page = index + 1;
                   const dim = dimsForRender[index] ?? fallback;
@@ -2280,6 +3764,9 @@ export function RealPdfPreview({
                   const isRendered = renderedPages.has(page);
                   const isFailed = failedPages.has(page);
                   const pageMatches = matchesByPage.get(page);
+                  const pageObjects = layoutActive ? layoutViews.byPage.get(page) ?? [] : [];
+                  const pageIsDragTarget = Boolean(layoutActive && dragState && dragState.page === page);
+                  const pageZones = pageIsDragTarget ? targetZones : [];
                   const pageStyle = {
                     width: cssWidth,
                     height: cssHeight,
@@ -2383,6 +3870,105 @@ export function RealPdfPreview({
                           style={syncBox}
                         />
                       ) : null}
+                      {layoutActive ? (
+                        <div
+                          className={cn('rp-layout-layer', dragState && 'is-dragging')}
+                          data-testid="pdf-layout-layer"
+                          data-page-number={page}
+                        >
+                          {pageObjects.map((view) => {
+                            const box = pdfRectToCss(view.rect, totalScaleFactor, cssWidth, cssHeight);
+                            const isSelected = selectedId === view.objectId;
+                            const isHovered = hoveredId === view.objectId;
+                            const isDragging = dragState?.objectId === view.objectId;
+                            const objectAria = tr('pdfPreview.layout.objectAria', {
+                              label: view.chipTitle,
+                              confidence:
+                                view.confidenceLabel +
+                                (view.ambiguous ? tr('pdfPreview.layout.tooltip.ambiguousSuffix') : ''),
+                              hint: tr('pdfPreview.layout.objectSelectHint'),
+                            });
+                            return (
+                              <div
+                                key={view.objectId}
+                                className={cn(
+                                  'rp-object',
+                                  view.low && 'is-low',
+                                  isSelected && 'is-selected',
+                                  isHovered && 'is-hovered',
+                                  isDragging && 'is-dragging',
+                                )}
+                                style={{ left: box.left, top: box.top, width: box.width, height: box.height }}
+                                data-testid="pdf-object"
+                                data-object-id={view.objectId}
+                                data-object-type={view.type}
+                                data-object-number={view.number}
+                                data-object-label={view.label ?? ''}
+                                data-confidence={view.confidence}
+                                data-ambiguous={view.ambiguous ? 'true' : 'false'}
+                                data-low={view.low ? 'true' : 'false'}
+                                data-selected={isSelected ? 'true' : 'false'}
+                                data-hovered={isHovered ? 'true' : 'false'}
+                                data-page-number={page}
+                                role="button"
+                                tabIndex={0}
+                                aria-pressed={isSelected}
+                                aria-label={objectAria}
+                                onPointerDown={(event) => handleObjectPointerDown(view.objectId, page, event)}
+                                onPointerMove={handleObjectPointerMove}
+                                onPointerUp={handleObjectPointerUp}
+                                onPointerCancel={handleObjectPointerCancel}
+                                onLostPointerCapture={handleObjectLostCapture}
+                                onPointerEnter={(event) => handleObjectPointerEnter(view.objectId, event)}
+                                onPointerLeave={() => handleObjectPointerLeave(view.objectId)}
+                                onClick={(event) => handleObjectClick(view.objectId, event)}
+                                onKeyDown={(event) => handleObjectKeyDown(view.objectId, event)}
+                              >
+                                <span className="rp-object-chip" data-testid="pdf-object-label">
+                                  <span className="rp-object-chip-text">{view.chipTitle}</span>
+                                  <span
+                                    className="rp-object-conf"
+                                    data-confidence={view.confidence}
+                                    data-ambiguous={view.ambiguous ? 'true' : 'false'}
+                                  >
+                                    {view.confidenceLabel}
+                                  </span>
+                                </span>
+                              </div>
+                            );
+                          })}
+                          {pageZones.map((zone) => {
+                            const zbox = pdfRectToCss(zone.rect, totalScaleFactor, cssWidth, cssHeight);
+                            const active = isZoneActive(zone);
+                            const blockedNow = zone.blocked || (active && Boolean(activeDrop?.blocked));
+                            return (
+                              <div
+                                key={zone.id}
+                                className={cn(
+                                  'rp-drop-zone',
+                                  'is-' + zone.kind,
+                                  blockedNow && 'is-blocked',
+                                  active && 'is-target-active',
+                                  isColumnZoneActive(zone) && 'is-column-active',
+                                )}
+                                style={{ left: zbox.left, top: zbox.top, width: zbox.width, height: zbox.height }}
+                                data-testid={zone.testid}
+                                data-zone-kind={zone.kind}
+                                data-zone-key={zone.key}
+                                data-column={zone.column}
+                                data-anchor-id={zone.anchorId}
+                                data-blocked={blockedNow ? 'true' : 'false'}
+                                data-active={active ? 'true' : 'false'}
+                              >
+                                <span className="rp-drop-zone-label">
+                                  {zone.label}
+                                  {blockedNow ? ' · ' + tr('pdfPreview.layout.zone.blockedTag') : ''}
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : null}
                     </article>
                   );
                 })}
@@ -2401,29 +3987,135 @@ export function RealPdfPreview({
 
       <footer className="rp-statusbar" aria-label={tr('pdfPreview.footerAria')}>
         <span
-          className={cn('rp-sync-hint', (syncMode || reverseBusy) && 'is-on', reverseBusy && 'is-busy')}
+          className={cn('rp-sync-hint', (mode !== 'browse' || reverseBusy) && 'is-on', reverseBusy && 'is-busy')}
           data-testid="pdf-sync-hint"
           data-busy={reverseBusy ? 'true' : undefined}
+          data-mode={mode}
           aria-live="polite"
         >
-          {reverseBusy ? (
+          {footerBusy ? (
             <LoaderCircle className="rp-spin" aria-hidden="true" />
+          ) : layoutActive ? (
+            <LayoutTemplate aria-hidden="true" />
           ) : (
             <MousePointerClick aria-hidden="true" />
           )}
-          <span>
-            {reverseBusy
-              ? tr('pdfPreview.syncBusy')
-              : syncMode
-                ? tr('pdfPreview.syncHintOn')
-                : tr('pdfPreview.syncHintOff')}
-          </span>
+          <span>{footerText}</span>
         </span>
         <span className="rp-status-meta">
           {tr('pdfPreview.rendererNote')}
           {hasDocument ? ' · ' + shownPage + ' / ' + numPages : ''}
         </span>
       </footer>
+
+      {layoutActive && dragState && typeof document !== 'undefined'
+        ? createPortal(
+            <div
+              className={cn('rp-drag-ghost', activeDrop?.blocked && 'is-blocked')}
+              data-testid="pdf-drag-ghost"
+              data-object-id={dragState.objectId}
+              data-column={activeDrop?.column ?? ''}
+              data-zone-kind={activeDrop?.targetKind ?? ''}
+              data-zone-key={activeDrop?.zoneKey ?? ''}
+              data-blocked={activeDrop?.blocked ? 'true' : 'false'}
+              style={{ left: ghostLeft, top: ghostTop }}
+              aria-hidden="true"
+            >
+              <div className={cn('rp-ghost-box', draggedView?.low && 'is-low', activeDrop?.blocked && 'is-blocked')}>
+                <GripVertical aria-hidden="true" />
+                <span>{draggedView?.chipTitle ?? dragState.objectId}</span>
+              </div>
+              <div className="rp-ghost-info">
+                <div className="rp-ghost-target">{ghostTargetText}</div>
+                <div className="rp-ghost-hint">{tr('pdfPreview.layout.dragGhostHint')}</div>
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
+
+      {layoutActive && hoverTip && hoveredView && typeof document !== 'undefined'
+        ? createPortal(
+            <div
+              className={cn('rp-object-tooltip', 'is-' + hoverTip.placement)}
+              data-testid="pdf-object-tooltip"
+              data-object-id={hoveredView.objectId}
+              style={{ left: hoverTip.left, top: hoverTip.top }}
+              role="tooltip"
+            >
+              <div className={cn('rp-tip-title', hoveredView.low && 'is-low')}>
+                {hoveredView.low ? <AlertTriangle aria-hidden="true" /> : <LayoutTemplate aria-hidden="true" />}
+                <span>{hoveredView.chipTitle}</span>
+              </div>
+              <div className="rp-tip-row">
+                <span className="rp-tip-key">{tr('pdfPreview.layout.tooltip.type')}</span>
+                <span className="rp-tip-val">
+                  {hoveredView.typeName}
+                  {hoveredView.label ? ' · ' + hoveredView.label : ''}
+                </span>
+              </div>
+              <div className="rp-tip-row">
+                <span className="rp-tip-key">{tr('pdfPreview.layout.tooltip.number')}</span>
+                <span className="rp-tip-val">{hoveredView.typeName + ' ' + hoveredView.number}</span>
+              </div>
+              <div className="rp-tip-row">
+                <span className="rp-tip-key">{tr('pdfPreview.layout.tooltip.label')}</span>
+                <span className="rp-tip-val">{hoveredView.label ?? tr('pdfPreview.layout.tooltip.none')}</span>
+              </div>
+              <div className="rp-tip-row">
+                <span className="rp-tip-key">{tr('pdfPreview.layout.tooltip.confidence')}</span>
+                <span className="rp-tip-val">
+                  <span
+                    className="rp-tip-conf"
+                    data-confidence={hoveredView.confidence}
+                    data-ambiguous={hoveredView.ambiguous ? 'true' : 'false'}
+                  >
+                    {hoveredView.confidenceLabel}
+                    {hoveredView.confidencePercent !== null
+                      ? tr('pdfPreview.layout.tooltip.score', { score: hoveredView.confidencePercent })
+                      : ''}
+                    {hoveredView.ambiguous ? tr('pdfPreview.layout.tooltip.ambiguousSuffix') : ''}
+                  </span>
+                </span>
+              </div>
+              <div className="rp-tip-row">
+                <span className="rp-tip-key">{tr('pdfPreview.layout.tooltip.page')}</span>
+                <span className="rp-tip-val">
+                  {tr('pdfPreview.layout.tooltip.pageValue', { page: hoveredView.page })}
+                </span>
+              </div>
+              <div className="rp-tip-row">
+                <span className="rp-tip-key">{tr('pdfPreview.layout.tooltip.column')}</span>
+                <span className="rp-tip-val">
+                  {hoveredView.column === 'double'
+                    ? tr('pdfPreview.layout.zone.columnDouble')
+                    : hoveredView.column === 'single'
+                      ? tr('pdfPreview.layout.zone.columnSingle')
+                      : tr('pdfPreview.layout.zone.columnUnknown')}
+                </span>
+              </div>
+              <div className="rp-tip-row">
+                <span className="rp-tip-key">{tr('pdfPreview.layout.tooltip.placement')}</span>
+                <span className="rp-tip-val">{hoveredView.placement || tr('pdfPreview.layout.tooltip.none')}</span>
+              </div>
+              <div className="rp-tip-row">
+                <span className="rp-tip-key">{tr('pdfPreview.layout.tooltip.method')}</span>
+                <span className="rp-tip-val">{hoveredView.method || tr('pdfPreview.layout.tooltip.none')}</span>
+              </div>
+              {hoveredView.sourceFile ? (
+                <div className="rp-tip-row">
+                  <span className="rp-tip-key">{tr('pdfPreview.layout.tooltip.source')}</span>
+                  <span className="rp-tip-val">
+                    {hoveredView.sourceFile}
+                    {hoveredView.sourceLine > 0 ? ':' + hoveredView.sourceLine : ''}
+                  </span>
+                </div>
+              ) : null}
+              <div className="rp-tip-hint">{tr('pdfPreview.layout.objectSelectHint')}</div>
+            </div>,
+            document.body,
+          )
+        : null}
     </section>
   );
 }

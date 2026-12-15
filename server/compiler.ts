@@ -24,11 +24,17 @@ import {
   cleanBuilds,
   getJobDir,
   pruneBuilds,
+  readLatestAttemptResult,
   readLatestResult,
   writeJobMeta,
+  writeLatestAttemptResult,
   writeLatestResult,
   type JobMeta,
 } from './jobStore';
+import { resolveEffectiveTrust } from './projectMeta';
+import { cleanCandidates, candidateDir, newCandidateId, pruneCandidates } from './visualStore';
+import { validateSourcePatches } from './sourcePatches';
+import type { SourcePatch } from '../shared/visualContracts';
 import { ApiError, assertProjectId, getProjectBuildsRoot, getProjectRoot, resolveProjectFilePath } from './paths';
 import {
   computeProjectFingerprint,
@@ -56,6 +62,18 @@ interface ActiveJob {
   child: ReturnType<typeof spawn> | null;
   timer: NodeJS.Timeout | null;
   done: Promise<CompileResult>;
+  fingerprint?: string;
+  cacheKey?: string;
+  trusted?: boolean;
+  engine?: LatexEngine;
+  mainFile?: string;
+  candidate?: {
+    candidateId: string;
+    baseJobId: string;
+    baseFingerprint: string;
+    candidateFingerprint: string;
+    patches: SourcePatch[];
+  };
 }
 
 interface ServiceDeps {
@@ -196,6 +214,8 @@ export class CompilerService {
   private deps: ServiceDeps;
   private active = new Map<string, ActiveJob>();
   private activeByProject = new Map<string, string>();
+  private candidateJobs = new Map<string, ActiveJob>();
+  private candidateByProject = new Map<string, string>();
   private generations = new Map<string, number>();
   private counter = 0;
 
@@ -220,10 +240,47 @@ export class CompilerService {
 
   private runningCount(): number {
     let count = 0;
-    for (const job of this.active.values()) {
+    for (const job of [...this.active.values(), ...this.candidateJobs.values()]) {
       if (!job.cancelRequested && !job.timedOut) count += 1;
     }
     return count;
+  }
+
+  /** True when an official (non-trial) compile is running for this project. */
+  hasActiveOfficial(projectIdInput: string): boolean {
+    const projectId = assertProjectId(projectIdInput);
+    const id = this.activeByProject.get(projectId);
+    return Boolean(id && this.active.get(id));
+  }
+
+  /** Candidate currently compiling for a project (if any). */
+  activeCandidateId(projectIdInput: string): string | null {
+    const projectId = assertProjectId(projectIdInput);
+    return this.candidateByProject.get(projectId) ?? null;
+  }
+
+  /** Cancel a running candidate (trial) compile. */
+  async cancelCandidate(projectIdInput: string, candidateId: string): Promise<{ cancelled: boolean }> {
+    const projectId = assertProjectId(projectIdInput);
+    const job = this.candidateJobs.get(candidateId);
+    if (!job || job.projectId !== projectId) return { cancelled: false };
+    job.cancelRequested = true;
+    job.cancelReason = 'cancel';
+    if (job.timer) {
+      clearTimeout(job.timer);
+      job.timer = null;
+    }
+    killTree(job);
+    return { cancelled: true };
+  }
+
+  /** Abort any running trial compile for a project (used before apply/undo/clean). */
+  async cancelActiveCandidate(projectIdInput: string): Promise<boolean> {
+    const projectId = assertProjectId(projectIdInput);
+    const candidateId = this.candidateByProject.get(projectId);
+    if (!candidateId) return false;
+    const res = await this.cancelCandidate(projectId, candidateId);
+    return res.cancelled;
   }
 
   private cancelActiveForProject(projectId: string, reason: ActiveJob['cancelReason'] = 'superseded'): void {
@@ -242,11 +299,43 @@ export class CompilerService {
 
   latest(projectIdInput: string): CompileLatestResponse {
     const projectId = assertProjectId(projectIdInput);
-    const latest = readLatestResult(this.deps.dataDir, projectId);
-    if (!latest) return { available: false };
+    const dataDir = this.deps.dataDir;
+    const latest = readLatestResult(dataDir, projectId);
+    const attempt = readLatestAttemptResult(dataDir, projectId);
+    let currentFingerprint: string | undefined;
+    try {
+      currentFingerprint = computeProjectFingerprint(dataDir, projectId, { mainFile: latest?.mainFile ?? attempt?.mainFile ?? 'main.tex' });
+    } catch {
+      currentFingerprint = undefined;
+    }
+    const isFailure = (item: CompileResult | null): boolean => Boolean(item && item.status !== 'success' && item.status !== 'warning');
+    let attemptOut: CompileResult | null = null;
+    if (attempt) {
+      if (!latest) {
+        // A project that has never compiled successfully still exposes its last failure.
+        attemptOut = attempt;
+      } else if (attempt.jobId !== latest.jobId) {
+        if (isFailure(attempt)) {
+          attemptOut = {
+            ...attempt,
+            currentPdf: latest.pdf ?? latest.currentPdf ?? null,
+            stale: true,
+          };
+        } else if (attempt.fingerprint !== latest.fingerprint) {
+          attemptOut = attempt;
+        }
+      }
+    }
+    if (!latest) {
+      return {
+        available: false,
+        ...(attemptOut ? { attempt: attemptOut, attemptFailed: isFailure(attemptOut) } : {}),
+        ...(currentFingerprint ? { currentFingerprint } : {}),
+      };
+    }
     let stale = false;
     try {
-      const current = computeProjectFingerprint(this.deps.dataDir, projectId, { mainFile: latest.mainFile });
+      const current = currentFingerprint ?? computeProjectFingerprint(dataDir, projectId, { mainFile: latest.mainFile });
       stale = current !== latest.fingerprint;
     } catch {
       stale = true;
@@ -261,7 +350,14 @@ export class CompilerService {
       ok: true,
       status: latest.status === 'warning' ? 'warning' : 'success',
     };
-    return { available: true, result, stale };
+    return {
+      available: true,
+      result,
+      stale,
+      attempt: attemptOut,
+      attemptFailed: Boolean(attemptOut && isFailure(attemptOut)),
+      ...(currentFingerprint ? { currentFingerprint } : {}),
+    };
   }
 
   async cancel(projectIdInput: string, jobId: string): Promise<{ cancelled: boolean }> {
@@ -280,7 +376,7 @@ export class CompilerService {
 
   async cancelAll(): Promise<void> {
     const waits: Array<Promise<unknown>> = [];
-    for (const job of this.active.values()) {
+    for (const job of [...this.active.values(), ...this.candidateJobs.values()]) {
       job.cancelRequested = true;
       job.cancelReason = 'shutdown';
       if (job.timer) clearTimeout(job.timer);
@@ -303,7 +399,19 @@ export class CompilerService {
         await Promise.race([job.done.catch(() => undefined), new Promise((resolve) => setTimeout(resolve, 2500))]);
       }
     }
+    const candidateId = this.candidateByProject.get(projectId);
+    if (candidateId) {
+      const candidateJob = this.candidateJobs.get(candidateId);
+      if (candidateJob) {
+        candidateJob.cancelRequested = true;
+        candidateJob.cancelReason = 'cancel';
+        if (candidateJob.timer) clearTimeout(candidateJob.timer);
+        killTree(candidateJob);
+        await Promise.race([candidateJob.done.catch(() => undefined), new Promise((resolve) => setTimeout(resolve, 2500))]);
+      }
+    }
     const removed = cleanBuilds(this.deps.dataDir, projectId);
+    cleanCandidates(this.deps.dataDir, projectId);
     return { ok: true, removed };
   }
 
@@ -328,7 +436,7 @@ export class CompilerService {
     if (!capabilities.engines.includes(engine)) {
       throw new ApiError(503, 'engine-unavailable', engineLabel(engine) + ' is not installed on this machine.');
     }
-    const trusted = input.trust === 'trusted';
+    const trusted = resolveEffectiveTrust(this.deps.dataDir, projectId, input.trust) === 'trusted';
     const requestedTimeout = Number(input.timeoutMs);
     let timeoutMs = Number.isFinite(requestedTimeout) ? requestedTimeout : SERVICE_LIMITS.defaultTimeoutMs;
     timeoutMs = Math.max(SERVICE_LIMITS.minTimeoutMs, Math.min(timeoutMs, SERVICE_LIMITS.maxTimeoutMs));
@@ -396,6 +504,11 @@ export class CompilerService {
           logs: [...latest.logs, cachedLog],
         };
         emit({ type: 'done', result: cachedResult });
+        try {
+          writeLatestAttemptResult(dataDir, projectId, cachedResult);
+        } catch {
+          /* best effort */
+        }
         return { jobId, done: Promise.resolve(cachedResult) };
       }
     }
@@ -417,6 +530,11 @@ export class CompilerService {
       child: null,
       timer: null,
       done: Promise.resolve(null as unknown as CompileResult),
+      fingerprint: sourceFingerprint,
+      cacheKey,
+      trusted,
+      engine,
+      mainFile,
     };
     this.active.set(jobId, job);
     this.activeByProject.set(projectId, jobId);
@@ -450,19 +568,21 @@ export class CompilerService {
     const log: CompileLogLine = { time: clock(Date.now() - Date.parse(job.startedAt)), level: 'error', text: 'Internal compiler error: ' + message };
     emit({ type: 'log', line: log });
     let currentPdf: CompileArtifact | null = null;
-    try {
-      const latest = readLatestResult(this.deps.dataDir, job.projectId);
-      currentPdf = latest?.pdf ?? latest?.currentPdf ?? null;
-    } catch {
-      /* ignore */
+    if (!job.candidate) {
+      try {
+        const latest = readLatestResult(this.deps.dataDir, job.projectId);
+        currentPdf = latest?.pdf ?? latest?.currentPdf ?? null;
+      } catch {
+        /* ignore */
+      }
     }
     const result: CompileResult = {
       ok: false,
       status: 'error',
       jobId: job.jobId,
       projectId: job.projectId,
-      engine: 'pdflatex',
-      mainFile: 'main.tex',
+      engine: job.engine ?? 'pdflatex',
+      mainFile: job.mainFile ?? 'main.tex',
       startedAt: job.startedAt,
       finishedAt: nowIso(),
       durationMs: Math.max(0, Date.now() - Date.parse(job.startedAt)),
@@ -488,9 +608,119 @@ export class CompilerService {
       cached: false,
       failedStep: 'unknown',
       message,
+      ...(job.fingerprint ? { fingerprint: job.fingerprint } : {}),
+      ...(job.cacheKey ? { cacheKey: job.cacheKey } : {}),
+      ...(job.trusted !== undefined ? { trusted: job.trusted } : {}),
     };
+    if (!job.candidate) {
+      try {
+        writeLatestAttemptResult(this.deps.dataDir, job.projectId, result);
+      } catch {
+        /* ignore */
+      }
+    }
     emit({ type: 'done', result });
     return result;
+  }
+
+  /**
+   * Start a trial (candidate) compile over source patches. The candidate is
+   * built in an isolated copy under .eastex/visual/candidates and never writes
+   * project sources or latest.json. The caller (trial service) validates the
+   * base fingerprint and wraps the result with mapping + layout validation.
+   */
+  startCandidate(
+    input: {
+      projectId: string;
+      mainFile: string;
+      engine: LatexEngine;
+      bibliography?: BibliographySetting;
+      timeoutMs?: number;
+      trust?: 'trusted' | 'untrusted';
+      patches: SourcePatch[];
+      baseJobId: string;
+      baseFingerprint: string;
+      candidateFingerprint: string;
+    },
+    emit: (event: CompileStreamEvent) => void,
+  ): { candidateId: string; done: Promise<CompileResult> } {
+    const validated = this.validateRequest({
+      projectId: input.projectId,
+      mainFile: input.mainFile,
+      engine: input.engine,
+      bibliography: input.bibliography,
+      synctex: true,
+      trust: input.trust,
+      timeoutMs: input.timeoutMs,
+    });
+    const { projectId, mainFile, engine, bibSetting, timeoutMs, trusted } = validated;
+    if (this.hasActiveOfficial(projectId)) {
+      throw new ApiError(409, 'official-compile-running', 'An official compile is running for this project. Wait for it to finish before starting a trial compile.');
+    }
+    const runningCandidate = this.candidateByProject.get(projectId);
+    if (runningCandidate && this.candidateJobs.get(runningCandidate)) {
+      throw new ApiError(409, 'trial-running', 'A trial compile is already running for this project. Cancel it or wait for it to finish.');
+    }
+    if (this.runningCount() >= SERVICE_LIMITS.maxConcurrentJobs) {
+      throw new ApiError(429, 'too-many-jobs', 'The local compiler is busy (' + SERVICE_LIMITS.maxConcurrentJobs + ' concurrent jobs max). Wait for the running build to finish.');
+    }
+    const dataDir = this.deps.dataDir;
+    const effectiveBib = readEffectiveBibliography(dataDir, projectId);
+    // Mapping always needs SyncTeX; candidate builds force it on regardless of
+    // the user's official compile preference.
+    const doSynctex = getToolCapabilities().canSynctex;
+    const cacheKey = makeCacheKey(input.candidateFingerprint, engine, doSynctex, bibSetting + '|' + effectiveBib);
+    const candidateId = newCandidateId();
+    const startedAt = nowIso();
+    const candidateInfo = {
+      candidateId,
+      baseJobId: input.baseJobId,
+      baseFingerprint: input.baseFingerprint,
+      candidateFingerprint: input.candidateFingerprint,
+      patches: input.patches,
+    };
+    const job: ActiveJob = {
+      jobId: candidateId,
+      projectId,
+      generation: 0,
+      startedAt,
+      cancelRequested: false,
+      timedOut: false,
+      child: null,
+      timer: null,
+      done: Promise.resolve(null as unknown as CompileResult),
+      fingerprint: input.candidateFingerprint,
+      cacheKey,
+      trusted,
+      engine,
+      mainFile,
+      candidate: candidateInfo,
+    };
+    this.candidateJobs.set(candidateId, job);
+    this.candidateByProject.set(projectId, candidateId);
+    emit({ type: 'job', jobId: candidateId, projectId, engine, mainFile, startedAt, cached: false });
+    const done = this.runJob(job, {
+      projectId,
+      mainFile,
+      engine,
+      bibSetting,
+      effectiveBib,
+      timeoutMs,
+      trusted,
+      doSynctex,
+      sourceFingerprint: input.candidateFingerprint,
+      cacheKey,
+      candidate: candidateInfo,
+      emit,
+    })
+      .catch((error) => this.buildUnexpectedFailure(job, error, emit))
+      .finally(() => {
+        if (job.timer) clearTimeout(job.timer);
+        this.candidateJobs.delete(candidateId);
+        if (this.candidateByProject.get(projectId) === candidateId) this.candidateByProject.delete(projectId);
+      });
+    job.done = done;
+    return { candidateId, done };
   }
 
   private async runJob(
@@ -507,9 +737,19 @@ export class CompilerService {
       sourceFingerprint: string;
       cacheKey: string;
       emit: (event: CompileStreamEvent) => void;
+      candidate?: {
+        candidateId: string;
+        baseJobId: string;
+        baseFingerprint: string;
+        candidateFingerprint: string;
+        patches: SourcePatch[];
+      };
     },
   ): Promise<CompileResult> {
     const { projectId, mainFile, engine, timeoutMs, trusted, doSynctex, emit } = ctx;
+    const candidate = ctx.candidate;
+    const isCandidate = Boolean(candidate);
+    const effectiveJobId = candidate ? candidate.candidateId : job.jobId;
     const dataDir = this.deps.dataDir;
     const startedMs = Date.parse(job.startedAt);
     const logs: CompileLogLine[] = [];
@@ -522,16 +762,19 @@ export class CompilerService {
       emit({ type: 'log', line });
     };
 
-    addLog('info', 'EasyTex local LaTeX build ' + job.jobId + ' — ' + engineLabel(engine) + ' · entry ' + mainFile + ' · ' + (trusted ? 'trusted local project' : 'untrusted imported project (restricted mode)'));
+    if (isCandidate) {
+      addLog('info', 'EasyTex trial build ' + effectiveJobId + ' — ' + engineLabel(engine) + ' · entry ' + mainFile + ' · isolated candidate copy (project sources untouched)');
+    } else {
+      addLog('info', 'EasyTex local LaTeX build ' + effectiveJobId + ' — ' + engineLabel(engine) + ' · entry ' + mainFile + ' · ' + (trusted ? 'trusted local project' : 'untrusted imported project (restricted mode)'));
+    }
     addLog('info', 'Shell escape: disabled (forced) · Bibliography: ' + (ctx.effectiveBib === 'none' ? 'none detected' : ctx.effectiveBib + ' (auto-detected)') + ' · SyncTeX: ' + (doSynctex ? 'on' : 'off'));
     if (!trusted) addLog('warn', 'Restricted mode: imported project trust is unverified. shell_escape=f, openout_any=p and a 30s timeout cap are enforced. TeX is not OS-sandboxed — only compile projects you trust.');
     if (ctx.bibSetting !== 'auto' && ctx.bibSetting !== ctx.effectiveBib && ctx.effectiveBib !== 'none') {
       addLog('warn', 'Bibliography setting "' + ctx.bibSetting + '" differs from the source-detected tool "' + ctx.effectiveBib + '"; the source format is authoritative.');
     }
 
-    const latestBefore = readLatestResult(dataDir, projectId);
-    const buildRoot = getProjectBuildsRoot(dataDir, projectId);
-    const jobDir = getJobDir(dataDir, projectId, job.jobId);
+    const latestBefore = isCandidate ? null : readLatestResult(dataDir, projectId);
+    const jobDir = isCandidate ? candidateDir(dataDir, projectId, candidate!.candidateId) : getJobDir(dataDir, projectId, job.jobId);
     const workRoot = path.join(jobDir, 'work');
     const mainDirPosix = path.posix.dirname(mainFile) === '.' ? '' : path.posix.dirname(mainFile);
     const compileDir = path.resolve(workRoot, ...(mainDirPosix ? mainDirPosix.split('/') : []));
@@ -539,7 +782,7 @@ export class CompilerService {
     const jobname = pickJobName(entryName);
     const sourcePrefix = mainDirPosix;
     const baseMeta: JobMeta = {
-      jobId: job.jobId,
+      jobId: effectiveJobId,
       projectId,
       engine,
       mainFile,
@@ -550,6 +793,11 @@ export class CompilerService {
       sourcePrefix,
       startedAt: job.startedAt,
       status: 'running',
+      fingerprint: candidate ? candidate.candidateFingerprint : ctx.sourceFingerprint,
+      cacheKey: ctx.cacheKey,
+      trusted: ctx.trusted,
+      kind: isCandidate ? 'candidate' : 'official',
+      ...(candidate ? { baseJobId: candidate.baseJobId, baseFingerprint: candidate.baseFingerprint } : {}),
     };
     let meta = baseMeta;
     try {
@@ -578,6 +826,27 @@ export class CompilerService {
 
     try {
       copyProjectToWorkDir(dataDir, projectId, workRoot);
+      if (candidate) {
+        // Apply candidate source patches ONLY to the isolated work copy. The
+        // validation re-checks base ranges/fingerprint and the candidate
+        // fingerprint before TeX runs.
+        const validated = validateSourcePatches({
+          dataDir,
+          projectId,
+          mainFile,
+          baseFingerprint: candidate.baseFingerprint,
+          patches: candidate.patches,
+        });
+        if (validated.newFingerprint !== candidate.candidateFingerprint) {
+          throw new Error('Candidate source snapshot no longer matches the expected fingerprint.');
+        }
+        for (const file of validated.files) {
+          const dest = path.resolve(workRoot, ...file.path.split('/'));
+          if (!dest.startsWith(path.resolve(workRoot) + path.sep)) throw new Error('Candidate patch path escapes the work directory.');
+          fs.mkdirSync(path.dirname(dest), { recursive: true });
+          fs.writeFileSync(dest, file.afterContent, 'utf8');
+        }
+      }
       if (!fs.existsSync(path.join(compileDir, entryName))) throw new Error('Main entry missing after copying project files.');
       const useLatexmk = process.env.EASYTEX_USE_LATEXMK === '1' && getToolCapabilities().latexmk;
       if (useLatexmk) {
@@ -749,7 +1018,7 @@ export class CompilerService {
     const finishedAt = nowIso();
     const durationMs = Math.max(0, Date.now() - startedMs);
     const ok = status === 'success' || status === 'warning';
-    const staleOld = latestBefore?.pdf ?? latestBefore?.currentPdf ?? null;
+    const staleOld = isCandidate ? null : (latestBefore?.pdf ?? latestBefore?.currentPdf ?? null);
 
     let pdfArtifact: CompileArtifact | null = null;
     if (ok && pdfExists) {
@@ -762,7 +1031,17 @@ export class CompilerService {
         synctexRel: synctexAbs ? unsafeRel(synctexAbs) : undefined,
       };
       writeJobMeta(jobDir, meta);
-      pdfArtifact = buildArtifact(projectId, meta, Math.max(1, pages), pdfSize, hasSynctex, finishedAt);
+      pdfArtifact = buildArtifact(projectId, meta, Math.max(1, pages), pdfSize, hasSynctex, finishedAt, effectiveJobId);
+      if (candidate) {
+        const baseUrl = '/api/visual/candidates/' + encodeURIComponent(projectId) + '/' + encodeURIComponent(candidate.candidateId);
+        pdfArtifact = {
+          ...pdfArtifact,
+          jobId: candidate.candidateId,
+          pdfUrl: baseUrl + '/pdf',
+          logUrl: baseUrl + '/log',
+          ...(hasSynctex ? { synctexUrl: baseUrl + '/synctex' } : {}),
+        };
+      }
       addLog('success', 'Build finished in ' + (durationMs / 1000).toFixed(1) + 's — ' + Math.max(1, pages) + ' page(s), ' + warnings + ' warning(s) (real ' + engineLabel(engine) + ' output).');
       emit({ type: 'log', line: logs[logs.length - 1] });
     } else if (ok && !pdfExists) {
@@ -774,11 +1053,11 @@ export class CompilerService {
     else if (status === 'error') addLog('error', 'Build failed' + (exitCode !== null ? ' (exit code ' + exitCode + ')' : '') + '; previous PDF kept if available.');
     else if (status === 'warning') addLog('warn', 'Build completed with ' + warnings + ' warning(s) and exit code ' + exitCode + '.');
 
-    const currentPdf = ok && pdfArtifact ? pdfArtifact : staleOld;
+    const currentPdf = isCandidate ? null : ok && pdfArtifact ? pdfArtifact : staleOld;
     const result: CompileResult = {
       ok,
       status,
-      jobId: job.jobId,
+      jobId: effectiveJobId,
       projectId,
       engine,
       mainFile,
@@ -793,15 +1072,16 @@ export class CompilerService {
       diagnostics,
       pdf: pdfArtifact,
       currentPdf,
-      stale: ok ? false : Boolean(currentPdf),
+      stale: isCandidate ? false : ok ? false : Boolean(currentPdf),
       cached: false,
       bibliographyTool: ctx.effectiveBib,
       ...(status === 'error' ? { failedStep: launchError ? 'prepare' : 'latex' } : {}),
       ...(status === 'timeout' ? { message: 'Compile timed out after ' + Math.round(timeoutMs / 1000) + 's.' } : {}),
       ...(status === 'cancelled' ? { message: 'Compile cancelled.' } : {}),
       ...(status === 'error' ? { message: diagnostics.find((d) => d.severity === 'error')?.message ?? 'Compile failed.' } : {}),
-      fingerprint: ctx.sourceFingerprint,
+      fingerprint: candidate ? candidate.candidateFingerprint : ctx.sourceFingerprint,
       cacheKey: ctx.cacheKey,
+      trusted: ctx.trusted,
     };
 
     try {
@@ -809,11 +1089,40 @@ export class CompilerService {
     } catch {
       /* ignore */
     }
+    if (isCandidate) {
+      // Candidate builds never touch latest.json / latest-attempt.json and are
+      // never pruned together with official builds.
+      try {
+        pruneCandidates(dataDir, projectId, [candidate!.candidateId], 4);
+      } catch {
+        /* ignore */
+      }
+      emit({ type: 'done', result });
+      return result;
+    }
+    // Latest success updates the official PDF; every finished attempt is also
+    // recorded so failures/cancellations stay visible after reload. A failed
+    // attempt never overwrites latest.json, so the previous official PDF and
+    // its job directory remain protected from pruning.
+    try {
+      writeLatestAttemptResult(dataDir, projectId, result);
+    } catch {
+      /* ignore */
+    }
     if (ok && pdfArtifact && job.generation === this.currentGeneration(projectId)) {
       writeLatestResult(dataDir, projectId, result);
     }
     const latestForPrune = readLatestResult(dataDir, projectId);
-    pruneBuilds(dataDir, projectId, [latestForPrune?.jobId ?? '', job.jobId, ...this.activeByProject.values()], 6);
+    const attemptForPrune = readLatestAttemptResult(dataDir, projectId);
+    const protect = new Set<string>([
+      latestForPrune?.jobId ?? '',
+      latestForPrune?.pdf?.jobId ?? '',
+      latestForPrune?.currentPdf?.jobId ?? '',
+      attemptForPrune?.currentPdf?.jobId ?? '',
+      job.jobId,
+      ...this.activeByProject.values(),
+    ]);
+    pruneBuilds(dataDir, projectId, Array.from(protect), 6);
     emit({ type: 'done', result });
     return result;
   }

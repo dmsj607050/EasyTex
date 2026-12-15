@@ -1,0 +1,64 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+
+\newcommand{\figwidth}{0.45\linewidth}
+\newcommand{\datanum}[1]{\textbf{#1}}
+\newenvironment{notebox}{\begin{quote}\itshape}{\end{quote}}
+
+\title{Complex Nesting and Custom Macro Fixture}
+\author{Layout Tester}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\section{Complex Source}
+\label{sec:complex}
+% A comment that mentions \begin{figure}[h] and \includegraphics{fake.png}; it must never become an object.
+Text with escaped percent 100\% and braces \{like this\}, plus math $x_{1} = \{a,b\}$ and a custom command \datanum{42}. Nested environments follow below.
+\begin{notebox}
+Inside a custom environment: Nested paragraph 1: visual layout verification needs real typeset text so the PDF mapper can distinguish body prose from floats and captions. The quick brown fox jumps over the lazy dog while the anchor paragraph stays stable across source patches.
+\begin{itemize}
+\item First nested item with \textbf{bold text}.
+\item Second nested item with a comment % trailing comment with \end{figure}
+and a continuation line.
+\end{itemize}
+\end{notebox}
+
+\begin{figure}[ht]
+\centering
+% a comment inside the float
+\includegraphics[width=\figwidth]{figures/figure.png}
+\caption{COMPLEX-FIGURE-CAPTION: custom width macro and 50\% escaped text.}
+\label{fig:complex}
+\end{figure}
+
+After complex figure paragraph 1: visual layout verification needs real typeset text so the PDF mapper can distinguish body prose from floats and captions. The quick brown fox jumps over the lazy dog while the anchor paragraph stays stable across source patches.
+
+After complex figure paragraph 2: visual layout verification needs real typeset text so the PDF mapper can distinguish body prose from floats and captions. The quick brown fox jumps over the lazy dog while the anchor paragraph stays stable across source patches.
+
+After complex figure paragraph 3: visual layout verification needs real typeset text so the PDF mapper can distinguish body prose from floats and captions. The quick brown fox jumps over the lazy dog while the anchor paragraph stays stable across source patches.
+
+After complex figure paragraph 4: visual layout verification needs real typeset text so the PDF mapper can distinguish body prose from floats and captions. The quick brown fox jumps over the lazy dog while the anchor paragraph stays stable across source patches.
+
+\begin{table}[ht]
+\centering
+\caption{COMPLEX-TABLE-CAPTION: a table whose caption is editable while its custom width remains source-only.}
+\label{tab:complex}
+\begin{tabular}{lcc}
+\toprule
+Method & Score & Note \\
+\midrule
+\datanum{Alpha} & 12.5 & 50\% \\
+Beta & \datanum{18.3} & custom \\
+\bottomrule
+\end{tabular}
+\end{table}
+End paragraph 1: visual layout verification needs real typeset text so the PDF mapper can distinguish body prose from floats and captions. The quick brown fox jumps over the lazy dog while the anchor paragraph stays stable across source patches.
+
+End paragraph 2: visual layout verification needs real typeset text so the PDF mapper can distinguish body prose from floats and captions. The quick brown fox jumps over the lazy dog while the anchor paragraph stays stable across source patches.
+
+End paragraph 3: visual layout verification needs real typeset text so the PDF mapper can distinguish body prose from floats and captions. The quick brown fox jumps over the lazy dog while the anchor paragraph stays stable across source patches.
+\end{document}

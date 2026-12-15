@@ -1,11 +1,28 @@
 import { ensureServiceToken, getJson } from './localServiceClient';
-import { browserProjectFileSystem } from './browserProjectFileSystem';
+import { browserProjectFileSystem, markFallbackSession } from './browserProjectFileSystem';
 import { localProjectFileSystem } from './localProjectFileSystem';
 import type { ProjectFileSystem } from './projectFileSystem';
 
 export type { ProjectFileSystem } from './projectFileSystem';
 export { localProjectFileSystem } from './localProjectFileSystem';
-export { browserProjectFileSystem, unzipProjectArchive } from './browserProjectFileSystem';
+export {
+  browserProjectFileSystem,
+  unzipProjectArchive,
+  readFallbackMarker,
+  markFallbackSession,
+  clearFallbackMarker,
+  listFallbackProjects,
+  listFallbackFiles,
+  listFallbackData,
+  hasFallbackData,
+  removeFallbackFile,
+  clearFallbackProject,
+  clearFallbackData,
+  markFallbackSeedFile,
+  type BrowserFallbackFileRecord,
+  type BrowserFallbackProjectRecord,
+  type FallbackSessionMarker,
+} from './browserProjectFileSystem';
 
 let activeFileSystem: ProjectFileSystem | null = null;
 let initPromise: Promise<ProjectFileSystem> | null = null;
@@ -30,6 +47,9 @@ export async function initializeProjectFileSystem(): Promise<ProjectFileSystem> 
       /* local service unavailable -> fallback */
     }
     activeFileSystem = browserProjectFileSystem;
+    // Remember when this offline/fallback session began so the next launch with
+    // the local service available can reconcile pre-existing disk mtimes.
+    markFallbackSession();
     return browserProjectFileSystem;
   })();
   try {

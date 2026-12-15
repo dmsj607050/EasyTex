@@ -1,0 +1,79 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[margin=0.72in]{geometry}
+\usepackage{booktabs}
+
+\title{Source Table Editing Fixture}
+\author{Table Tester}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\section{Evaluation}
+The first table is a standard booktabs table with numeric metrics; its best and second-best values can be edited through the source-backed Smart Table. The second table uses a full-width table* and explicit arrows to infer optimization directions. The third table is intentionally too complex for lossless visual editing and must stay read-only.
+Evaluation paragraph 1: visual layout verification needs real typeset text so the PDF mapper can distinguish body prose from floats and captions. The quick brown fox jumps over the lazy dog while the anchor paragraph stays stable across source patches.
+
+Evaluation paragraph 2: visual layout verification needs real typeset text so the PDF mapper can distinguish body prose from floats and captions. The quick brown fox jumps over the lazy dog while the anchor paragraph stays stable across source patches.
+
+Evaluation paragraph 3: visual layout verification needs real typeset text so the PDF mapper can distinguish body prose from floats and captions. The quick brown fox jumps over the lazy dog while the anchor paragraph stays stable across source patches.
+
+Evaluation paragraph 4: visual layout verification needs real typeset text so the PDF mapper can distinguish body prose from floats and captions. The quick brown fox jumps over the lazy dog while the anchor paragraph stays stable across source patches.
+
+\begin{table}[t]
+\centering
+\caption{STANDARD-TABLE-CAPTION: standard booktabs numbers for source table editing.}
+\label{tab:standard}
+\begin{tabular}{lccc}
+\toprule
+Method & mIoU (\%) & OA (\%) & FPS \\
+\midrule
+Baseline & 39.4 & 75.1 & 24.3 \\
+SCLIP & 42.8 & 77.6 & 23.9 \\
+CLIPSeg & 36.2 & 72.4 & 28.4 \\
+GeoAnchor & 48.6 & 81.2 & 21.8 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table*}[t]
+\centering
+\caption{WIDE-STANDARD-TABLE-CAPTION: a full-width table with explicit direction arrows.}
+\label{tab:wide-standard}
+\begin{tabular}{lcccc}
+\toprule
+Method & mIoU (\%) $\uparrow$ & OA (\%) $\uparrow$ & Params (M) $\downarrow$ & FPS $\uparrow$ \\
+\midrule
+MaskCLIP & 39.4 & 75.1 & 86.2 & 24.3 \\
+SCLIP & 42.8 & 77.6 & 86.2 & 23.9 \\
+GeoAnchor & 52.3 & 83.7 & 92.4 & 21.8 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{table}[t]
+\centering
+\caption{COMPLEX-TABLE-CAPTION: multicolumn and custom macros keep this table read-only.}
+\label{tab:complex-readonly}
+\begin{tabular}{lcc}
+\toprule
+\multicolumn{2}{c}{Grouped Metrics} & Note \\
+\midrule
+\textbf{Alpha} & 12.5 & 50\% \\
+Beta & 18.3 & custom \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Discussion}
+Discussion paragraph 1: visual layout verification needs real typeset text so the PDF mapper can distinguish body prose from floats and captions. The quick brown fox jumps over the lazy dog while the anchor paragraph stays stable across source patches.
+
+Discussion paragraph 2: visual layout verification needs real typeset text so the PDF mapper can distinguish body prose from floats and captions. The quick brown fox jumps over the lazy dog while the anchor paragraph stays stable across source patches.
+
+Discussion paragraph 3: visual layout verification needs real typeset text so the PDF mapper can distinguish body prose from floats and captions. The quick brown fox jumps over the lazy dog while the anchor paragraph stays stable across source patches.
+
+Discussion paragraph 4: visual layout verification needs real typeset text so the PDF mapper can distinguish body prose from floats and captions. The quick brown fox jumps over the lazy dog while the anchor paragraph stays stable across source patches.
+
+Discussion paragraph 5: visual layout verification needs real typeset text so the PDF mapper can distinguish body prose from floats and captions. The quick brown fox jumps over the lazy dog while the anchor paragraph stays stable across source patches.
+
+Discussion paragraph 6: visual layout verification needs real typeset text so the PDF mapper can distinguish body prose from floats and captions. The quick brown fox jumps over the lazy dog while the anchor paragraph stays stable across source patches.
+\end{document}

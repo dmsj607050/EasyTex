@@ -6,7 +6,19 @@ import { useRuntimeStore } from '@/store/useRuntimeStore';
 import { useI18n } from '@/i18n';
 import { cn } from '@/lib/cn';
 import { DemoPdfPreview } from './DemoPdfPreview';
-import { RealPdfPreview, type PdfSyncTarget } from './RealPdfPreview';
+import {
+  RealPdfPreview,
+  type PdfInteractionMode,
+  type PdfLayoutConfig,
+  type PdfSyncTarget,
+} from './RealPdfPreview';
+
+/** Candidate trial PDF shown in the preview (never the official PDF). */
+export interface PreviewCandidate {
+  candidateId: string;
+  pdfUrl: string;
+  pages: number;
+}
 
 interface PreviewPaneProps {
   projectId: string;
@@ -14,6 +26,13 @@ interface PreviewPaneProps {
   onReverseSync?: (page: number, x: number, y: number) => void;
   reverseBusy?: boolean;
   syncTarget?: PdfSyncTarget | null;
+  /** V0.3 layout edit mode (controlled by EditorWorkspace). */
+  interactionMode?: PdfInteractionMode;
+  onInteractionModeChange?: (mode: PdfInteractionMode) => void;
+  /** Non-null while a trial candidate PDF should replace the official PDF. */
+  candidate?: PreviewCandidate | null;
+  /** Layout overlay/selection config forwarded to RealPdfPreview. */
+  layout?: PdfLayoutConfig | null;
 }
 
 /**
@@ -24,19 +43,32 @@ interface PreviewPaneProps {
  *  - demo: force the demo preview, always labelled as simulated.
  * Real and demo modes are visually distinct and never masquerade as each other.
  */
-export function PreviewPane({ projectId, onCompile, onReverseSync, reverseBusy, syncTarget }: PreviewPaneProps) {
+export function PreviewPane({
+  projectId,
+  onCompile,
+  onReverseSync,
+  reverseBusy,
+  syncTarget,
+  interactionMode,
+  onInteractionModeChange,
+  candidate,
+  layout,
+}: PreviewPaneProps) {
   const { t } = useI18n();
   const previewMode = useAppStore((state) => state.editorUi.previewMode ?? 'auto');
   const setEditorUi = useAppStore((state) => state.setEditorUi);
   const compile = useEditorStore((state) => state.compile);
   const serviceStatus = useRuntimeStore((state) => state.serviceStatus);
   const hasRealPdf = Boolean(compile.pdfJobId);
-  const pdfUrl = compile.pdfJobId
+  const officialPdfUrl = compile.pdfJobId
     ? '/api/compile/projects/' + encodeURIComponent(projectId) + '/jobs/' + encodeURIComponent(compile.pdfJobId) + '/pdf'
     : '';
 
   const effective: 'real' | 'demo' | 'empty' =
     previewMode === 'demo' ? 'demo' : previewMode === 'real' ? (hasRealPdf ? 'real' : 'empty') : hasRealPdf ? 'real' : 'demo';
+  const candidateActive = Boolean(candidate && effective === 'real' && candidate.candidateId);
+  const pdfUrl = candidateActive && candidate ? candidate.pdfUrl : officialPdfUrl;
+  const activeJobId = candidateActive && candidate ? candidate.candidateId : compile.pdfJobId;
 
   const setMode = (mode: 'auto' | 'real' | 'demo') => setEditorUi({ previewMode: mode });
 
@@ -79,11 +111,12 @@ export function PreviewPane({ projectId, onCompile, onReverseSync, reverseBusy, 
           {effective === 'real' ? (
             <>
               <Badge variant="ok" size="xs" dot>{t('latex.preview.realBadge')}</Badge>
+              {candidateActive ? <Badge variant="accent" size="xs" dot>{t('visual.trial.candidateBadge')}</Badge> : null}
               {compile.pdfEngine ? <Badge variant="outline" size="xs" className="uppercase">{compile.pdfEngine}</Badge> : null}
-              {compile.pdfPages ? (
-                <span className="hidden font-mono text-[9.5px] text-faint sm:inline">{compile.pdfPages} p.</span>
+              {(candidateActive && candidate ? candidate.pages : compile.pdfPages) ? (
+                <span className="hidden font-mono text-[9.5px] text-faint sm:inline">{candidateActive && candidate ? candidate.pages : compile.pdfPages} p.</span>
               ) : null}
-              {compile.stale ? <Badge variant="warn" size="xs" dot>{t('status.stalePdf')}</Badge> : null}
+              {compile.stale && !candidateActive ? <Badge variant="warn" size="xs" dot>{t('status.stalePdf')}</Badge> : null}
             </>
           ) : effective === 'demo' ? (
             <>
@@ -99,14 +132,18 @@ export function PreviewPane({ projectId, onCompile, onReverseSync, reverseBusy, 
       {effective === 'real' ? (
         <RealPdfPreview
           projectId={projectId}
-          jobId={compile.pdfJobId as string}
+          jobId={activeJobId as string}
           pdfUrl={pdfUrl}
-          initialPages={compile.pdfPages}
-          stale={compile.stale}
+          initialPages={candidateActive && candidate ? candidate.pages : compile.pdfPages}
+          stale={candidateActive ? false : compile.stale}
           staleMessage={t('latex.preview.staleBanner')}
           syncTarget={syncTarget}
           onReverseSync={onReverseSync}
           reverseBusy={reverseBusy}
+          interactionMode={interactionMode}
+          onInteractionModeChange={onInteractionModeChange}
+          candidate={candidateActive}
+          layout={layout}
         />
       ) : effective === 'demo' ? (
         <DemoPdfPreview projectId={projectId} className="min-h-0 flex-1" />

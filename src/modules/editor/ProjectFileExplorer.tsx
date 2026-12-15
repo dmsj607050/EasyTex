@@ -27,6 +27,7 @@ import {
   Pencil,
   Star,
   Trash2,
+  TriangleAlert,
   Upload,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -199,6 +200,7 @@ export function ProjectFileExplorer() {
   const lastSavedAt = useRuntimeStore((s) => s.lastSavedAt);
   const fileSyncError = useRuntimeStore((s) => s.fileSyncError);
   const fileSystemKind = useRuntimeStore((s) => s.fileSystemKind);
+  const fallbackReconcile = useRuntimeStore((s) => s.fallbackReconcile);
 
   /* ----------------------------- derived project data ----------------------------- */
   const project = useMemo(() => projects.find((item) => item.id === activeProjectId) ?? null, [projects, activeProjectId]);
@@ -222,6 +224,17 @@ export function ProjectFileExplorer() {
   const activeTabs = editorTabs[activeProjectId] ?? [];
   const activeTab = activeTabs.find((tab) => tab.id === editorActiveTab[activeProjectId]);
   const activeFileId = activeTab?.kind === 'file' ? activeTab.fileId ?? null : null;
+
+  // Browser-fallback reconciliation feedback (migrated/conflicts are set once per boot by
+  // lib/projectFiles.reconcileBrowserFallback; conflicts are preserved as conflicts/browser-* copies).
+  const projectReconcileConflicts = useMemo(
+    () => (fallbackReconcile ? fallbackReconcile.conflicts.filter((item) => item.projectId === activeProjectId) : []),
+    [fallbackReconcile, activeProjectId],
+  );
+  const projectReconcileErrors = useMemo(
+    () => (fallbackReconcile ? fallbackReconcile.errors.filter((item) => item.projectId === activeProjectId) : []),
+    [fallbackReconcile, activeProjectId],
+  );
 
   /* ----------------------------- storage + sync indicators ----------------------------- */
   const storageKind = fileSystemKind;
@@ -941,6 +954,7 @@ export function ProjectFileExplorer() {
       data-testid="sidebar-files"
       data-project={activeProjectId}
       data-busy={busy ?? undefined}
+      data-conflicts={projectReconcileConflicts.length || undefined}
       aria-label={t('files.section.aria', undefined, 'Project file explorer')}
       aria-busy={busy ? true : undefined}
     >
@@ -1012,7 +1026,12 @@ export function ProjectFileExplorer() {
               className={cn('fe-meta-item fe-sync', syncView.tone)}
               data-testid="file-sync-status"
               data-status={syncView.status}
-              title={syncView.title}
+              data-conflicts={projectReconcileConflicts.length || undefined}
+              title={
+                projectReconcileConflicts.length > 0
+                  ? syncView.title + ' · ' + (locale === 'zh' ? '离线冲突副本已保留' : 'offline conflict copies preserved')
+                  : syncView.title
+              }
               aria-live="polite"
             >
               <SyncIcon className={cn('fe-meta-icon', syncView.spin && 'fe-spin')} aria-hidden="true" />
@@ -1028,6 +1047,44 @@ export function ProjectFileExplorer() {
               <span className="fe-meta-text">{storageLabel}</span>
             </span>
           </div>
+
+          {projectReconcileConflicts.length > 0 || projectReconcileErrors.length > 0 ? (
+            <div
+              className={cn('fe-conflict-notice', projectReconcileErrors.length > 0 && projectReconcileConflicts.length === 0 && 'is-error')}
+              data-testid="file-conflict-notice"
+              data-conflicts={projectReconcileConflicts.length}
+              data-errors={projectReconcileErrors.length || undefined}
+              role="status"
+              title={
+                projectReconcileConflicts.length > 0
+                  ? (locale === 'zh' ? '离线期间磁盘也被修改：磁盘版本保留为最新，浏览器离线版本另存为副本。' : 'Disk and browser fallback both changed while offline: disk stays canonical and your offline version is preserved as a copy.')
+                  : (locale === 'zh' ? '部分离线更改未能写回，仍保留在浏览器存储中，下次启动会重试。' : 'Some offline edits could not be restored; they remain in browser storage and will be retried next launch.')
+              }
+            >
+              <TriangleAlert className="fe-conflict-icon" aria-hidden="true" />
+              <div className="fe-conflict-body">
+                <span className="fe-conflict-title">
+                  {locale === 'zh'
+                    ? projectReconcileConflicts.length > 0
+                      ? '离线冲突：已保留 ' + projectReconcileConflicts.length + ' 个副本'
+                      : '离线恢复未完成：' + projectReconcileErrors.length + ' 个文件'
+                    : projectReconcileConflicts.length > 0
+                      ? 'Offline conflicts: ' + projectReconcileConflicts.length + ' copy(ies) preserved'
+                      : 'Offline restore incomplete: ' + projectReconcileErrors.length + ' file(s)'}
+                </span>
+                {projectReconcileConflicts.length > 0 ? (
+                  <span className="fe-conflict-paths">
+                    {projectReconcileConflicts.map((item) => item.conflictPath).join(' · ')}
+                  </span>
+                ) : null}
+                {projectReconcileErrors.length > 0 ? (
+                  <span className="fe-conflict-paths">
+                    {projectReconcileErrors.map((item) => item.path ?? item.message).join(' · ')}
+                  </span>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
 
           {showLoading ? (
             <div className="fe-loading" data-testid="file-loading">

@@ -20,6 +20,14 @@ export interface JobMeta {
   startedAt: string;
   finishedAt?: string;
   status?: string;
+  /** Source fingerprint at compile time (binds artifacts + SyncTeX to sources). */
+  fingerprint?: string;
+  cacheKey?: string;
+  trusted?: boolean;
+  /** Build kind; candidates live under .eastex/candidates and never update latest. */
+  kind?: 'official' | 'candidate';
+  baseJobId?: string;
+  baseFingerprint?: string;
 }
 
 const JOB_ID_RE = /^job-[a-zA-Z0-9-]{6,80}$/;
@@ -64,6 +72,54 @@ export function readJobMeta(dataDir: string, projectId: string, jobId: string): 
 
 export function latestManifestPath(dataDir: string, projectId: string): string {
   return path.join(getProjectBuildsRoot(dataDir, projectId), 'latest.json');
+}
+
+export function latestAttemptPath(dataDir: string, projectId: string): string {
+  return path.join(getProjectBuildsRoot(dataDir, projectId), 'latest-attempt.json');
+}
+
+/** Most recent build attempt of any status (failure/cancel/timeout included). */
+export function readLatestAttemptResult(dataDir: string, projectId: string): CompileResult | null {
+  try {
+    const file = latestAttemptPath(dataDir, projectId);
+    if (!fs.existsSync(file)) return null;
+    const parsed = JSON.parse(fs.readFileSync(file, 'utf8')) as { result?: CompileResult };
+    if (!parsed?.result?.jobId) return null;
+    return parsed.result;
+  } catch {
+    return null;
+  }
+}
+
+export function writeLatestAttemptResult(dataDir: string, projectId: string, result: CompileResult): void {
+  const file = latestAttemptPath(dataDir, projectId);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = file + '.tmp-' + process.pid;
+  fs.writeFileSync(tmp, JSON.stringify({ result }, null, 2), 'utf8');
+  fs.renameSync(tmp, file);
+}
+
+export function clearLatestAttemptResult(dataDir: string, projectId: string): void {
+  try {
+    fs.rmSync(latestAttemptPath(dataDir, projectId), { force: true });
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Fingerprint recorded for a job (job.json, falling back to build.json). */
+export function readJobFingerprint(dataDir: string, projectId: string, jobId: string): string | null {
+  try {
+    const meta = readJobMeta(dataDir, projectId, jobId);
+    if (meta?.fingerprint) return meta.fingerprint;
+    const dir = getJobDir(dataDir, projectId, jobId);
+    const buildFile = path.join(dir, 'build.json');
+    if (!fs.existsSync(buildFile)) return null;
+    const parsed = JSON.parse(fs.readFileSync(buildFile, 'utf8')) as Partial<CompileResult>;
+    return typeof parsed.fingerprint === 'string' && parsed.fingerprint ? parsed.fingerprint : null;
+  } catch {
+    return null;
+  }
 }
 
 export function readLatestResult(dataDir: string, projectId: string): CompileResult | null {
@@ -184,5 +240,6 @@ export function cleanBuilds(dataDir: string, projectId: string): number {
       /* ignore */
     }
   }
+  clearLatestAttemptResult(dataDir, projectId);
   return removed;
 }

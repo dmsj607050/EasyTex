@@ -15,6 +15,7 @@ import { latexMessages } from './modules/latex';
 import { pdfPreviewMessages } from './modules/pdfPreview';
 import { filesMessages } from './modules/files';
 import { diagnosticsMessages } from './modules/diagnostics';
+import { visualMessages } from './modules/visual';
 import type { LocaleMessages } from './types';
 
 const messages: LocaleMessages = {
@@ -33,6 +34,7 @@ const messages: LocaleMessages = {
   ...diagnosticsMessages,
   ...pdfPreviewMessages,
   ...latexMessages,
+  ...visualMessages,
 };
 
 export type TranslateFn = (

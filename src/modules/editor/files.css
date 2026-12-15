@@ -163,6 +163,50 @@
   to { transform: rotate(360deg); }
 }
 
+/* ----------------------------- fallback reconcile conflict notice ----------------------------- */
+
+.fe-conflict-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+  margin: 0 2px 5px;
+  padding: 6px 7px;
+  border: 1px solid color-mix(in srgb, var(--warn) 42%, transparent);
+  border-radius: 6px;
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-size: 10px;
+  line-height: 1.45;
+}
+.fe-conflict-notice.is-error {
+  border-color: color-mix(in srgb, var(--danger) 42%, transparent);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.fe-conflict-icon {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  margin-top: 1px;
+}
+.fe-conflict-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.fe-conflict-title {
+  font-weight: 600;
+}
+.fe-conflict-paths {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
 /* ----------------------------- tree ----------------------------- */
 
 .fe-tree {

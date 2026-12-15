@@ -24,12 +24,14 @@ export class LocalServiceError extends Error {
   code: string;
   status: number;
   unavailable: boolean;
-  constructor(message: string, code = 'service-error', status = 0, unavailable = false) {
+  details?: unknown;
+  constructor(message: string, code = 'service-error', status = 0, unavailable = false, details?: unknown) {
     super(message);
     this.name = 'LocalServiceError';
     this.code = code;
     this.status = status;
     this.unavailable = unavailable;
+    this.details = details;
   }
 }
 
@@ -115,14 +117,16 @@ export async function serviceFetch(path: string, init: RequestInit = {}, options
     if (!res.ok && !options?.raw) {
       let message = 'Local service request failed (' + res.status + ').';
       let code = 'service-error';
+      let details: unknown;
       try {
-        const body = (await res.json()) as { error?: { code?: string; message?: string } };
+        const body = (await res.json()) as { error?: { code?: string; message?: string; details?: unknown } };
         if (body?.error?.message) message = body.error.message;
         if (body?.error?.code) code = body.error.code;
+        details = body?.error?.details;
       } catch {
         /* ignore */
       }
-      throw new LocalServiceError(message, code, res.status, res.status >= 500);
+      throw new LocalServiceError(message, code, res.status, res.status >= 500, details);
     }
     return res;
   }

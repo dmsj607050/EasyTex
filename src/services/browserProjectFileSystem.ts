@@ -20,12 +20,15 @@ import {
   validateProjectPath,
 } from '@shared/fileTypes';
 import type { ProjectFileSystem } from './projectFileSystem';
+import { FALLBACK_MARKER_KEY, FALLBACK_PROJECT_KEY_PREFIX } from '@/lib/fallbackReconcile';
 
 interface StoredFile {
   path: string;
   text?: string;
   base64?: string;
   updatedAt: string;
+  /** True when the file was auto-written from a seed asset (ensureSeedAssets). */
+  seeded?: boolean;
 }
 
 interface StoredProject {
@@ -33,15 +36,49 @@ interface StoredProject {
   files: Record<string, StoredFile>;
 }
 
-const KEY_PREFIX = 'eastex.fs.v1.';
+/**
+ * Marker for an offline/fallback session (local service unavailable). It records
+ * when the earliest browser-fallback session started so the next local boot can
+ * tell whether disk files were untouched while offline edits were made.
+ */
+export interface FallbackSessionMarker {
+  version: 1;
+  startedAt: string;
+  sessionId: string;
+  build: string;
+}
+
+/** Snapshot of one browser-fallback file used by the reconciliation executor. */
+export interface BrowserFallbackFileRecord {
+  path: string;
+  updatedAt: string;
+  text?: string;
+  base64?: string;
+  seeded?: boolean;
+}
+
+export interface BrowserFallbackProjectRecord {
+  projectId: string;
+  files: BrowserFallbackFileRecord[];
+}
+
+function storage(): Storage | null {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) return window.localStorage;
+  } catch {
+    /* storage blocked */
+  }
+  return null;
+}
 
 function storageKey(projectId: string): string {
-  return KEY_PREFIX + projectId;
+  return FALLBACK_PROJECT_KEY_PREFIX + projectId;
 }
 
 function readProject(projectId: string): StoredProject {
   try {
-    const raw = window.localStorage.getItem(storageKey(projectId));
+    const ls = storage();
+    const raw = ls ? ls.getItem(storageKey(projectId)) : null;
     if (!raw) return { version: 1, files: {} };
     const parsed = JSON.parse(raw) as StoredProject;
     if (parsed?.version === 1 && parsed.files && typeof parsed.files === 'object') return parsed;
@@ -53,9 +90,189 @@ function readProject(projectId: string): StoredProject {
 
 function writeProject(projectId: string, project: StoredProject): void {
   try {
-    window.localStorage.setItem(storageKey(projectId), JSON.stringify(project));
+    const ls = storage();
+    if (!ls) throw new Error('Browser storage is unavailable.');
+    ls.setItem(storageKey(projectId), JSON.stringify(project));
   } catch {
     throw new Error('Browser storage is full. Export the project or connect the local service for real files.');
+  }
+}
+
+/* ----------------------------- fallback session marker + helpers ----------------------------- */
+
+function appBuildLabel(): string {
+  try {
+    const env = (import.meta as unknown as { env?: Record<string, unknown> }).env;
+    const value = env?.VITE_APP_BUILD ?? env?.VITE_APP_VERSION;
+    if (typeof value === 'string' && value.trim()) return value.trim();
+  } catch {
+    /* ignore */
+  }
+  return 'v0.3';
+}
+
+function randomSessionId(): string {
+  try {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+      return crypto.randomUUID().replace(/-/g, '').slice(0, 8);
+    }
+  } catch {
+    /* ignore */
+  }
+  return Math.random().toString(36).slice(2, 10).padEnd(8, '0');
+}
+
+/** Read the persisted fallback-session marker (null when none/invalid). */
+export function readFallbackMarker(): FallbackSessionMarker | null {
+  try {
+    const ls = storage();
+    if (!ls) return null;
+    const raw = ls.getItem(FALLBACK_MARKER_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<FallbackSessionMarker>;
+    if (parsed && parsed.version === 1 && typeof parsed.startedAt === 'string' && Number.isFinite(Date.parse(parsed.startedAt))) {
+      return {
+        version: 1,
+        startedAt: parsed.startedAt,
+        sessionId: typeof parsed.sessionId === 'string' && parsed.sessionId ? parsed.sessionId : 'session',
+        build: typeof parsed.build === 'string' && parsed.build ? parsed.build : 'unknown',
+      };
+    }
+  } catch {
+    /* ignore */
+  }
+  return null;
+}
+
+/**
+ * Ensure a fallback-session marker exists. The first offline activation fixes
+ * `startedAt`; later activations keep the earliest start so disk-untouched
+ * detection keeps working across multiple offline sessions.
+ */
+export function markFallbackSession(): FallbackSessionMarker | null {
+  const existing = readFallbackMarker();
+  if (existing) return existing;
+  const marker: FallbackSessionMarker = {
+    version: 1,
+    startedAt: new Date().toISOString(),
+    sessionId: randomSessionId(),
+    build: appBuildLabel(),
+  };
+  try {
+    const ls = storage();
+    if (!ls) return null;
+    ls.setItem(FALLBACK_MARKER_KEY, JSON.stringify(marker));
+    return marker;
+  } catch {
+    return null;
+  }
+}
+
+export function clearFallbackMarker(): void {
+  try {
+    storage()?.removeItem(FALLBACK_MARKER_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Project ids that currently have a key in browser fallback storage (sorted). */
+export function listFallbackProjects(): string[] {
+  const ls = storage();
+  if (!ls) return [];
+  const ids: string[] = [];
+  try {
+    for (let i = 0; i < ls.length; i += 1) {
+      const key = ls.key(i);
+      if (!key || !key.startsWith(FALLBACK_PROJECT_KEY_PREFIX)) continue;
+      const projectId = key.slice(FALLBACK_PROJECT_KEY_PREFIX.length);
+      if (projectId) ids.push(projectId);
+    }
+  } catch {
+    /* ignore */
+  }
+  return ids.sort();
+}
+
+/** Browser-fallback files for one project (unsorted storage order -> sorted by path). */
+export function listFallbackFiles(projectId: string): BrowserFallbackFileRecord[] {
+  const project = readProject(projectId);
+  return Object.values(project.files)
+    .filter((file) => file && typeof file.path === 'string')
+    .map((file) => ({
+      path: file.path,
+      updatedAt: typeof file.updatedAt === 'string' ? file.updatedAt : '',
+      ...(typeof file.text === 'string' ? { text: file.text } : {}),
+      ...(typeof file.base64 === 'string' ? { base64: file.base64 } : {}),
+      ...(file.seeded ? { seeded: true } : {}),
+    }))
+    .sort((a, b) => a.path.localeCompare(b.path));
+}
+
+/** All non-empty browser-fallback projects. */
+export function listFallbackData(): BrowserFallbackProjectRecord[] {
+  const out: BrowserFallbackProjectRecord[] = [];
+  for (const projectId of listFallbackProjects()) {
+    const files = listFallbackFiles(projectId);
+    if (files.length > 0) out.push({ projectId, files });
+  }
+  return out;
+}
+
+export function hasFallbackData(): boolean {
+  return listFallbackProjects().some((projectId) => Object.keys(readProject(projectId).files).length > 0);
+}
+
+/** Remove a single reconciled browser file copy; drops the project key when empty. */
+export function removeFallbackFile(projectId: string, filePath: string): boolean {
+  try {
+    const ls = storage();
+    if (!ls) return false;
+    const project = readProject(projectId);
+    if (!Object.prototype.hasOwnProperty.call(project.files, filePath)) return true;
+    delete project.files[filePath];
+    if (Object.keys(project.files).length === 0) ls.removeItem(storageKey(projectId));
+    else ls.setItem(storageKey(projectId), JSON.stringify(project));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Drop all browser-fallback copies for one project (used by purge/delete). */
+export function clearFallbackProject(projectId: string): void {
+  try {
+    storage()?.removeItem(storageKey(projectId));
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Drop every browser-fallback project copy and the session marker (used by demo reset). */
+export function clearFallbackData(): void {
+  const ls = storage();
+  if (ls) {
+    for (const projectId of listFallbackProjects()) {
+      try {
+        ls.removeItem(storageKey(projectId));
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+  clearFallbackMarker();
+}
+
+/** Mark a file as an auto-seeded asset copy so reconciliation never treats it as an offline edit. */
+export function markFallbackSeedFile(projectId: string, filePath: string): void {
+  try {
+    const project = readProject(projectId);
+    const file = project.files[filePath];
+    if (!file || file.seeded) return;
+    file.seeded = true;
+    writeProject(projectId, project);
+  } catch {
+    /* ignore */
   }
 }
 
@@ -129,6 +346,7 @@ export const browserProjectFileSystem: ProjectFileSystem = {
   },
 
   async writeFile(projectId, input: WriteFileRequest) {
+    markFallbackSession();
     const validation = validateProjectPath(input.path);
     if (!validation.ok || !validation.path) throw new Error('Invalid path or unsupported file type.');
     const rel = validation.path;
@@ -164,6 +382,7 @@ export const browserProjectFileSystem: ProjectFileSystem = {
   },
 
   async renameFile(projectId, from, to) {
+    markFallbackSession();
     const targetValidation = validateProjectPath(to);
     if (!targetValidation.ok || !targetValidation.path) throw new Error('Invalid target path or unsupported file type.');
     const target = targetValidation.path;
@@ -180,6 +399,7 @@ export const browserProjectFileSystem: ProjectFileSystem = {
   },
 
   async importFiles(projectId, files: ImportFileInput[]) {
+    markFallbackSession();
     if (files.length > MAX_IMPORT_FILES) throw new Error('Too many files to import.');
     let totalPayload = 0;
     for (const file of files) {
@@ -259,11 +479,7 @@ export const browserProjectFileSystem: ProjectFileSystem = {
   },
 
   async deleteProject(projectId) {
-    try {
-      window.localStorage.removeItem(storageKey(projectId));
-    } catch {
-      /* ignore */
-    }
+    clearFallbackProject(projectId);
   },
 };
 

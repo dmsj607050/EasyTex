@@ -323,26 +323,87 @@ export function deleteProjectDir(dataDir: string, projectId: string): void {
   if (fs.existsSync(root)) fs.rmSync(root, { recursive: true, force: true });
 }
 
+/* ----------------------------- source fingerprinting ----------------------------- */
+
+const TABLE_MIRROR_MARKER_RE = /% >>> EasyTex table:([^\r\n]+)\r?\n([\s\S]*?)% <<< EasyTex table:\1/g;
+
+/** Same mapping as src/lib/tableMirrors.ts: marker key -> generated mirror path. */
+export function tableMirrorPathForKey(key: string): string {
+  const clean = key.trim().replace(/^tab:/, '').replace(/[^a-zA-Z0-9_-]+/g, '-');
+  if (clean === 'main-results') return 'tables/main_results.tex';
+  return 'tables/' + (clean || 'table') + '.tex';
+}
+
+/**
+ * Generated Smart Table mirrors are one-way snapshots derived from
+ * `% >>> EasyTex table:<key>` marker blocks in .tex sources; they are never
+ * \input-ed or compiled. Derive their paths so fingerprints can ignore them:
+ * syncing a mirror must not invalidate a build or an undo/redo transaction.
+ */
+export function findGeneratedTableMirrorPaths(
+  files: { path: string; bytes: Buffer | Uint8Array | string }[],
+): Set<string> {
+  const mirrors = new Set<string>();
+  for (const file of files) {
+    const rel = normalizeProjectPath(file.path);
+    if (!rel.toLowerCase().endsWith('.tex')) continue;
+    const text = typeof file.bytes === 'string' ? file.bytes : Buffer.from(file.bytes).toString('utf8');
+    const re = new RegExp(TABLE_MIRROR_MARKER_RE.source, 'g');
+    let match: RegExpExecArray | null;
+    while ((match = re.exec(text)) !== null) {
+      const mirror = tableMirrorPathForKey(match[1]);
+      if (mirror !== rel) mirrors.add(mirror);
+    }
+  }
+  return mirrors;
+}
+
+/**
+ * Canonical source fingerprint shared by official builds, trial candidates,
+ * object mapping and apply/undo/redo transactions.
+ *
+ * SHA-256 over {mainFile, v:3} followed by sorted supported project files as
+ * \0FILE:<path>\0<bytes>. Generated EasyTex table mirrors are excluded (see
+ * findGeneratedTableMirrorPaths); everything else — including the main file
+ * and marker blocks — still invalidates the fingerprint when edited.
+ */
+export function fingerprintSourceFiles(
+  mainFile: string,
+  files: { path: string; bytes: Buffer | Uint8Array | string }[],
+): string {
+  const hash = crypto.createHash('sha256');
+  hash.update(JSON.stringify({ mainFile, v: 3 }));
+  const normalized = files
+    .map((file) => ({ path: normalizeProjectPath(file.path), bytes: file.bytes }))
+    .filter((file) => isSupportedProjectPath(file.path))
+    .sort((a, b) => a.path.localeCompare(b.path));
+  const mirrors = findGeneratedTableMirrorPaths(normalized);
+  for (const file of normalized) {
+    if (mirrors.has(file.path)) continue;
+    hash.update('\u0000FILE:' + file.path + '\u0000');
+    hash.update(file.bytes);
+  }
+  return hash.digest('hex');
+}
+
 export function computeProjectFingerprint(
   dataDir: string,
   projectId: string,
   options: { mainFile: string },
 ): string {
   const root = getProjectRoot(dataDir, projectId);
-  const hash = crypto.createHash('sha256');
-  hash.update(JSON.stringify({ mainFile: options.mainFile, v: 2 }));
+  const files: { path: string; bytes: Buffer | string }[] = [];
   if (fs.existsSync(root)) {
     for (const file of walkFiles(root)) {
       if (!isSupportedProjectPath(file.rel)) continue;
-      hash.update('\u0000FILE:' + file.rel + '\u0000');
       try {
-        hash.update(fs.readFileSync(file.abs));
+        files.push({ path: file.rel, bytes: fs.readFileSync(file.abs) });
       } catch {
-        hash.update('unreadable');
+        files.push({ path: file.rel, bytes: Buffer.from('unreadable') });
       }
     }
   }
-  return hash.digest('hex');
+  return fingerprintSourceFiles(options.mainFile, files);
 }
 
 /** Copy project files into a per-job build work directory. Never follows symlinks. */

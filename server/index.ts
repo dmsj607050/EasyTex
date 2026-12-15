@@ -1,12 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { APP_ROOT, SERVICE_NAME, SERVICE_PROTOCOL, SERVICE_VERSION, resolvePort } from './config';
+import { SERVICE_NAME, SERVICE_PROTOCOL, SERVICE_VERSION, resolveDataDir, resolvePort } from './config';
 import { createLocalService, listenLocalService } from './app';
 import { resolveAllowedOrigins } from './config';
 
 async function main(): Promise<void> {
   const port = resolvePort();
-  const service = createLocalService({ allowedOrigins: resolveAllowedOrigins(), port });
+  const dataDir = resolveDataDir();
+  const service = createLocalService({ dataDir, allowedOrigins: resolveAllowedOrigins(), port });
   try {
     await listenLocalService(service, port);
   } catch (error) {
@@ -17,7 +18,9 @@ async function main(): Promise<void> {
     }
     throw error;
   }
-  const runtimeDir = path.join(APP_ROOT, '.eastex');
+  // Keep runtime.json inside the active data dir so isolated stacks (EASYTEX_DATA_DIR)
+  // never read or write the repository's default .eastex directory.
+  const runtimeDir = dataDir;
   fs.mkdirSync(runtimeDir, { recursive: true });
   const runtimeFile = path.join(runtimeDir, 'runtime.json');
   const runtime = {

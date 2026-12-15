@@ -3,8 +3,9 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import type { SyncForwardRequest, SyncForwardResult, SyncReverseRequest, SyncReverseResult } from '../shared/contracts';
 import { resolveExecutable } from './environment';
-import { getArtifactAbsolutePath, readJobMeta, type JobMeta } from './jobStore';
+import { getArtifactAbsolutePath, readJobFingerprint, readJobMeta, type JobMeta } from './jobStore';
 import { ApiError, getProjectRoot } from './paths';
+import { computeProjectFingerprint } from './projectFiles';
 
 interface SyncRecord {
   page: number;
@@ -131,10 +132,70 @@ function reverseAt(meta: JobMeta, compileDir: string, workRoot: string, pdfName:
   return { file, line: hit.line, column: hit.column, hit };
 }
 
+interface SyncStaleInfo {
+  stale: boolean;
+  jobFingerprint?: string;
+  currentFingerprint?: string;
+  reason?: 'source-changed' | 'unverifiable-build';
+  message?: string;
+}
+
+/**
+ * SyncTeX positions are only meaningful for the exact source snapshot that
+ * produced the PDF. Reject mapping when the project source changed after the
+ * build (or when the build has no recorded fingerprint).
+ */
+function checkSyncFreshness(dataDir: string, projectId: string, meta: JobMeta): SyncStaleInfo {
+  let currentFingerprint: string | undefined;
+  try {
+    currentFingerprint = computeProjectFingerprint(dataDir, projectId, { mainFile: meta.mainFile });
+  } catch {
+    currentFingerprint = undefined;
+  }
+  const jobFingerprint = readJobFingerprint(dataDir, projectId, meta.jobId) ?? undefined;
+  if (!jobFingerprint) {
+    return {
+      stale: true,
+      reason: 'unverifiable-build',
+      currentFingerprint,
+      message: 'This build has no recorded source fingerprint, so SyncTeX mapping cannot be trusted. Recompile the project.',
+    };
+  }
+  if (!currentFingerprint || currentFingerprint !== jobFingerprint) {
+    return {
+      stale: true,
+      reason: 'source-changed',
+      jobFingerprint,
+      currentFingerprint,
+      message: 'The source files changed after this PDF was built. Recompile before using SyncTeX so the mapping cannot point at modified source.',
+    };
+  }
+  return { stale: false, jobFingerprint, currentFingerprint };
+}
+
 export function synctexForward(dataDir: string, input: SyncForwardRequest): SyncForwardResult {
   const projectId = input.projectId;
   const meta = readJobMeta(dataDir, projectId, input.jobId);
   if (!meta) throw new ApiError(404, 'job-not-found', 'Compile job not found.');
+  const freshness = checkSyncFreshness(dataDir, projectId, meta);
+  if (freshness.stale) {
+    return {
+      ok: false,
+      page: 0,
+      x: 0,
+      y: 0,
+      width: 0,
+      height: 0,
+      file: input.file,
+      line: Math.max(1, Math.floor(Number(input.line) || 1)),
+      approximate: true,
+      stale: true,
+      reason: freshness.reason,
+      message: freshness.message,
+      jobFingerprint: freshness.jobFingerprint,
+      currentFingerprint: freshness.currentFingerprint,
+    };
+  }
   const ctx = clean(meta, dataDir, projectId);
   const projectRoot = getProjectRoot(dataDir, projectId);
   const line = Math.max(1, Math.floor(Number(input.line) || 1));
@@ -194,6 +255,19 @@ export function synctexReverse(dataDir: string, input: SyncReverseRequest): Sync
   const projectId = input.projectId;
   const meta = readJobMeta(dataDir, projectId, input.jobId);
   if (!meta) throw new ApiError(404, 'job-not-found', 'Compile job not found.');
+  const freshness = checkSyncFreshness(dataDir, projectId, meta);
+  if (freshness.stale) {
+    return {
+      ok: false,
+      file: '',
+      line: 0,
+      stale: true,
+      reason: freshness.reason,
+      message: freshness.message,
+      jobFingerprint: freshness.jobFingerprint,
+      currentFingerprint: freshness.currentFingerprint,
+    };
+  }
   const ctx = clean(meta, dataDir, projectId);
   const page = Math.max(1, Math.floor(Number(input.page) || 1));
   const x = Number(input.x);

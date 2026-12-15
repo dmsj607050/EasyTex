@@ -44,16 +44,27 @@ interface EditorState {
   insertRequest: InsertRequest | null;
   revealRequest: RevealRequest | null;
   cursor: { documentId: string; line: number; column: number } | null;
+  /** Persistent source range highlight for a selected layout object (V0.3). */
+  sourceHighlight: SourceHighlight | null;
   compile: CompileState;
   requestInsert: (req: Omit<InsertRequest, 'token'>) => number;
   consumeInsert: (token: number) => void;
   requestReveal: (req: Omit<RevealRequest, 'token'>) => number;
   consumeReveal: (token: number) => void;
   setCursor: (cursor: EditorState['cursor']) => void;
+  setSourceHighlight: (highlight: Omit<SourceHighlight, 'nonce'> | null) => void;
   setCompile: (patch: Partial<CompileState>) => void;
   appendCompileLog: (line: CompileLogLine) => void;
   resetCompile: () => void;
   resetTransient: () => void;
+}
+
+export interface SourceHighlight {
+  documentId: string;
+  /** 0-based JS string offsets into the document content. */
+  start: number;
+  end: number;
+  nonce: number;
 }
 
 let tokenCounter = 1;
@@ -87,6 +98,7 @@ export const useEditorStore = create<EditorState>((set) => ({
   insertRequest: null,
   revealRequest: null,
   cursor: null,
+  sourceHighlight: null,
   compile: initialCompile(),
 
   requestInsert: (req) => {
@@ -109,6 +121,9 @@ export const useEditorStore = create<EditorState>((set) => ({
 
   setCursor: (cursor) => set({ cursor }),
 
+  setSourceHighlight: (highlight) =>
+    set({ sourceHighlight: highlight ? { ...highlight, nonce: tokenCounter++ } : null }),
+
   setCompile: (patch) => set((state) => ({ compile: { ...state.compile, ...patch } })),
 
   appendCompileLog: (line) =>
@@ -116,5 +131,5 @@ export const useEditorStore = create<EditorState>((set) => ({
 
   resetCompile: () => set({ compile: initialCompile() }),
 
-  resetTransient: () => set({ insertRequest: null, revealRequest: null, cursor: null }),
+  resetTransient: () => set({ insertRequest: null, revealRequest: null, cursor: null, sourceHighlight: null }),
 }));

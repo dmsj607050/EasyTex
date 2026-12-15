@@ -1,0 +1,88 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[margin=0.72in]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+
+\title{Two-Column Visual Floats Fixture}
+\author{Layout Tester}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.62\linewidth]{figures/figure.png}
+\caption{WIDE-FIGURE-CAPTION: a full-width figure* spanning both columns for layout intent checks.}
+\label{fig:wide}
+\end{figure*}
+
+\begin{table*}[t]
+\centering
+\caption{WIDE-TABLE-CAPTION: a full-width table* used for drag-to-top and column checks.}
+\label{tab:wide}
+\begin{tabular}{lcccc}
+\toprule
+Method & mIoU & OA & Params & FPS \\
+\midrule
+AlphaNet & 41.2 & 76.4 & 88.0 & 24.1 \\
+BetaNet & 45.8 & 79.1 & 62.4 & 28.3 \\
+GammaNet & 49.6 & 81.7 & 91.2 & 21.9 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\section{Left Column}
+\label{sec:left}
+\textbf{ALPHACOLUMNLEFT} starts the left column. Left paragraph 1: visual layout verification needs real typeset text so the PDF mapper can distinguish body prose from floats and captions. The quick brown fox jumps over the lazy dog while the anchor paragraph stays stable across source patches.
+
+Left paragraph 2: visual layout verification needs real typeset text so the PDF mapper can distinguish body prose from floats and captions. The quick brown fox jumps over the lazy dog while the anchor paragraph stays stable across source patches.
+
+Left paragraph 3: visual layout verification needs real typeset text so the PDF mapper can distinguish body prose from floats and captions. The quick brown fox jumps over the lazy dog while the anchor paragraph stays stable across source patches.
+
+Left paragraph 4: visual layout verification needs real typeset text so the PDF mapper can distinguish body prose from floats and captions. The quick brown fox jumps over the lazy dog while the anchor paragraph stays stable across source patches.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.86\linewidth]{figures/figure.png}
+\caption{SINGLE-FIGURE-CAPTION: a single-column figure intended for the figure* conversion workflow.}
+\label{fig:single}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\caption{SINGLE-TABLE-CAPTION: a single-column booktabs table for drag-intent checks.}
+\label{tab:single}
+\begin{tabular}{lcc}
+\toprule
+Method & mIoU & Speed \\
+\midrule
+Baseline & 39.4 & 24.3 \\
+GeoAnchor & 52.3 & 21.8 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Right Column}
+\label{sec:right}
+\textbf{BETACOLUMNRIGHT} marks the right column. Right paragraph 1: visual layout verification needs real typeset text so the PDF mapper can distinguish body prose from floats and captions. The quick brown fox jumps over the lazy dog while the anchor paragraph stays stable across source patches.
+
+Right paragraph 2: visual layout verification needs real typeset text so the PDF mapper can distinguish body prose from floats and captions. The quick brown fox jumps over the lazy dog while the anchor paragraph stays stable across source patches.
+
+Right paragraph 3: visual layout verification needs real typeset text so the PDF mapper can distinguish body prose from floats and captions. The quick brown fox jumps over the lazy dog while the anchor paragraph stays stable across source patches.
+
+Right paragraph 4: visual layout verification needs real typeset text so the PDF mapper can distinguish body prose from floats and captions. The quick brown fox jumps over the lazy dog while the anchor paragraph stays stable across source patches.
+
+Right paragraph 5: visual layout verification needs real typeset text so the PDF mapper can distinguish body prose from floats and captions. The quick brown fox jumps over the lazy dog while the anchor paragraph stays stable across source patches.
+\section{Discussion}
+\label{sec:discussion}
+Discussion paragraph 1: visual layout verification needs real typeset text so the PDF mapper can distinguish body prose from floats and captions. The quick brown fox jumps over the lazy dog while the anchor paragraph stays stable across source patches.
+
+Discussion paragraph 2: visual layout verification needs real typeset text so the PDF mapper can distinguish body prose from floats and captions. The quick brown fox jumps over the lazy dog while the anchor paragraph stays stable across source patches.
+
+Discussion paragraph 3: visual layout verification needs real typeset text so the PDF mapper can distinguish body prose from floats and captions. The quick brown fox jumps over the lazy dog while the anchor paragraph stays stable across source patches.
+
+Discussion paragraph 4: visual layout verification needs real typeset text so the PDF mapper can distinguish body prose from floats and captions. The quick brown fox jumps over the lazy dog while the anchor paragraph stays stable across source patches.
+
+Discussion paragraph 5: visual layout verification needs real typeset text so the PDF mapper can distinguish body prose from floats and captions. The quick brown fox jumps over the lazy dog while the anchor paragraph stays stable across source patches.
+\end{document}

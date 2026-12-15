@@ -13,6 +13,7 @@ import {
   isServiceUnavailable,
 } from '@/services/localServiceClient';
 import { ensureProjectFilesReady, flushProjectFiles } from '@/lib/projectFiles';
+import { ensureProjectTrustSynced } from '@/lib/projectTrust';
 import { findMainDocument } from '@/lib/sourceInsert';
 import { getProjectTrust } from '@/lib/projectFiles';
 
@@ -128,6 +129,15 @@ export async function runLocalCompile(projectId: string, options: RunCompileOpti
 
   try {
     await ensureProjectFilesReady();
+    // Push the project's trust state to the server BEFORE compiling so the
+    // server-authoritative trust check sees the confirmed state (an imported
+    // project remains restricted until the user confirms). Best effort: a sync
+    // failure must not block a compile attempt; the server will stay restrictive.
+    try {
+      await ensureProjectTrustSynced(projectId);
+    } catch {
+      /* server keeps its previous metadata */
+    }
     // Flush pending document edits so the compiler reads the latest sources.
     const flushed = await flushProjectFiles(projectId, 'external');
     if (!flushed) {
@@ -276,7 +286,39 @@ export async function loadLatestCompile(projectId: string): Promise<CompileResul
     const latest = await getLatestCompile(projectId);
     if (latestLoadTokens.get(projectId) !== token) return null;
     if (activeRun?.projectId === projectId || useEditorStore.getState().compile.status === 'compiling') return null;
+    const attempt = latest.attempt ?? null;
+    const attemptFailed = Boolean(latest.attemptFailed && attempt && (attempt.status === 'error' || attempt.status === 'cancelled' || attempt.status === 'timeout'));
     if (!latest.available || !latest.result) {
+      if (attempt && attemptFailed) {
+        // The project has never built successfully, but the last attempt failed:
+        // show its diagnostics/logs instead of silently resetting to idle.
+        const diagnostics = attempt.diagnostics ?? [];
+        useEditorStore.getState().setCompile({
+          status: attempt.status,
+          logs: attempt.logs ?? [],
+          diagnostics,
+          errors: attempt.errors ?? 0,
+          warnings: attempt.warnings ?? 0,
+          lastCompiledAt: attempt.finishedAt,
+          durationMs: attempt.durationMs,
+          pages: 0,
+          currentPage: 1,
+          jobId: attempt.jobId,
+          pdfJobId: null,
+          pdfPages: 0,
+          pdfCompiledAt: null,
+          pdfEngine: attempt.engine,
+          stale: true,
+          cached: false,
+          exitCode: attempt.exitCode,
+          dockTab: diagnostics.some((d) => d.severity === 'error') ? 'problems' : 'log',
+          mainFile: attempt.mainFile,
+          message: attempt.message ?? null,
+          compileSource: 'local',
+          cancelRequested: false,
+        });
+        return attempt;
+      }
       // No compiled PDF for this project: reset to a clean idle state so the
       // preview falls back to demo mode.
       useEditorStore.getState().resetCompile();
@@ -284,28 +326,31 @@ export async function loadLatestCompile(projectId: string): Promise<CompileResul
     }
     const result = latest.result;
     const pdf = result.pdf ?? result.currentPdf ?? null;
-    const diagnostics = result.diagnostics ?? [];
+    // When the most recent attempt failed, keep the official PDF but surface
+    // that attempt's diagnostics/status and mark the PDF stale.
+    const effective = attemptFailed && attempt ? attempt : result;
+    const diagnostics = effective.diagnostics ?? [];
     useEditorStore.getState().setCompile({
-      status: result.status === 'warning' ? 'warning' : 'success',
-      logs: result.logs ?? [],
+      status: attemptFailed ? effective.status : result.status === 'warning' ? 'warning' : 'success',
+      logs: effective.logs ?? [],
       diagnostics,
-      errors: result.errors ?? 0,
-      warnings: result.warnings ?? 0,
-      lastCompiledAt: result.finishedAt,
-      durationMs: result.durationMs,
+      errors: effective.errors ?? 0,
+      warnings: effective.warnings ?? 0,
+      lastCompiledAt: effective.finishedAt,
+      durationMs: effective.durationMs,
       pages: pdf?.pages ?? result.pages ?? 2,
       currentPage: 1,
-      jobId: result.jobId,
+      jobId: effective.jobId,
       pdfJobId: pdf?.jobId ?? null,
       pdfPages: pdf?.pages ?? 0,
       pdfCompiledAt: pdf?.compiledAt ?? null,
       pdfEngine: result.engine,
-      stale: Boolean(latest.stale ?? result.stale),
+      stale: attemptFailed ? true : Boolean(latest.stale ?? result.stale),
       cached: false,
-      exitCode: result.exitCode,
+      exitCode: effective.exitCode,
       dockTab: diagnostics.some((d) => d.severity === 'error') ? 'problems' : 'log',
       mainFile: result.mainFile,
-      message: result.message ?? null,
+      message: effective.message ?? null,
       compileSource: 'local',
       cancelRequested: false,
     });
@@ -329,25 +374,64 @@ export async function refreshCompileStaleness(projectId: string): Promise<void> 
     const current = useEditorStore.getState().compile;
     if (current.status === 'compiling' || current.pdfJobId !== state.pdfJobId) return;
     if (!latest.available || !latest.result) {
-      useEditorStore.getState().setCompile({ stale: true });
+      if (latest.attemptFailed && latest.attempt && latest.attempt.jobId !== current.jobId) {
+        const attempt = latest.attempt;
+        useEditorStore.getState().setCompile({
+          status: attempt.status === 'error' || attempt.status === 'cancelled' || attempt.status === 'timeout' ? attempt.status : current.status,
+          logs: attempt.logs ?? current.logs,
+          diagnostics: attempt.diagnostics ?? current.diagnostics,
+          errors: attempt.errors ?? 0,
+          warnings: attempt.warnings ?? 0,
+          jobId: attempt.jobId,
+          stale: true,
+          message: attempt.message ?? null,
+          dockTab: (attempt.diagnostics ?? []).some((d) => d.severity === 'error') ? 'problems' : 'log',
+        });
+      } else {
+        useEditorStore.getState().setCompile({ stale: true });
+      }
       return;
     }
+    const attempt = latest.attempt;
+    const attemptFailed = Boolean(latest.attemptFailed && attempt && (attempt.status === 'error' || attempt.status === 'cancelled' || attempt.status === 'timeout'));
     if (latest.result.jobId !== state.pdfJobId) {
-      // A newer successful build exists (e.g. from another tab): keep it in
-      // sync rather than showing an outdated artifact.
+      // A newer official build exists (e.g. from another tab): keep it in sync
+      // rather than showing an outdated artifact.
       const pdf = latest.result.pdf ?? latest.result.currentPdf ?? null;
+      const effective = attemptFailed && attempt ? attempt : latest.result;
+      const diagnostics = effective.diagnostics ?? latest.result.diagnostics ?? current.diagnostics;
       useEditorStore.getState().setCompile({
-        status: latest.result.status === 'warning' ? 'warning' : 'success',
+        status: attemptFailed ? effective.status : latest.result.status === 'warning' ? 'warning' : 'success',
         pdfJobId: pdf?.jobId ?? state.pdfJobId,
         pdfPages: pdf?.pages ?? state.pdfPages,
         pdfCompiledAt: pdf?.compiledAt ?? state.pdfCompiledAt,
-        logs: latest.result.logs ?? current.logs,
-        diagnostics: latest.result.diagnostics ?? current.diagnostics,
-        errors: latest.result.errors ?? 0,
-        warnings: latest.result.warnings ?? 0,
-        stale: Boolean(latest.stale),
-        lastCompiledAt: latest.result.finishedAt,
-        durationMs: latest.result.durationMs,
+        logs: effective.logs ?? current.logs,
+        diagnostics,
+        errors: effective.errors ?? 0,
+        warnings: effective.warnings ?? 0,
+        jobId: effective.jobId,
+        stale: attemptFailed ? true : Boolean(latest.stale),
+        lastCompiledAt: effective.finishedAt,
+        durationMs: effective.durationMs,
+        message: effective.message ?? null,
+        dockTab: diagnostics.some((d) => d.severity === 'error') ? 'problems' : 'log',
+      });
+      return;
+    }
+    if (attemptFailed && attempt && attempt.jobId !== current.jobId) {
+      const diagnostics = attempt.diagnostics ?? [];
+      useEditorStore.getState().setCompile({
+        status: attempt.status,
+        logs: attempt.logs ?? current.logs,
+        diagnostics,
+        errors: attempt.errors ?? 0,
+        warnings: attempt.warnings ?? 0,
+        jobId: attempt.jobId,
+        stale: true,
+        lastCompiledAt: attempt.finishedAt,
+        durationMs: attempt.durationMs,
+        message: attempt.message ?? null,
+        dockTab: diagnostics.some((d) => d.severity === 'error') ? 'problems' : 'log',
       });
       return;
     }

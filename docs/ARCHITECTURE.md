@@ -1,6 +1,6 @@
-# EasyTex V0.2 — Architecture
+# EasyTex V0.3 — Architecture
 
-本文件说明 EasyTex V0.2 “Real LaTeX Engine” 的系统架构、关键数据流、接口、安全边界与测试策略。用户向功能与操作请见 [README](../README.md)。
+本文件说明 EasyTex 的系统架构、关键数据流、接口、安全边界与测试策略。第 1–17 节为 **V0.2 Real LaTeX Engine** 的基础架构（仍然有效；V0.3 在其上增量扩展），第 18 节为 **V0.3 Visual LaTeX Engine** 的增量架构摘要；V0.3 专项设计、映射算法、验证判据与边界见 [VISUAL_LAYOUT_ENGINE.md](VISUAL_LAYOUT_ENGINE.md)，最终验证记录见 [V03_VERIFICATION.md](V03_VERIFICATION.md)。用户向功能与操作请见 [README](../README.md)。
 
 ## 1. 目标与范围
 
@@ -317,7 +317,8 @@ SSE 事件（`text/event-stream`）：
 - 起始通过 UI “恢复演示数据”清理种子文件/构建缓存，确保可重复；结束时同样恢复干净种子。
 - V0.1 回归（8 模块、Dashboard、导入/模板/粘贴、Monaco/查找/公式/双语、智能表格、Layout、Visual、文献/实验/图表/投稿/审稿/设置/备份、响应式 1280/1440/1920、AI 桥接、持久化）+ V0.2 真实链路（真实编译/流式/PDF.js 文本层/选中/搜索/适应/下载/SyncTeX/Problems/stale 恢复/Smart Table 真实编译/文件系统 CRUD/导出 ZIP/资源预览/ZIP 嵌套导入/信任确认与真实编译/自动编译/环境检测/清理缓存/恢复清理）。
 - 每套件断言无控制台错误；失败会输出名称与原因，退出码非 0。
-- 截图：`scripts/capture.mjs` 以 `CAPTURE_BASE_URL`（默认 4173）生成 README 截图；包含真实编译、Problems、错误诊断、环境设置与浅色 English。
+- 截图：`scripts/capture.mjs` 生成 README 截图（包含真实编译、Problems、错误诊断、环境设置、浅色 English 与 V0.3 排版模式/候选/源码 Diff/表格编辑器）。
+- **V0.3 更新**：`npm run test:e2e` 现在默认启动**独立临时数据目录 + 专用端口（4183/4327）的隔离 preview 栈**，不再触碰仓库 `.eastex` 或正在运行的 4173 preview；先跑 V0.2 66 项，再在同一隔离栈上跑 V0.3 套件（见 §18.9）。`E2E_BASE_URL` 仅用于显式 legacy 模式；`E2E_V03_ONLY=1`、`E2E_SKIP_V03=1`、`E2E_V03_SUITES=2`、`EASYTEX_E2E_DIST_DIR`、`E2E_KEEP=1` 可用于分段/保留调试。`npm run capture` 同样默认隔离，`CAPTURE_OUT_DIR` 可重定向输出。
 
 ### 14.4 验证边界
 
@@ -360,3 +361,103 @@ SSE 事件（`text/event-stream`）：
 ---
 
 *EasyTex V0.2 — 真实编译、真实 PDF、真实文件与可验证的排版链路；模拟能力继续明确标注。*
+
+| 启动器/测试/截图 | `scripts/dev.mjs`、`scripts/preview.mjs`、`scripts/e2e.mjs`、`scripts/e2e-v02.mjs`、`scripts/capture.mjs`、`tests/real-compile.test.ts`、`tests/helpers/*`、`tests/fixtures/latex/*` |
+
+---
+
+*EasyTex V0.2 — 真实编译、真实 PDF、真实文件与可验证的排版链路；模拟能力继续明确标注。*
+
+## 18. V0.3 Visual LaTeX Engine（增量架构）
+
+V0.3 在 V0.2 的真实文件/编译/PDF/SyncTeX 基础上，新增“真实论文对象模型 ↔ 真实 PDF 几何 ↔ 局部源码补丁 ↔ 试编译验证”的可视化排版链路。完整细节（算法、检查项、模板、支持范围、边界与真实几何数字）见 [VISUAL_LAYOUT_ENGINE.md](VISUAL_LAYOUT_ENGINE.md)；此处给出与 V0.2 架构的衔接点。
+
+### 18.1 新增模块与职责
+
+| 层 | 模块 | 职责 |
+| --- | --- | --- |
+| 契约 | `shared/visualContracts.ts`、`shared/templateProfile.ts` | POM/map/LayoutIntent/SourcePatch/TrialResult/Validation/TemplateProfile；模板默认与解析；新增于 `shared/contracts.ts` 的 stale/attempt/trusted 字段 |
+| 纯逻辑（前后端共享） | `shared/paperObjects.ts` | `latex-utensils` AST + 精确范围解析 POM；多文件 \\input/\\include；caption/label/ref/equation/section/paragraph；模板画像；安全降级 |
+| 纯逻辑 | `shared/layoutPatches.ts` | LayoutIntent → 最小局部补丁；同/跨文件移动；模板约束；无锚点页首/页尾降级为 placement-only（warning，不猜测移动） |
+| 纯逻辑 | `shared/latexTables.ts` | 标准 LaTeX 表格结构化解析、方向/高亮、最小单元格补丁、复杂表只读原因 |
+| 服务端映射 | `server/pdfGeometry.ts`、`server/objectMapping.ts` | PDF.js 文本/图像/Form/规则提取；SyncTeX 批量 view；真实几何配对；置信度/歧义/未映射；map.json 缓存；stale/SyncTeX 错误 |
+| 服务端验证 | `server/layoutValidation.ts` | 候选 vs 基线真实几何/诊断/页数/其他对象/模板/表格值/高亮检查；satisfied/partial/unsatisfied/compile-failed/unverifiable |
+| 服务端事务 | `server/sourcePatches.ts`、`server/visualStore.ts` | 补丁校验、原子写、冲突码、事务/undo/redo、候选/事务存储；v3 源码指纹统一入口（排除生成镜像） |
+| 服务端试编译 | `server/visualService.ts`、`server/compiler.ts`、`server/jobStore.ts` | 候选隔离编译、SSE、取消、候选 map/验证、apply 后候选复用/提升、latest/attempt、prune 保护 |
+| 质量修复 | `server/projectMeta.ts`、`server/synctex.ts`、`server/projectFiles.ts`、`src/lib/fallbackReconcile.ts`、`src/lib/projectTrust.ts` | 服务端信任权威；SyncTeX 过期校验；生成镜像不参与指纹；浏览器回退冲突保留；信任同步 |
+| 前端控制/UI | `src/lib/visual/*`、`src/services/visualService.ts`、`src/modules/editor/visual/*`、`RealPdfPreview.tsx`、`layoutOverlay.css`、`SourceTableEditor.tsx`、`EditorWorkspace.tsx`、`PreviewPane.tsx` | 排版模式/覆盖层/拖拽；Inspector；trial/diff/conflict/undo；源表编辑器；候选 PDF 原位展示；最大化/隐藏侧栏；i18n |
+| 隔离测试/截图 | `scripts/e2e-stack.mjs`、`scripts/e2e.mjs`、`scripts/e2e-v03.mjs`、`scripts/capture.mjs` | 临时数据目录 + 专用端口栈；隔离验证；V0.2+V0.3 E2E；V0.3 截图 |
+
+### 18.2 关键不变量
+
+1. **单一权威**：源码是唯一权威；POM/map/补丁都绑定 `projectId + jobId + fingerprint`；候选/官方/过期状态明确区分；main.tex 标记块继续是 Smart Table 权威，生成镜像不参与 v3 指纹。
+2. **真实几何判据**：对象位置来自 PDF.js 实测图像/Form/表格/文本几何，SyncTeX 只做页/锚点/行提示；拖动/编辑后必须由试编译候选的真实 PDF 验证（非“编译通过即成功”）。
+3. **最小源码修改**：属性变更只改相关 token；移动只删除/插入目标浮动体；未涉及源文件逐字节不变；绝不生成 [H]/\\clearpage/\\newpage/模板或宏包改动。
+4. **不可靠即降级**：低置信度/歧义对象显式标记并需手动选择；未映射目标 → unverifiable；无法解析/复杂表格只读；过期映射/源码冲突返回 409，不猜测、不覆盖。
+5. **候选隔离与提升安全**：trial 在独立 candidate 副本编译，不触碰项目源/官方产物；仅当候选源码指纹与 apply 后源码完全一致且编译成功时才复用 PDF 提升为 official，否则保留旧 PDF 并标 stale。
+6. **模板约束双端执行**：浏览器禁止非法 zone/控件，服务端 prepareTrial 再次校验（400 template-violation），validation 记录 template 检查。
+7. **事务可逆且冲突安全**：apply/undo/redo 校验指纹与逐文件内容；外部编辑后返回 409 而非覆盖；undo/redo 后 latest/stale 按指纹重新计算。
+
+### 18.3 关键 API 增量
+
+- 映射：`GET /api/visual/projects/:id/map?jobId=…`（409 stale-build / synctex-required）。
+- 试编译：`POST /api/visual/trial`（SSE candidate/log/done；校验基线/模板/补丁；候选目录隔离）；`POST /api/visual/cancel`。
+- 应用/历史：`POST /api/visual/apply`、`POST /api/visual/undo`、`POST /api/visual/redo`（409 冲突语义；原子写；候选复用/提升）。
+- 候选产物：`GET /api/visual/candidates/:projectId/:candidateId/(pdf|log|synctex)`。
+- 信任：`GET /api/fs/projects/:id/meta`、`POST /api/fs/projects/:id/trust`（服务端权威；请求只能降级）。
+- 扩展：`GET /api/compile/projects/:id/latest` 增加 `attempt/attemptFailed/currentFingerprint`；SyncTeX 结果增加 `stale/reason/message/jobFingerprint/currentFingerprint`；`POST /api/import` 强制 untrusted/imported。
+
+### 18.4 数据目录增量（`.eastex/`）
+
+- `visual/candidates/<projectId>/<candidateId>/`：候选元数据、源码快照、构建产物、候选 map（保留最近 4 个；清理/删除项目时移除）。
+- `visual/transactions/<projectId>.json`：最近 20 个 apply 事务（before/after、指纹、intent/tableEdit、candidate/promoted job、redo 栈）。
+- `project-meta/<projectId>.json`：服务端信任权威（store/trust/origin/updatedAt）。
+- `builds/<projectId>/<jobId>/map.json`：官方 map 缓存（绑定 jobId+fingerprint+model.fingerprint+mtime）；`latest-attempt.json`：最后尝试结果（失败不覆盖 latest）。
+
+### 18.5 前端交互架构
+
+- `useVisualLayout` 是 Editor 内排版子系统的单一控制器：interactionMode、map 加载/失效、选中与源码高亮、draft、trial SSE/候选/取消、validation/diff、apply/确认/冲突、undo/redo、源表 trial/plan、pending/recompile、最大化/隐藏。`EditorWorkspace` 只做布局组合与 V0.2 状态衔接。
+- `RealPdfPreview` 保持 V0.2 props/testids 向后兼容；新增 `interactionMode`、`layout`、`candidate` 受控接口；overlay 与拖拽在 `layoutOverlay.css` 中，不改变 V0.2 预览/搜索/缩放/SyncTeX 行为。
+- 候选 PDF 原位替换官方 PDF（保留页/缩放），真实 PDF 上叠加候选 map；用户可对比候选与官方/源码 Diff 后决定应用/取消。
+- i18n：`src/i18n/modules/visual.ts` 与 `pdfPreview.ts`、`smartTable.ts` 等覆盖中英；V0.2 测试 id 与文案保持兼容。
+
+### 18.6 与 V0.2 质量修复的衔接
+
+- SyncTeX 服务端校验 stale 并返回结构化的 reason/指纹；前端 stale 时拒绝调用并提示，避免“新源码位置 + 旧 PDF”错配。
+- 服务端 trust meta 为权威，客户端只可降级；导入强制 untrusted；hydration/import/confirm 同步；未信任 trial 30s 上限。
+- latest/attempt 分离：旧 official PDF 始终可恢复/保留；失败尝试持久化；prune 保护 latest/当前 attempt/活动任务；缓存命中清除旧 attempt。
+- 浏览器回退冲突：恢复本地服务前 reconcile，磁盘已变时冲突副本写入 `conflicts/browser-…`，不静默覆盖；离线删除/重命名不重放（保守）。
+- E2E/capture 隔离：临时数据目录 + 专用端口 + snapshot/finalize 验证；仓库 `.eastex` 与用户 4173 preview 不受影响。
+
+### 18.7 支持范围与限制（摘要）
+
+支持：article 单/双栏、figure/figure*/table/table*、单一 includegraphics 宽度、caption/label/placement/centering/单双栏/页顶页底锚点移动、\input/\include 多文件、booktabs/hline 标准表格（l/c/r）、可选 `eastex-template.md`。受限/只读：复杂表格（multicolumn/multirow/表格宏/p{} 等只读）、自定义宽度宏/多图/TikZ（可能未映射或仅源编辑）、无/重复 label、caption-less、多页长表；无锚点页面 pages 的页顶/页底拖拽退化为 placement-only（不猜测源码移动）。不支持：完整 LaTeX WYSIWYG、自由像素排版、[H]/强制分页/模板重写、期刊 class 自动规则、AI/CCFDDL/协作。
+
+### 18.8 安全边界增量
+
+- 所有 visual API 走 Token+Origin；补丁仅可编辑已存在文本文件且逐范围/原文/指纹校验；原子写+回滚；候选目录隔离；apply 提升前再次校验指纹；模板服务端预检；仍为**非容器级沙箱**（同 V0.2 边界）。
+- 详见 [VISUAL_LAYOUT_ENGINE.md](VISUAL_LAYOUT_ENGINE.md) §10。
+
+### 18.9 测试与验证策略（V0.3）
+
+- 纯逻辑单元：POM 37、layoutPatches 30、latexTables 63、pdfMapping 22（真实编译几何/缓存/歧义/GeoAnchor）、quality-v03 3、fallback/trust 54、既有 V0.1/V0.2 单元与真实集成 23 等。
+- 真实 TeX 集成：`tests/visual-layout.test.ts` 12 项（工作流 A–F：宽度、双栏切换、拖动意图、模板限制、源表编辑、失败/取消/undo/redo/冲突、过期映射、多文件、歧义/复杂源、诚实验证）。
+- E2E：`npm run test:e2e` = V0.2 66 项 + V0.3 套件（GeoAnchor 布局编辑/试编译/应用/撤销/冲突；tables 源表编辑/只读/真实 PDF 文本；双栏切换与拖拽；受限模板；歧义手动选择；视图/徽标/语言），隔离栈运行并断言仓库 `.eastex` 不变。
+- 截图：`npm run capture` 生成 V0.2 + V0.3 截图（布局模式、草稿/试编译候选、源码 Diff、已应用、源表编辑器等）。
+- 最终数量/耗时/真实几何数字见 [V03_VERIFICATION.md](V03_VERIFICATION.md)。
+
+### 18.10 关键文件索引（V0.3 增量）
+
+| 领域 | 文件 |
+| --- | --- |
+| 契约/模板 | `shared/visualContracts.ts`、`shared/templateProfile.ts`、`shared/contracts.ts` |
+| POM/补丁/表格 | `shared/paperObjects.ts`、`shared/layoutPatches.ts`、`shared/latexTables.ts` |
+| 服务端映射/验证 | `server/pdfGeometry.ts`、`server/objectMapping.ts`、`server/layoutValidation.ts` |
+| 服务端事务/试编译 | `server/sourcePatches.ts`、`server/visualStore.ts`、`server/visualService.ts`、`server/projectMeta.ts`、`server/compiler.ts`、`server/jobStore.ts`、`server/synctex.ts`、`server/app.ts` |
+| 前端 | `src/modules/editor/RealPdfPreview.tsx`、`layoutOverlay.css`、`PreviewPane.tsx`、`EditorWorkspace.tsx`、`EditorToolbar.tsx`、`SourceEditor.tsx`、`src/modules/editor/visual/*`、`src/modules/editor/smart-table/SourceTableEditor.tsx`、`src/lib/visual/*`、`src/services/visualService.ts`、`src/lib/fallbackReconcile.ts`、`src/lib/projectTrust.ts` |
+| 测试/夹具/脚本 | `tests/fixtures/latex/visual/*`、`tests/pdfMapping.test.ts`、`tests/visual-layout.test.ts`、`tests/quality-v03.test.ts`、`scripts/e2e-stack.mjs`、`scripts/e2e-v03.mjs`、`scripts/e2e.mjs`、`scripts/capture.mjs` |
+| 文档 | `docs/VISUAL_LAYOUT_ENGINE.md`、`docs/V03_VERIFICATION.md`、本文件 |
+
+---
+
+*EasyTex V0.3 — 对象模型、真实 PDF 映射、可视化排版意图、局部源码事务与真实编译验证；无法可靠验证时明确降级，不猜测、不伪造。*

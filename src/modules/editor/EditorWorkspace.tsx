@@ -1,5 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { FileText, Table2 } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  Info,
+  Redo2,
+  RefreshCw,
+  SlidersHorizontal,
+  Table2,
+  Undo2,
+  X,
+  FileText,
+} from 'lucide-react';
 import { Button, EmptyState, Modal } from '@/components/ui';
 import { useAppStore } from '@/store/useAppStore';
 import { useProjectStore } from '@/store/useProjectStore';
@@ -13,6 +24,7 @@ import { saveAllWithToast } from '@/lib/editorActions';
 import { runDemoCompile, type CompileInput } from '@/services/compiler';
 import { getSourceMappingService } from '@/services/sourceMapping';
 import { errorMessage } from '@/services/localServiceClient';
+import { cn } from '@/lib/cn';
 import { cancelLocalCompile, loadLatestCompile, refreshCompileStaleness, runLocalCompile } from '@/lib/compileController';
 import { getProjectTrust, subscribeFileSync } from '@/lib/projectFiles';
 import type { EditorUiState, LatexDiagnostic, WorkspaceTab } from '@/types';
@@ -29,6 +41,12 @@ import { FormulaModal } from './FormulaModal';
 import { BilingualModal } from './BilingualModal';
 import { FigureLayoutStudio } from './FigureLayoutStudio';
 import { SmartTable } from './smart-table/SmartTable';
+import { SourceTableEditor } from './smart-table/SourceTableEditor';
+import { useVisualLayout } from './visual/useVisualLayout';
+import { PaperLayoutInspector } from './visual/PaperLayoutInspector';
+import { TrialPanel } from './visual/TrialPanel';
+import { VisualDiffModal } from './visual/VisualDiffModal';
+import { LayoutConflictModal } from './visual/LayoutConflictModal';
 import {
   emitSourceCommand,
   subscribeEditorActions,
@@ -46,6 +64,7 @@ import './editor.css';
 import './preview.css';
 import './modals.css';
 import './layout.css';
+import './visual/visual.css';
 
 type EditorMode = EditorUiState['mode'];
 
@@ -92,6 +111,8 @@ export default function EditorWorkspace() {
   const [syncTarget, setSyncTarget] = useState<PdfSyncTarget | null>(null);
   const [reverseBusy, setReverseBusy] = useState(false);
   const [trustOpen, setTrustOpen] = useState(false);
+  /** V0.3 pane maximize: split (none) / source only / PDF only. */
+  const [maximize, setMaximize] = useState<'none' | 'source' | 'pdf'>('none');
   const pendingCompileRef = useRef<{ force: boolean } | null>(null);
   const autoCompileTimerRef = useRef<number | null>(null);
   const stalenessTimerRef = useRef<number | null>(null);
@@ -168,9 +189,16 @@ export default function EditorWorkspace() {
     prevProjectRef.current = activeProjectId;
     setFormulaOpen(false);
     setBilingualOpen(false);
+    setMaximize('none');
     suppressFindCloseRef.current = false;
     setEditorUi({ findOpen: false });
   }, [activeProjectId, setEditorUi]);
+
+  /** Reveal source on demand: restore from maximized PDF and ensure split mode. */
+  const ensureSourceVisible = useCallback(() => {
+    setMaximize((current) => (current === 'pdf' ? 'none' : current));
+    if (useAppStore.getState().editorUi.mode !== 'split') setEditorUi({ mode: 'split' });
+  }, [setEditorUi]);
 
   /* ----------------------------- Find & replace ----------------------------- */
 
@@ -292,6 +320,44 @@ export default function EditorWorkspace() {
   );
   triggerCompileRef.current = triggerCompile;
   openFindRef.current = openFind;
+
+  /* ----------------------------- V0.3 visual layout controller ----------------------------- */
+
+  const visual = useVisualLayout({
+    projectId: activeProjectId,
+    projectDocs,
+    mainDocId: mainDoc?.id ?? null,
+    activeTabKind: activeTab?.kind ?? null,
+    editorMode,
+    onEnsureSourceVisible: ensureSourceVisible,
+    onRecompile: () => {
+      void triggerCompileRef.current(false);
+    },
+  });
+
+  const handleMaximizeSource = useCallback(() => {
+    if (visual.interactionMode === 'layout') visual.exitLayout();
+    setEditorUi({ mode: 'split' });
+    setMaximize('source');
+  }, [setEditorUi, visual]);
+
+  const handleMaximizePdf = useCallback(() => {
+    setEditorUi({ mode: 'split' });
+    setMaximize('pdf');
+  }, [setEditorUi]);
+
+  const handleRestoreMaximize = useCallback(() => setMaximize('none'), []);
+
+  /* Maximize only applies to an active file tab in split mode. */
+  useEffect(() => {
+    if (maximize === 'none') return;
+    if (activeTab?.kind !== 'file' || editorMode !== 'split') setMaximize('none');
+  }, [activeTab?.kind, editorMode, maximize]);
+
+  /* Layout editing needs the PDF pane, so maximizing source exits layout mode. */
+  useEffect(() => {
+    if (visual.interactionMode === 'layout' && maximize === 'source') setMaximize('none');
+  }, [maximize, visual.interactionMode]);
 
   const handleConfirmTrust = useCallback(() => {
     setTrustOpen(false);
@@ -427,6 +493,14 @@ export default function EditorWorkspace() {
 
   const handleSyncForward = useCallback(async () => {
     const currentCompile = useEditorStore.getState().compile;
+    if (visual.interactionMode === 'layout') {
+      toastWarning(t('visual.sync.blockedLayoutTitle'), t('visual.sync.blockedLayout'));
+      return;
+    }
+    if (currentCompile.stale) {
+      toastWarning(t('visual.sync.staleTitle'), t('visual.sync.stale'));
+      return;
+    }
     if (!currentCompile.pdfJobId) {
       toastWarning(t('latex.sync.noPdf', undefined, 'Compile successfully with SyncTeX enabled first'));
       return;
@@ -451,6 +525,10 @@ export default function EditorWorkspace() {
         column,
       });
       if (!result.ok) {
+        if (result.stale) {
+          toastWarning(t('visual.sync.staleTitle'), t('visual.sync.stale'));
+          return;
+        }
         toastWarning(t('latex.sync.forwardFailed', undefined, 'Could not find a PDF position'));
         return;
       }
@@ -469,16 +547,24 @@ export default function EditorWorkspace() {
     } catch (error) {
       toastWarning(t('latex.sync.forwardFailed', undefined, 'Could not find a PDF position'), errorMessage(error));
     }
-  }, [activeFileDoc, activeProjectId, editorMode, t]);
+  }, [activeFileDoc, activeProjectId, editorMode, t, visual.interactionMode]);
 
   const handleReverseSync = useCallback(
     async (page: number, x: number, y: number) => {
       const currentCompile = useEditorStore.getState().compile;
-      if (!currentCompile.pdfJobId || reverseBusy) return;
+      if (!currentCompile.pdfJobId || reverseBusy || visual.interactionMode === 'layout') return;
+      if (currentCompile.stale) {
+        toastWarning(t('visual.sync.staleTitle'), t('visual.sync.stale'));
+        return;
+      }
       setReverseBusy(true);
       try {
         const result = await getSourceMappingService().reverse({ projectId: activeProjectId, jobId: currentCompile.pdfJobId, page, x, y });
         if (!result.ok) {
+          if (result.stale) {
+            toastWarning(t('visual.sync.staleTitle'), t('visual.sync.stale'));
+            return;
+          }
           toastWarning(t('latex.sync.reverseNoMatch', undefined, 'No source position maps to this PDF point; the raw log is preserved in Build Log.'));
           return;
         }
@@ -499,7 +585,7 @@ export default function EditorWorkspace() {
         setReverseBusy(false);
       }
     },
-    [activeProjectId, reverseBusy, t],
+    [activeProjectId, reverseBusy, t, visual.interactionMode],
   );
 
   const handleOpenDiagnostic = useCallback(
@@ -760,6 +846,23 @@ export default function EditorWorkspace() {
           event.preventDefault();
           event.stopPropagation();
           app.setEditorUi({ findOpen: false });
+          return;
+        }
+        if (visual.interactionMode === 'layout') {
+          const inInspectorField = Boolean(
+            target?.closest('input, textarea, select, [contenteditable="true"], .monaco-editor, [role="dialog"]'),
+          );
+          if (inInspectorField) return;
+          if (visual.tableEditorOpen) {
+            event.preventDefault();
+            event.stopPropagation();
+            visual.closeTableEditor();
+            return;
+          }
+          event.preventDefault();
+          event.stopPropagation();
+          if (visual.selectedObjectId) visual.clearSelection();
+          else visual.exitLayout();
         }
         return;
       }
@@ -835,9 +938,40 @@ export default function EditorWorkspace() {
     };
     window.addEventListener('keydown', handler, true);
     return () => window.removeEventListener('keydown', handler, true);
-  }, [t]);
+  }, [t, visual]);
 
   /* ----------------------------- Render ----------------------------- */
+
+  const previewNode = (
+    <PreviewPane
+      projectId={activeProjectId}
+      onCompile={handleCompileClick}
+      onReverseSync={handleReverseSync}
+      reverseBusy={reverseBusy}
+      syncTarget={syncTarget}
+      interactionMode={visual.interactionMode}
+      onInteractionModeChange={visual.handleInteractionModeChange}
+      candidate={visual.candidate}
+      layout={{
+        map: visual.previewMap,
+        selectedObjectId: visual.selectedObjectId,
+        template: visual.template,
+        busy:
+          visual.applyBusy ||
+          visual.historyBusy ||
+          visual.mapState === 'loading' ||
+          visual.trialPhase === 'preparing' ||
+          visual.trialPhase === 'running',
+        onSelectObject: (objectId) => {
+          if (objectId) visual.selectObject(objectId);
+          else visual.clearSelection();
+        },
+        onExitEdit: () => visual.exitLayout(),
+        onLayoutDrop: visual.handleLayoutDrop,
+        onLayoutBlocked: visual.handleLayoutBlocked,
+      }}
+    />
+  );
 
   let content: ReactNode;
   if (!project) {
@@ -897,20 +1031,18 @@ export default function EditorWorkspace() {
     } else if (editorMode === 'visual') {
       content = <VisualEditor key={activeFileDoc.id} projectId={activeProjectId} doc={activeFileDoc} />;
     } else if (editorMode === 'split') {
-      content = (
-        <SplitView
-          left={<SourceEditor projectId={activeProjectId} doc={activeFileDoc} />}
-          right={
-            <PreviewPane
-              projectId={activeProjectId}
-              onCompile={handleCompileClick}
-              onReverseSync={handleReverseSync}
-              reverseBusy={reverseBusy}
-              syncTarget={syncTarget}
-            />
-          }
-        />
-      );
+      if (maximize === 'source') {
+        content = <SourceEditor projectId={activeProjectId} doc={activeFileDoc} />;
+      } else if (maximize === 'pdf') {
+        content = previewNode;
+      } else {
+        content = (
+          <SplitView
+            left={<SourceEditor projectId={activeProjectId} doc={activeFileDoc} />}
+            right={previewNode}
+          />
+        );
+      }
     } else {
       content = <SourceEditor projectId={activeProjectId} doc={activeFileDoc} />;
     }
@@ -958,12 +1090,233 @@ export default function EditorWorkspace() {
         onOpenLayout={handleOpenLayout}
         onCompile={handleCompileClick}
         onSyncForward={() => void handleSyncForward()}
-        syncAvailable={Boolean(compile.pdfJobId)}
+        syncAvailable={Boolean(compile.pdfJobId) && !compile.stale}
+        interactionMode={visual.interactionMode}
+        layoutEditAvailable={visual.layoutEditAvailable}
+        layoutEditTitle={visual.layoutEditTitle}
+        onToggleLayoutEdit={visual.toggleLayoutEdit}
+        maximized={maximize}
+        onMaximizeSource={handleMaximizeSource}
+        onMaximizePdf={handleMaximizePdf}
+        onRestoreMaximize={handleRestoreMaximize}
       />
       {findOpen && activeTab?.kind === 'file' && activeFileDoc ? (
         <FindReplaceBar doc={activeFileDoc} onClose={closeFind} />
       ) : null}
-      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">{content}</div>
+      {visual.mapBanner && !visual.pendingBarVisible ? (
+        <div
+          className={cn(
+            'vis-map-banner',
+            visual.mapBanner.kind === 'error' && 'is-error',
+            visual.mapBanner.kind === 'info' && 'is-info',
+          )}
+          data-testid="layout-map-status"
+          data-kind={visual.mapBanner.kind}
+          role="status"
+        >
+          {visual.mapBanner.kind === 'error' ? (
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-danger" aria-hidden="true" />
+          ) : visual.mapBanner.kind === 'warn' ? (
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-warn" aria-hidden="true" />
+          ) : (
+            <Info className="h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />
+          )}
+          <span className="vis-map-banner-text">{visual.mapBanner.text}</span>
+          {visual.mapBanner.action === 'retry' ? (
+            <Button size="xs" variant="secondary" icon={RefreshCw} data-testid="layout-map-retry" onClick={visual.retryMap}>
+              {t('visual.map.retry')}
+            </Button>
+          ) : visual.mapBanner.action === 'recompile' ? (
+            <Button
+              size="xs"
+              variant="secondary"
+              icon={RefreshCw}
+              data-testid="layout-map-recompile"
+              onClick={() => void triggerCompileRef.current(false)}
+            >
+              {t('visual.map.recompile')}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+      {visual.pendingBarVisible ? (
+        <div className="vis-pending-bar" data-testid="layout-pending-bar" role="status">
+          <span className="vis-pending-text">
+            <Info className="h-3.5 w-3.5 shrink-0 text-info" aria-hidden="true" />
+            <span>{visual.pendingMessage ?? t('visual.trial.appliedNotPromotedDesc')}</span>
+          </span>
+          <Button
+            size="xs"
+            variant="ghost"
+            icon={Undo2}
+            data-testid="layout-undo"
+            disabled={visual.historyBusy || visual.applyBusy}
+            title={t('visual.inspector.undoTitle')}
+            onClick={visual.handleUndo}
+          >
+            {t('visual.inspector.undo')}
+          </Button>
+          <Button
+            size="xs"
+            variant="ghost"
+            icon={Redo2}
+            data-testid="layout-redo"
+            disabled={visual.historyBusy || visual.applyBusy}
+            title={t('visual.inspector.redoTitle')}
+            onClick={visual.handleRedo}
+          >
+            {t('visual.inspector.redo')}
+          </Button>
+          <Button
+            size="xs"
+            variant="secondary"
+            icon={RefreshCw}
+            data-testid="layout-recompile"
+            onClick={() => void triggerCompileRef.current(false)}
+          >
+            {t('visual.map.recompile')}
+          </Button>
+        </div>
+      ) : null}
+      <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden" data-testid="editor-main-row">
+        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+          <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+            {content}
+            {visual.interactionMode === 'layout' && !visual.inspectorOpen && !visual.tableEditorOpen ? (
+              <button
+                type="button"
+                className="vis-reopen-pill"
+                data-testid="layout-inspector-open"
+                onClick={visual.reopenInspector}
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+                {t('visual.inspector.reopen')}
+              </button>
+            ) : null}
+          </div>
+          {visual.trialVisible ? (
+            <TrialPanel
+              phase={visual.trialPhase}
+              candidateId={visual.candidateId}
+              candidateReady={visual.candidateReady}
+              trialResult={visual.trialResult}
+              trialError={visual.trialError}
+              logs={visual.trialLogs}
+              intentTitle={visual.trialSummary?.title ?? null}
+              intentDetail={visual.trialSummary?.detail ?? null}
+              tableEditSummary={visual.trialTableEditSummary}
+              patchesCount={visual.trialPatchesCount}
+              applying={visual.applyBusy}
+              cancelling={visual.cancelling}
+              historyVisible
+              historyBusy={visual.historyBusy || visual.applyBusy}
+              onCancel={() => void visual.cancelActiveTrial()}
+              onRetry={visual.retryTrial}
+              confirmOpen={visual.applyConfirmOpen}
+              onRequestConfirm={visual.requestApplyConfirm}
+              onCancelConfirm={visual.cancelApplyConfirm}
+              onDiscard={() =>
+                visual.discardTrial(
+                  visual.trialKind === 'table'
+                    ? { resetDraft: false, keepTableEditor: true }
+                    : undefined,
+                )
+              }
+              onApply={visual.confirmApply}
+              onOpenDiff={visual.openDiff}
+              onUndo={visual.handleUndo}
+              onRedo={visual.handleRedo}
+            />
+          ) : null}
+        </div>
+        {visual.interactionMode === 'layout' && visual.inspectorVisible && visual.objectMap ? (
+          <PaperLayoutInspector
+            map={visual.objectMap}
+            selectedObjectId={visual.selectedObjectId}
+            selectedMapped={visual.selectedMapped}
+            current={visual.currentValues}
+            draft={visual.draft}
+            plan={visual.plan}
+            busy={
+              visual.applyBusy ||
+              visual.historyBusy ||
+              visual.mapState === 'loading' ||
+              visual.tableEditorOpen
+            }
+            trialPending={visual.trialPhase === 'preparing' || visual.trialPhase === 'running'}
+            historyVisible={!visual.trialVisible}
+            historyBusy={visual.historyBusy || visual.applyBusy || visual.trialPhase === 'preparing' || visual.trialPhase === 'running'}
+            onSelectObject={(objectId) => visual.selectObject(objectId)}
+            onClose={visual.closeInspector}
+            onOpenSource={visual.locateSource}
+            onOpenTable={visual.openTableEditor}
+            onDraftChange={visual.updateDraft}
+            onResetDraft={visual.resetDraft}
+            onStartTrial={visual.startLayoutTrial}
+            onClearTarget={visual.clearDraftTarget}
+            onUndo={visual.handleUndo}
+            onRedo={visual.handleRedo}
+          />
+        ) : null}
+        {visual.interactionMode === 'layout' &&
+        visual.tableEditorOpen &&
+        visual.objectMap &&
+        visual.selectedMapped ? (
+          <aside
+            className="vis-inspector is-table-editor"
+            data-testid="layout-inspector"
+            aria-label={t('visual.tableEditor.title')}
+          >
+            <div className="vis-table-drawer-head">
+              <div className="vis-table-drawer-title">
+                <Table2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{t('visual.tableEditor.title')}</span>
+              </div>
+              <Button
+                size="xs"
+                variant="ghost"
+                icon={ArrowLeft}
+                data-testid="layout-table-editor-back"
+                title={t('visual.tableEditor.close')}
+                onClick={visual.closeTableEditor}
+              >
+                {t('visual.tableEditor.back')}
+              </Button>
+              <button
+                type="button"
+                className="vis-icon-btn"
+                data-testid="layout-inspector-close"
+                title={t('visual.inspector.close')}
+                aria-label={t('visual.inspector.close')}
+                onClick={visual.closeInspector}
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
+            <div className="vis-table-drawer-body" data-testid="layout-source-table-panel">
+              <SourceTableEditor
+                key={visual.selectedMapped.objectId}
+                projectId={activeProjectId}
+                object={visual.selectedMapped}
+                files={visual.filesSnapshot}
+                baseJobId={visual.objectMap.jobId}
+                baseFingerprint={visual.objectMap.fingerprint}
+                busy={visual.applyBusy || visual.historyBusy}
+                trialPending={visual.trialPhase === 'preparing' || visual.trialPhase === 'running'}
+                trialResult={visual.sourceTableTrialResult}
+                onPlanChange={visual.handleTablePlanChange}
+                onTrial={visual.handleTableTrial}
+                onApply={visual.handleTableApply}
+                onCancel={visual.handleTableCancel}
+                onClose={visual.closeTableEditor}
+                onOpenSource={visual.handleTableOpenSource}
+                onUndo={visual.handleUndo}
+                onRedo={visual.handleRedo}
+              />
+            </div>
+          </aside>
+        ) : null}
+      </div>
       {compileOpen ? (
         <CompileLogPanel
           onCompile={handleCompileClick}
@@ -976,6 +1329,23 @@ export default function EditorWorkspace() {
           onSwitchTab={(tab) => setCompile({ dockTab: tab })}
         />
       ) : null}
+      <VisualDiffModal
+        open={visual.diffOpen}
+        onClose={visual.closeDiff}
+        baseFiles={visual.diffBaseFiles}
+        patches={visual.diffPatches}
+        summary={visual.diffSummary}
+      />
+      <LayoutConflictModal
+        open={Boolean(visual.conflict)}
+        title={visual.conflict?.title ?? ''}
+        message={visual.conflict?.message ?? ''}
+        conflicts={visual.conflict?.conflicts}
+        baseFingerprint={visual.conflict?.baseFingerprint ?? null}
+        currentFingerprint={visual.conflict?.currentFingerprint ?? null}
+        busy={visual.conflictBusy}
+        onDismiss={() => void visual.dismissConflict()}
+      />
       <FormulaModal
         open={formulaOpen}
         onClose={() => setFormulaOpen(false)}

@@ -1,0 +1,30 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+
+\title{Multi-File Visual Objects Fixture}
+\author{Layout Tester}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+\section{Introduction}
+\label{sec:intro}
+This root file inputs a section file that owns both a figure and a table. The object model must resolve \\input and report object file ranges in sections/analysis.tex, while mapping binds them to the real PDF.
+Introduction paragraph 1: filler text keeps the layout deterministic while the included section carries the editable floats; the quick brown fox jumps over the lazy dog.
+
+Introduction paragraph 2: filler text keeps the layout deterministic while the included section carries the editable floats; the quick brown fox jumps over the lazy dog.
+
+Introduction paragraph 3: filler text keeps the layout deterministic while the included section carries the editable floats; the quick brown fox jumps over the lazy dog.
+
+\input{sections/analysis}
+
+\section{Conclusion}
+\label{sec:conclusion}
+Conclusion paragraph 1: the included figure and table remain editable through local patches in their own source file, leaving main.tex untouched.
+
+Conclusion paragraph 2: the included figure and table remain editable through local patches in their own source file, leaving main.tex untouched.
+
+Conclusion paragraph 3: the included figure and table remain editable through local patches in their own source file, leaving main.tex untouched.
+\end{document}

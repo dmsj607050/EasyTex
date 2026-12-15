@@ -44,6 +44,7 @@ export function SourceEditor({ projectId, doc, className }: SourceEditorProps) {
   const editorSettings = useAppStore((state) => state.settings.editor);
   const updateDocument = useProjectStore((state) => state.updateDocument);
   const setCursor = useEditorStore((state) => state.setCursor);
+  const sourceHighlight = useEditorStore((state) => state.sourceHighlight);
   const diagnostics = useEditorStore((state) => state.compile.diagnostics);
 
   const [ready, setReady] = useState(false);
@@ -56,6 +57,7 @@ export function SourceEditor({ projectId, doc, className }: SourceEditorProps) {
   const pendingCommandRef = useRef<SourceCommand | null>(null);
   const highlightRef = useRef<monaco.editor.IEditorDecorationsCollection | null>(null);
   const insertHighlightRef = useRef<monaco.editor.IEditorDecorationsCollection | null>(null);
+  const layoutHighlightRef = useRef<monaco.editor.IEditorDecorationsCollection | null>(null);
   const timersRef = useRef<number[]>([]);
   const cursorDisposableRef = useRef<monaco.IDisposable | null>(null);
   const modelDisposableRef = useRef<monaco.IDisposable | null>(null);
@@ -188,6 +190,36 @@ export function SourceEditor({ projectId, doc, className }: SourceEditorProps) {
   const flushPendingCommandRef = useRef(flushPendingCommand);
   flushPendingCommandRef.current = flushPendingCommand;
 
+  /* ----------------------------- Layout object highlight ----------------------------- */
+  /* Persistent range decoration for the object selected in Layout edit mode. Cleared
+     when the store highlight is null, the active document differs, or on unmount. */
+  const applyLayoutHighlight = useCallback(() => {
+    const editor = editorRef.current;
+    const currentDoc = docRef.current;
+    layoutHighlightRef.current?.clear();
+    layoutHighlightRef.current = null;
+    if (!editor || !currentDoc) return;
+    const highlight = useEditorStore.getState().sourceHighlight;
+    if (!highlight || highlight.documentId !== currentDoc.id) return;
+    const model = editor.getModel();
+    if (!model) return;
+    const expected = monaco.Uri.parse(modelPathFor(projectIdRef.current, currentDoc)).toString();
+    if (model.uri.toString() !== expected) return;
+    const length = model.getValueLength();
+    const start = clamp(Math.floor(highlight.start), 0, length);
+    const end = clamp(Math.floor(highlight.end), start, length);
+    if (end <= start) return;
+    const startPos = model.getPositionAt(start);
+    const endPos = model.getPositionAt(end);
+    const range = new monaco.Range(startPos.lineNumber, startPos.column, endPos.lineNumber, endPos.column);
+    layoutHighlightRef.current = editor.createDecorationsCollection([
+      { range, options: { inlineClassName: 'ed-layout-range' } },
+    ]);
+    editor.revealRangeInCenterIfOutsideViewport(range, monaco.editor.ScrollType.Smooth);
+  }, []);
+  const applyLayoutHighlightRef = useRef(applyLayoutHighlight);
+  applyLayoutHighlightRef.current = applyLayoutHighlight;
+
   /* ----------------------------- Editor events ----------------------------- */
 
   const handleChange = useCallback(
@@ -217,6 +249,7 @@ export function SourceEditor({ projectId, doc, className }: SourceEditorProps) {
           clearTimer(timer);
           updateCursorRef.current();
           flushPendingCommandRef.current();
+          applyLayoutHighlightRef.current();
         }, 0);
         timersRef.current.push(timer);
       });
@@ -225,6 +258,7 @@ export function SourceEditor({ projectId, doc, className }: SourceEditorProps) {
       const timer = window.setTimeout(() => {
         clearTimer(timer);
         flushPendingCommandRef.current();
+        applyLayoutHighlightRef.current();
       }, 0);
       timersRef.current.push(timer);
     },
@@ -259,6 +293,12 @@ export function SourceEditor({ projectId, doc, className }: SourceEditorProps) {
     flushPendingCommandRef.current();
   }, [doc.content, doc.id, pathKey, ready, syncModelContent]);
 
+  /* Re-apply (or clear) the layout object highlight when selection, file or content changes. */
+  useEffect(() => {
+    if (!ready) return;
+    applyLayoutHighlightRef.current();
+  }, [sourceHighlight, doc.id, doc.content, pathKey, ready]);
+
   /* After a path switch settles, sync content / cursor / pending commands. */
   useEffect(() => {
     if (!ready) return;
@@ -271,6 +311,7 @@ export function SourceEditor({ projectId, doc, className }: SourceEditorProps) {
         syncModelContent(editor, docRef.current.content);
         updateCursorRef.current();
         flushPendingCommandRef.current();
+        applyLayoutHighlightRef.current();
       }
     }, 0);
     timersRef.current.push(timer);
@@ -316,6 +357,8 @@ export function SourceEditor({ projectId, doc, className }: SourceEditorProps) {
       modelDisposableRef.current?.dispose();
       highlightRef.current?.clear();
       insertHighlightRef.current?.clear();
+      layoutHighlightRef.current?.clear();
+      layoutHighlightRef.current = null;
       for (const timer of timersRef.current) window.clearTimeout(timer);
       timersRef.current = [];
       editorRef.current = null;

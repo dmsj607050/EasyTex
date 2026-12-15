@@ -1,0 +1,46 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+
+\title{Duplicate Caption and Missing Label Fixture}
+\author{Layout Tester}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+\section{Ambiguous Objects}
+No labels are attached to the two figures below; both share the exact same caption text, so mapping must report ambiguity and require manual selection instead of guessing.
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.38\linewidth]{figures/figure.png}
+\caption{REPEATED-CAPTION: identical caption text used to test ambiguity handling.}
+\end{figure}
+Between paragraph 1: visual layout verification needs real typeset text so the PDF mapper can distinguish body prose from floats and captions. The quick brown fox jumps over the lazy dog while the anchor paragraph stays stable across source patches.
+
+Between paragraph 2: visual layout verification needs real typeset text so the PDF mapper can distinguish body prose from floats and captions. The quick brown fox jumps over the lazy dog while the anchor paragraph stays stable across source patches.
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.38\linewidth]{figures/figure.png}
+\caption{REPEATED-CAPTION: identical caption text used to test ambiguity handling.}
+\end{figure}
+After paragraph 1: visual layout verification needs real typeset text so the PDF mapper can distinguish body prose from floats and captions. The quick brown fox jumps over the lazy dog while the anchor paragraph stays stable across source patches.
+
+After paragraph 2: visual layout verification needs real typeset text so the PDF mapper can distinguish body prose from floats and captions. The quick brown fox jumps over the lazy dog while the anchor paragraph stays stable across source patches.
+
+After paragraph 3: visual layout verification needs real typeset text so the PDF mapper can distinguish body prose from floats and captions. The quick brown fox jumps over the lazy dog while the anchor paragraph stays stable across source patches.
+\begin{table}[ht]
+\centering
+\begin{tabular}{lcc}
+\toprule
+Method & Score & Rank \\
+\midrule
+One & 10.5 & 2 \\
+Two & 12.8 & 1 \\
+\bottomrule
+\end{tabular}
+\end{table}
+End paragraph 1: visual layout verification needs real typeset text so the PDF mapper can distinguish body prose from floats and captions. The quick brown fox jumps over the lazy dog while the anchor paragraph stays stable across source patches.
+
+End paragraph 2: visual layout verification needs real typeset text so the PDF mapper can distinguish body prose from floats and captions. The quick brown fox jumps over the lazy dog while the anchor paragraph stays stable across source patches.
+\end{document}

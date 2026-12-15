@@ -4,7 +4,14 @@ import tailwindcss from '@tailwindcss/vite';
 import path from 'node:path';
 
 const rootDir = import.meta.dirname;
-const servicePort = Number(process.env.EASYTEX_SERVICE_PORT || 4317);
+function envPort(name: string, fallback: number): number {
+  const raw = Number(process.env[name]);
+  return Number.isInteger(raw) && raw >= 1024 && raw <= 65535 ? raw : fallback;
+}
+// Dedicated ports for isolated E2E/capture stacks; defaults keep the regular dev/preview setup.
+const devPort = envPort('EASYTEX_DEV_PORT', 5173);
+const webPort = envPort('EASYTEX_WEB_PORT', 4173);
+const servicePort = envPort('EASYTEX_SERVICE_PORT', 4317);
 const apiProxy = {
   '/api': {
     target: 'http://127.0.0.1:' + servicePort,
@@ -23,13 +30,13 @@ export default defineConfig({
   },
   server: {
     host: '127.0.0.1',
-    port: 5173,
+    port: devPort,
     strictPort: true,
     proxy: apiProxy,
   },
   preview: {
     host: '127.0.0.1',
-    port: 4173,
+    port: webPort,
     strictPort: true,
     proxy: apiProxy,
   },

@@ -1,0 +1,28 @@
+\section{Included Analysis}
+\label{sec:analysis}
+This section lives in sections/analysis.tex. It contains a single-column figure and a standard booktabs table; both object ranges and patches must target this included file rather than main.tex.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.5\linewidth]{figures/figure.png}
+\caption{MULTIFILE-FIGURE-CAPTION: a figure owned by an included source file.}
+\label{fig:included}
+\end{figure}
+
+Included paragraph after the figure explains that moving or resizing it must only patch sections/analysis.tex.
+
+\begin{table}[ht]
+\centering
+\caption{MULTIFILE-TABLE-CAPTION: a standard table owned by an included source file.}
+\label{tab:included}
+\begin{tabular}{lcc}
+\toprule
+Method & mIoU & FPS \\
+\midrule
+Alpha & 41.0 & 25.0 \\
+Beta & 47.5 & 22.5 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Included closing paragraph after the table keeps the section complete for page-flow anchors.

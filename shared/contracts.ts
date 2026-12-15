@@ -228,12 +228,23 @@ export interface CompileResult {
   fingerprint?: string;
   /** Internal cache key (source hash + engine + synctex + bibliography). */
   cacheKey?: string;
+  /** Effective trust mode enforced by the server for this build. */
+  trusted?: boolean;
 }
 
 export interface CompileLatestResponse {
+  /** True when a successful build exists for this project. */
   available: boolean;
+  /** Latest successful build (its PDF is the official current PDF). */
   result?: CompileResult;
+  /** True when the current sources no longer match the successful build. */
   stale?: boolean;
+  /** Most recent build attempt, including failures/cancellations/timeouts. */
+  attempt?: CompileResult | null;
+  /** True when the most recent attempt did not produce its own PDF (result holds the previous official PDF). */
+  attemptFailed?: boolean;
+  /** Fingerprint of the current source files (when computable). */
+  currentFingerprint?: string;
 }
 
 export interface CompileCacheCleanResult {
@@ -282,6 +293,13 @@ export interface SyncForwardResult {
   line: number;
   /** True when SyncTeX could only give an approximate position for the line. */
   approximate: boolean;
+  /** True when the referenced build no longer matches the current source fingerprint. */
+  stale?: boolean;
+  /** Machine-readable reason when ok=false (e.g. "source-changed", "no-match"). */
+  reason?: string;
+  message?: string;
+  jobFingerprint?: string;
+  currentFingerprint?: string;
 }
 
 export interface SyncReverseRequest {
@@ -297,6 +315,12 @@ export interface SyncReverseResult {
   file: string;
   line: number;
   column?: number;
+  /** True when the referenced build no longer matches the current source fingerprint. */
+  stale?: boolean;
+  reason?: string;
+  message?: string;
+  jobFingerprint?: string;
+  currentFingerprint?: string;
 }
 
 /* ----------------------------- Auth / errors ----------------------------- */

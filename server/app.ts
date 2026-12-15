@@ -45,6 +45,26 @@ import {
   writeProjectFile,
 } from './projectFiles';
 import { synctexForward, synctexReverse } from './synctex';
+import type { ApplyPatchesRequest, TrialRequest, TrialStreamEvent } from '../shared/visualContracts';
+import {
+  applyVisualPatches,
+  beginTrial,
+  failedTrialResult,
+  finishTrial,
+  getVisualObjectMap,
+  prepareTrial,
+  redoVisualTransaction,
+  undoVisualTransaction,
+} from './visualService';
+import { candidateDir, cleanProjectVisualData } from './visualStore';
+import {
+  deleteProjectMeta,
+  getProjectMetaOrDefault,
+  markProjectImported,
+  normalizeOrigin,
+  normalizeTrust,
+  setProjectMeta,
+} from './projectMeta';
 
 export interface RuntimeInfo {
   port: number;
@@ -86,7 +106,7 @@ function sendError(res: ServerResponse, error: unknown): void {
     return;
   }
   if (error instanceof ApiError) {
-    const body: ApiErrorBody = { error: { code: error.code, message: error.message } };
+    const body: ApiErrorBody = { error: { code: error.code, message: error.message, ...(error.details !== undefined ? { details: error.details } : {}) } };
     sendJson(res, error.status, body);
     return;
   }
@@ -349,6 +369,126 @@ export function createLocalService(options: LocalServiceOptions = {}): LocalServ
         return;
       }
 
+      // ---- visual layout engine (V0.3) ----
+      const visualMapMatch = pathname.match(/^\/api\/visual\/projects\/([^/]+)\/map$/);
+      if (visualMapMatch && method === 'GET') {
+        const projectId = assertProjectId(decodeURIComponent(visualMapMatch[1]));
+        const jobId = url.searchParams.get('jobId') ?? undefined;
+        sendJson(res, 200, await getVisualObjectMap(dataDir, projectId, jobId));
+        return;
+      }
+      if (pathname === '/api/visual/trial' && method === 'POST') {
+        const input = await readJson<TrialRequest>(req, 512 * 1024);
+        const prepared = await prepareTrial(dataDir, compiler, input);
+        const queued: TrialStreamEvent[] = [];
+        let streaming = false;
+        let finished = false;
+        let candidateId = '';
+        const emit = (event: TrialStreamEvent): void => {
+          if (finished) return;
+          if (!streaming) {
+            queued.push(event);
+            return;
+          }
+          if (res.writableEnded) return;
+          try {
+            const payload = { ...event } as Record<string, unknown>;
+            delete payload.type;
+            res.write('event: ' + event.type + '\n');
+            res.write('data: ' + JSON.stringify(payload) + '\n\n');
+            if (event.type === 'done') {
+              finished = true;
+              res.end();
+            }
+          } catch {
+            /* client disconnected; candidate still finishes and is kept for apply */
+          }
+        };
+        let started: { candidateId: string; done: Promise<unknown> };
+        try {
+          started = beginTrial(dataDir, compiler, prepared, emit) as unknown as { candidateId: string; done: Promise<unknown> };
+          candidateId = started.candidateId;
+        } catch (error) {
+          sendError(res, error);
+          return;
+        }
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-cache, no-transform');
+        res.setHeader('Connection', 'keep-alive');
+        res.setHeader('X-Accel-Buffering', 'no');
+        res.flushHeaders();
+        streaming = true;
+        for (const event of queued.splice(0)) emit(event);
+        try {
+          const compileResult = await (started.done as Promise<import('../shared/contracts').CompileResult>);
+          const trial = await finishTrial(dataDir, prepared, started.candidateId, compileResult);
+          emit({ type: 'done', trial });
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          emit({ type: 'done', trial: failedTrialResult(prepared, candidateId, message) });
+        }
+        return;
+      }
+      if (pathname === '/api/visual/cancel' && method === 'POST') {
+        const body = await readJson<{ projectId?: string; candidateId?: string }>(req, 32 * 1024);
+        if (!body.projectId || !body.candidateId) throw new ApiError(400, 'candidate-required', 'projectId and candidateId are required.');
+        sendJson(res, 200, await compiler.cancelCandidate(body.projectId, body.candidateId));
+        return;
+      }
+      if (pathname === '/api/visual/apply' && method === 'POST') {
+        const input = await readJson<ApplyPatchesRequest>(req, 512 * 1024);
+        sendJson(res, 200, await applyVisualPatches(dataDir, compiler, input));
+        return;
+      }
+      if ((pathname === '/api/visual/undo' || pathname === '/api/visual/redo') && method === 'POST') {
+        const body = await readJson<{ projectId?: string; mainFile?: string }>(req, 32 * 1024);
+        if (!body.projectId) throw new ApiError(400, 'project-required', 'projectId is required.');
+        const handler = pathname.endsWith('/undo') ? undoVisualTransaction : redoVisualTransaction;
+        sendJson(res, 200, handler(dataDir, compiler, body.projectId, body.mainFile));
+        return;
+      }
+      const candidateArtifactMatch = pathname.match(/^\/api\/visual\/candidates\/([^/]+)\/(cand-[a-zA-Z0-9-]+)\/(pdf|log|synctex)$/);
+      if (candidateArtifactMatch && method === 'GET') {
+        const projectId = assertProjectId(decodeURIComponent(candidateArtifactMatch[1]));
+        const candidateId = decodeURIComponent(candidateArtifactMatch[2]);
+        const kind = candidateArtifactMatch[3] as 'pdf' | 'log' | 'synctex';
+        let dir: string;
+        try {
+          dir = candidateDir(dataDir, projectId, candidateId);
+        } catch {
+          throw new ApiError(400, 'invalid-candidate-id', 'Invalid candidate id.');
+        }
+        if (!fs.existsSync(dir)) throw new ApiError(404, 'candidate-not-found', 'Trial build not found (it may have been promoted, cancelled or pruned).');
+        let meta: { pdfRel?: string; logRel?: string; synctexRel?: string; jobname?: string; entryName?: string; compileRel?: string } = {};
+        try {
+          meta = JSON.parse(fs.readFileSync(path.join(dir, 'job.json'), 'utf8')) as typeof meta;
+        } catch {
+          /* fall back to conventional paths */
+        }
+        const compileDir = path.join(dir, ...((meta.compileRel ?? 'work').split('/')));
+        let abs = '';
+        if (kind === 'pdf') {
+          const rel = meta.pdfRel ?? (meta.jobname ?? (meta.entryName ?? 'main.tex').replace(/\.tex$/i, '')) + '.pdf';
+          abs = path.resolve(dir, ...rel.split('/'));
+          if (!fs.existsSync(abs)) abs = path.join(compileDir, (meta.jobname ?? (meta.entryName ?? 'main.tex').replace(/\.tex$/i, '')) + '.pdf');
+        } else if (kind === 'log') {
+          const rel = meta.logRel ?? 'build.log';
+          abs = path.resolve(dir, ...rel.split('/'));
+          if (!fs.existsSync(abs)) abs = path.join(dir, 'build.log');
+        } else {
+          const rel = meta.synctexRel ?? '';
+          if (rel) abs = path.resolve(dir, ...rel.split('/'));
+        }
+        const within = abs && path.resolve(abs).startsWith(path.resolve(dir) + path.sep);
+        if (!within || !fs.existsSync(abs)) throw new ApiError(404, 'artifact-not-found', 'Candidate artifact is not available.');
+        const buffer = fs.readFileSync(abs);
+        if (kind === 'pdf') sendBytes(req, res, buffer, 'application/pdf', { filename: path.basename(abs), disposition: 'inline', cache: true });
+        else if (kind === 'log') sendBytes(req, res, buffer, 'text/plain; charset=utf-8', { filename: path.basename(abs), disposition: 'inline' });
+        else sendBytes(req, res, buffer, 'application/gzip', { filename: path.basename(abs), disposition: 'attachment' });
+        return;
+      }
+
       // ---- project filesystem ----
       const fsMatch = pathname.match(/^\/api\/fs\/projects\/([^/]+)(?:\/(.*))?$/);
       if (fsMatch) {
@@ -388,10 +528,26 @@ export function createLocalService(options: LocalServiceOptions = {}): LocalServ
           sendJson(res, 200, { file: renameProjectFile(dataDir, projectId, input.from, input.to) });
           return;
         }
+        if (rest === 'meta' && method === 'GET') {
+          sendJson(res, 200, getProjectMetaOrDefault(dataDir, projectId));
+          return;
+        }
+        if (rest === 'trust' && method === 'POST') {
+          const body = await readJson<{ trust?: unknown; origin?: unknown }>(req, 16 * 1024);
+          const trust = normalizeTrust(body.trust);
+          const origin = normalizeOrigin(body.origin);
+          sendJson(res, 200, setProjectMeta(dataDir, projectId, { trust, ...(origin ? { origin } : {}) }));
+          return;
+        }
         if (rest === 'import' && method === 'POST') {
           const input = await readJson<ImportFilesRequest>(req, MAX_REQUEST_BODY_BYTES);
           ensureProjectDir(dataDir, projectId);
-          sendJson(res, 200, importProjectFiles(dataDir, projectId, input.files ?? []));
+          const imported = importProjectFiles(dataDir, projectId, input.files ?? []);
+          // Importing files is a trust boundary: the project becomes untrusted
+          // (even if it was previously trusted) so the next compile requires an
+          // explicit confirmation and runs with restricted limits until trusted.
+          markProjectImported(dataDir, projectId);
+          sendJson(res, 200, imported);
           return;
         }
         if (rest === 'export' && method === 'GET') {
@@ -403,6 +559,8 @@ export function createLocalService(options: LocalServiceOptions = {}): LocalServ
         if (rest === '' && method === 'DELETE') {
           await compiler.clean(projectId);
           deleteProjectDir(dataDir, projectId);
+          deleteProjectMeta(dataDir, projectId);
+          cleanProjectVisualData(dataDir, projectId);
           sendJson(res, 200, { ok: true, projectId });
           return;
         }

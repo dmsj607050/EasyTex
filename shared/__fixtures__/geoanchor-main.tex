@@ -1,0 +1,148 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[margin=0.72in]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb}
+\usepackage{times}
+\usepackage[colorlinks=true,linkcolor=blue,citecolor=blue]{hyperref}
+
+\title{GeoAnchor: Semantic Anchor Alignment for Open-Vocabulary Remote Sensing Segmentation}
+\author{Lin Chen \quad Yiming Zhao \quad Sofia Alvarez \quad Wei Zhang\\
+\small GeoVision Lab \quad Demo manuscript for EasyTex V0.1}
+\date{Target venue: CVPR 2027 (simulated) \quad Working draft}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Open-vocabulary remote sensing (RS) segmentation aims to delineate arbitrary land-cover categories described by free-form text, a capability that is essential for disaster response, urban monitoring, and precision agriculture. Existing vision-language segmentation models transfer poorly to overhead imagery because their dense features are dominated by object-centric priors and lack explicit geographic semantics. We introduce GeoAnchor, a lightweight framework that aligns learnable semantic anchors with multi-scale CLIP features through a bidirectional anchor-feature refinement module. A semantic consistency objective further regularizes anchor directions across intra-class regions while preserving inter-class separation. GeoAnchor requires no mask annotations during training and adds only a small set of parameters to a frozen image encoder. On two remote sensing benchmarks under the zero-shot protocol, GeoAnchor improves mIoU by 6.8 points over the strongest open-vocabulary baseline while maintaining competitive inference speed. Ablation studies confirm that anchor alignment and semantic consistency contribute complementary gains. All results in this draft are simulated demo data.
+\end{abstract}
+
+\noindent\textbf{Keywords:} open-vocabulary segmentation; remote sensing; vision-language models; semantic anchors.
+
+\section{Introduction}
+\label{sec:intro}
+
+Remote sensing imagery underpins a wide range of Earth observation tasks, from flood mapping to crop monitoring. Traditional semantic segmentation models operate over a closed label set and require costly pixel-level annotations for every new category. This closed-world assumption is increasingly mismatched with real-world deployment, where analysts need to query overhead imagery with novel descriptions such as “solar panel array” or “temporary evacuation shelter” without retraining a dedicated model.
+
+Open-vocabulary segmentation (OVS) offers a promising path toward flexible Earth observation. By transferring vision-language knowledge from large-scale image-text pretraining, recent methods can segment categories unseen during training. However, most OVS models are developed and evaluated on object-centric photographs. Overhead imagery differs in three important ways: objects are small and densely packed, spatial context spans hundreds of meters, and category semantics are tightly coupled with spectral and geographic cues.
+
+A direct transfer of CLIP-style dense features is therefore insufficient. As illustrated in prior analyses, the final layer of a vision transformer emphasizes global semantics and discards fine spatial detail. Prompt-based adaptation can recover part of this signal, yet it still relies on a single text embedding per category and struggles when the same land-cover type appears at multiple scales. We argue that what is missing is an explicit, spatially grounded set of semantic anchors that can absorb region-level evidence before the final mask prediction.
+
+We present GeoAnchor, a framework designed to bridge frozen vision-language features and open-vocabulary overhead segmentation. At its core is a Semantic Anchor Bank: a compact set of learnable vectors initialized from text embeddings and updated through cross-attention with multi-scale image tokens. A bidirectional refinement path lets image features query anchors for class-level guidance while anchors absorb local evidence from image regions. At inference, anchor-to-pixel similarity produces open-vocabulary masks without any mask supervision.
+
+Our contributions are summarized as follows:
+\begin{itemize}
+\item We identify the semantic mismatch between object-centric vision-language features and overhead imagery, and introduce a lightweight anchor alignment mechanism that operates on frozen encoders.
+\item We propose a bidirectional anchor-feature refinement module together with a semantic consistency loss that preserves inter-class separation across intra-class regions.
+\item We establish a zero-shot evaluation protocol for remote sensing OVS and report consistent gains over strong baselines under simulated experimental conditions.
+\end{itemize}
+
+The remainder of this paper is organized as follows. Section~\ref{sec:related} reviews open-vocabulary segmentation and vision-language adaptation. Section~\ref{sec:method} details GeoAnchor. Section~\ref{sec:experiments} presents the experimental protocol, main results, and ablations. Section~\ref{sec:conclusion} concludes with limitations and future work.
+
+\section{Related Work}
+\label{sec:related}
+
+\subsection{Open-Vocabulary Segmentation}
+Open-vocabulary segmentation has progressed along two main lines. Two-stage pipelines first generate class-agnostic mask proposals and then align regions with text embeddings. GroupViT~\cite{xu2022groupvit} introduced hierarchical grouping with text supervision, while CAT-Seg~\cite{cho2024catseg} aggregates cost volumes between image and text features. More recently, SAM~\cite{kirillov2023sam} and Grounded SAM~\cite{ren2024groundedsam} demonstrate the strength of promptable segmentation when paired with open-vocabulary detectors. These systems are powerful, but their compute cost can be prohibitive for large-scale overhead imagery.
+
+\subsection{Vision-Language Adaptation}
+CLIP~\cite{radford2021clip} provides a strong shared embedding space, yet its dense transfer is limited by global pooling. MaskCLIP~\cite{zhou2022maskclip} extracts dense features by modifying the final attention layer, and SCLIP~\cite{wang2024sclip} rethinks self-attention for dense inference. DenseCLIP~\cite{rao2022denseclip} introduces context-aware prompting, and Grounding DINO~\cite{liu2024groundingdino} extends grounded pretraining to open-set detection. In the remote sensing community, RemoteCLIP~\cite{liu2024remoteclip} has become a widely used vision-language foundation model. Our work builds directly on these frozen representations and asks how a compact anchor layer can improve dense transfer without retraining the encoder.
+
+\section{Method}
+\label{sec:method}
+
+\subsection{Overview}
+GeoAnchor consists of three components: a frozen vision-language backbone, a Semantic Anchor Bank, and a lightweight anchor-guided mask decoder. Given an image $I \in \mathbb{R}^{H \times W \times 3}$ and a vocabulary of $K$ category names $\{t_k\}_{k=1}^{K}$, the image encoder produces multi-scale tokens $F \in \mathbb{R}^{N \times D}$ with $N = H'W'$. The text encoder maps each category name into a normalized embedding $e_k \in \mathbb{R}^{D}$. Our goal is to produce a mask $M \in [0,1]^{K \times H' \times W'}$ that preserves spatial detail and remains faithful to the language description.
+
+\subsection{Semantic Anchor Bank}
+We maintain $M_a$ learnable anchors $A \in \mathbb{R}^{M_a \times D}$. Each anchor is initialized from a text embedding of a generic land-cover phrase and updated during training. To keep the anchors semantically grounded, we project them back to the text space through a shared linear layer and enforce alignment with frozen category embeddings. At inference time, the anchors can be composed linearly for unseen categories, allowing the model to generalize beyond the training vocabulary.
+
+\subsection{Bidirectional Anchor-Feature Refinement}
+Token-to-anchor attention alone tends to collapse diverse regions into a single class prototype. We therefore refine both sides iteratively. Let $\tilde{F}$ denote the image tokens after a linear projection. The anchor representation is updated as
+\begin{equation}
+\label{eq:anchor}
+A^{(l+1)} = A^{(l)} + \mathrm{softmax}\!\left(\frac{(A^{(l)} W_q)(\tilde{F} W_k)^\top}{\sqrt{D}}\right)(\tilde{F} W_v),
+\end{equation}
+where $W_q$, $W_k$, and $W_v$ are shared projection matrices. The refined anchors then modulate image tokens through a gated cross-attention:
+\begin{equation}
+\label{eq:gate}
+\tilde{F}^{(l+1)} = \tilde{F}^{(l)} + \sigma(g)\odot \mathrm{Attn}(\tilde{F}^{(l)}, A^{(l+1)}),
+\end{equation}
+where $g$ is a learnable gate and $\sigma(\cdot)$ is the sigmoid function. This bidirectional design lets local land-cover evidence update the class-level anchors while anchors inject global semantic context back into dense features. In practice, two refinement blocks are sufficient; adding more blocks yields diminishing returns and increases latency.
+
+\subsection{Training Objective}
+We train GeoAnchor with a combination of pixel-text contrastive loss and semantic consistency regularization:
+\begin{equation}
+\label{eq:loss}
+\mathcal{L} = \mathcal{L}_{\mathrm{seg}} + \lambda_1 \mathcal{L}_{\mathrm{align}} + \lambda_2 \mathcal{L}_{\mathrm{cons}},
+\end{equation}
+where $\mathcal{L}_{\mathrm{seg}}$ supervises anchor-to-pixel similarity with image-level or weak box labels, $\mathcal{L}_{\mathrm{align}}$ aligns projected anchors with frozen text embeddings, and $\mathcal{L}_{\mathrm{cons}}$ encourages features within the same predicted class to share a consistent anchor direction. We set $\lambda_1 = 0.5$ and $\lambda_2 = 0.1$ in all experiments. The image and text encoders remain frozen; only the anchor bank and two refinement blocks are optimized.
+
+\subsection{Anchor-Guided Mask Decoder}
+The decoder upsamples refined image features and computes cosine similarity with the class anchors. We apply a learned temperature and a small spatial smoothing kernel to suppress isolated salt-and-pepper errors common in overhead imagery. Unlike two-stage pipelines, GeoAnchor does not require mask proposals or a detector, which keeps the inference graph simple and predictable.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\linewidth]{figures/architecture.pdf}
+\caption{Overview of GeoAnchor. A frozen CLIP image encoder feeds multi-scale tokens into the Semantic Anchor Bank, which interacts with learnable class anchors through bidirectional refinement and produces open-vocabulary masks without mask annotations.}
+\label{fig:overview}
+\end{figure*}
+
+\section{Experiments}
+\label{sec:experiments}
+
+\subsection{Experimental Setup}
+We evaluate under a zero-shot protocol on two remote sensing benchmarks: LoveDA and DeepGlobe. For each benchmark, we train on a disjoint set of classes and evaluate on held-out categories using text prompts only. We use ViT-B/16 and ViT-L/14 as frozen backbones and compare against MaskCLIP, SCLIP, and a CLIP-based baseline. All numbers in this draft are simulated demo data for product prototyping and should not be read as empirical results. We report mean Intersection over Union (mIoU), overall accuracy (OA), parameter count (Params), and frames per second (FPS).
+
+\subsection{Main Results}
+Table~\ref{tab:main-results} summarizes the zero-shot comparison. GeoAnchor with a ViT-B/16 backbone reaches 48.6 mIoU, outperforming MaskCLIP by 9.2 points and SCLIP by 5.8 points. Scaling to ViT-L/14 further improves mIoU to 52.3 with a moderate drop in throughput. Parameter overhead relative to the frozen baseline remains small on ViT-B/16 (92.4M vs. 86.2M), while the large model is dominated by the backbone itself. We note that OA gains are smaller than mIoU gains, which suggests that the improvement comes mainly from better boundaries and rare classes rather than from global bias.
+
+% >>> EasyTex table:main-results
+\begin{table*}[t]
+\centering
+\caption{Zero-shot semantic segmentation on remote sensing benchmarks. Best results are shown in \textbf{bold}; second-best are \underline{underlined}. All numbers are simulated demo data.}
+\label{tab:main-results}
+\begin{tabular}{lcccc}
+\toprule
+Method & mIoU (\%) $\uparrow$ & OA (\%) $\uparrow$ & Params (M) $\downarrow$ & FPS $\uparrow$ \\
+\midrule
+MaskCLIP (ViT-B/16) & 39.4 & 75.1 & 86.2 & 24.3 \\
+SCLIP (ViT-B/16) & 42.8 & 77.6 & 86.2 & 23.9 \\
+CLIPSeg (ViT-B/16) & 36.2 & 72.4 & 62.1 & 28.4 \\
+GeoAnchor (ViT-B/16) & 48.6 & 81.2 & 92.4 & 21.8 \\
+GeoAnchor (ViT-L/14) & 52.3 & 83.7 & 308.1 & 9.6 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+% <<< EasyTex table:main-results
+
+\subsection{Ablation Study}
+Removing the anchor alignment module reduces mIoU from 48.6 to 44.1, a drop of 4.5 points, while keeping the parameter count nearly unchanged. This indicates that the gain is not merely a result of additional capacity. Replacing bidirectional refinement with a single token-to-anchor attention layer costs a further 1.9 points in our pilot runs. These findings motivate the design choices in Section~\ref{sec:method}, although full ablations at the 2.4M-anchor scale are still running and will be added before submission.
+
+\subsection{Qualitative Analysis}
+Figure~\ref{fig:qualitative} compares GeoAnchor with two open-vocabulary baselines on challenging land-cover categories. Baselines often confuse spectrally similar categories (e.g., “shrubland” and “forest”) and produce fragmented masks around field boundaries. GeoAnchor preserves contiguous regions and better follows narrow roads and water channels. Failure cases remain on very small objects such as vehicles and on categories whose names are ambiguous without geographic context; we discuss these limitations in the next section.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.96\linewidth]{figures/qualitative.pdf}
+\caption{Qualitative comparison on zero-shot remote sensing segmentation. From left to right: input image, ground truth, strongest baseline, and GeoAnchor. Colored regions denote open-vocabulary categories. Demo illustration.}
+\label{fig:qualitative}
+\end{figure*}
+
+\subsection{Discussion}
+The results suggest that much of the gap between object-centric and overhead open-vocabulary segmentation can be addressed with a small, interpretable alignment layer. Because the backbone remains frozen, GeoAnchor can be swapped onto stronger vision-language encoders as they become available. However, our current evaluation covers only two benchmarks and relies on simulated results in this prototype draft. A broader evaluation, including Potsdam and iSAID, together with wall-clock latency on a single A100, is planned for the camera-ready revision.
+
+\section{Conclusion}
+\label{sec:conclusion}
+We introduced GeoAnchor, a lightweight framework for open-vocabulary remote sensing segmentation that aligns a compact semantic anchor bank with frozen vision-language features. Bidirectional refinement and a semantic consistency objective improve dense transfer without mask annotations or backbone fine-tuning. In simulated zero-shot experiments, GeoAnchor outperforms strong baselines while preserving competitive efficiency. Future work will validate these findings on additional benchmarks, quantify memory overhead more carefully, and explore prompt learning for geographic domain adaptation.
+
+\section*{Acknowledgments}
+The authors thank the anonymous reviewers for their constructive feedback. This prototype manuscript is part of the EasyTex demo dataset and does not report real experimental outcomes.
+
+{\small
+\bibliographystyle{ieeetr}
+\bibliography{references}
+}
+
+\end{document}

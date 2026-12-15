@@ -1,0 +1,49 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+
+\title{Restricted Template Fixture}
+\author{Template Tester}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+\section{Restricted Layout}
+This project declares an explicit template profile in eastex-template.md: only top-placed floats, no starred environments, no width or centering changes. EasyTex must show these limits and block incompatible intents instead of silently rewriting the template.
+Restricted paragraph 1: visual layout verification needs real typeset text so the PDF mapper can distinguish body prose from floats and captions. The quick brown fox jumps over the lazy dog while the anchor paragraph stays stable across source patches.
+
+Restricted paragraph 2: visual layout verification needs real typeset text so the PDF mapper can distinguish body prose from floats and captions. The quick brown fox jumps over the lazy dog while the anchor paragraph stays stable across source patches.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.5\linewidth]{figures/figure.png}
+\caption{RESTRICTED-FIGURE-CAPTION: top-only placement fixture.}
+\label{fig:restricted}
+\end{figure}
+
+After restricted figure paragraph 1: visual layout verification needs real typeset text so the PDF mapper can distinguish body prose from floats and captions. The quick brown fox jumps over the lazy dog while the anchor paragraph stays stable across source patches.
+
+After restricted figure paragraph 2: visual layout verification needs real typeset text so the PDF mapper can distinguish body prose from floats and captions. The quick brown fox jumps over the lazy dog while the anchor paragraph stays stable across source patches.
+
+\begin{table}[t]
+\centering
+\caption{RESTRICTED-TABLE-CAPTION: top-only table fixture.}
+\label{tab:restricted}
+\begin{tabular}{lcc}
+\toprule
+Method & mIoU & FPS \\
+\midrule
+Alpha & 40.0 & 25.0 \\
+Beta & 45.0 & 22.0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+End paragraph 1: visual layout verification needs real typeset text so the PDF mapper can distinguish body prose from floats and captions. The quick brown fox jumps over the lazy dog while the anchor paragraph stays stable across source patches.
+
+End paragraph 2: visual layout verification needs real typeset text so the PDF mapper can distinguish body prose from floats and captions. The quick brown fox jumps over the lazy dog while the anchor paragraph stays stable across source patches.
+
+End paragraph 3: visual layout verification needs real typeset text so the PDF mapper can distinguish body prose from floats and captions. The quick brown fox jumps over the lazy dog while the anchor paragraph stays stable across source patches.
+
+End paragraph 4: visual layout verification needs real typeset text so the PDF mapper can distinguish body prose from floats and captions. The quick brown fox jumps over the lazy dog while the anchor paragraph stays stable across source patches.
+\end{document}

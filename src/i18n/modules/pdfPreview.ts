@@ -90,4 +90,169 @@ export const pdfPreviewMessages: LocaleMessages = {
   'pdfPreview.retry': { zh: '重试', en: 'Retry' },
   'pdfPreview.emptyTitle': { zh: '暂无编译结果', en: 'No compiled PDF yet' },
   'pdfPreview.emptyDesc': { zh: '编译成功后，这里将显示真实的 PDF 页面。', en: 'Once a compile succeeds, the real PDF pages will appear here.' },
+  /* ----------------------------- V0.3 interaction modes / layout edit ----------------------------- */
+  'pdfPreview.modeAria': { zh: 'PDF 交互模式', en: 'PDF interaction mode' },
+  'pdfPreview.mode.browse': { zh: '浏览', en: 'Browse' },
+  'pdfPreview.mode.browseTitle': {
+    zh: '浏览模式：选择文本、搜索；Ctrl/⌘ + 点击 PDF 定位源码',
+    en: 'Browse mode: select text and search; Ctrl/Cmd + click the PDF to locate source',
+  },
+  'pdfPreview.mode.sync': { zh: '定位', en: 'Locate' },
+  'pdfPreview.mode.syncTitle': {
+    zh: '定位模式：点击 PDF 定位源码（Ctrl/⌘ + 点击也可用；拖拽仍可选择文本）',
+    en: 'Locate mode: click the PDF to locate source (Ctrl/Cmd + click also works; drag still selects text)',
+  },
+  'pdfPreview.mode.syncActiveTitle': {
+    zh: '定位模式已开启：点击 PDF 定位源码（再次点击返回浏览模式）',
+    en: 'Locate mode on: click the PDF to locate source (click again to return to browse)',
+  },
+  'pdfPreview.mode.layout': { zh: '排版', en: 'Layout' },
+  'pdfPreview.mode.layoutTitle': {
+    zh: '排版模式：选择并拖动图表，在 PDF 上表达排版意图',
+    en: 'Layout mode: select and drag figures/tables on the PDF to express layout intent',
+  },
+  'pdfPreview.mode.layoutActiveTitle': {
+    zh: '排版模式已开启：点击对象选择，拖动调整位置，Esc 取消/退出',
+    en: 'Layout mode on: click an object to select, drag to reposition, Esc clears/exits',
+  },
+  'pdfPreview.mode.layoutDisabledTitle': {
+    zh: '排版模式需要对象映射（请先编译并获取对象映射）',
+    en: 'Layout mode requires an object map (compile and load the object map first)',
+  },
+  'pdfPreview.candidateBadge': { zh: '候选 PDF', en: 'Candidate PDF' },
+  'pdfPreview.candidateTitle': {
+    zh: '候选 PDF：由试编译生成，尚未应用到项目源码',
+    en: 'Candidate PDF: produced by a trial compile, not yet applied to project sources',
+  },
+
+  /* ----------------------------- layout edit hints / banners ----------------------------- */
+  'pdfPreview.layout.hint': {
+    zh: '排版模式：拖动图表到目标区域表达排版意图；LaTeX 浮动体仍可能移动，不会添加 [H] 或强制分页。',
+    en: 'Layout mode: drag a figure/table onto a target zone to express layout intent. LaTeX floats may still move; [H] or forced breaks are never added.',
+  },
+  'pdfPreview.layout.dragHint': {
+    zh: '目标：{target} · {column} — 松开以表达排版意图（LaTeX 浮动体仍可能移动；不会添加 [H] 或强制分页）',
+    en: 'Target: {target} · {column} — release to express layout intent (LaTeX floats may still move; [H] or forced breaks are never added)',
+  },
+  'pdfPreview.layout.dragOutside': {
+    zh: '将图表拖到页面的目标区域以表达排版意图（不会修改 PDF 内容）',
+    en: 'Drag the figure/table onto a target zone on a page to express layout intent (the PDF itself is not modified)',
+  },
+  'pdfPreview.layout.dragGhostHint': {
+    zh: '松开以表达排版意图（LaTeX 浮动体仍可能移动；不会添加 [H] 或强制分页）',
+    en: 'Release to express layout intent (LaTeX floats may still move; [H] or forced breaks are never added)',
+  },
+  'pdfPreview.layout.ghostTarget': { zh: '目标：{target} · {column}', en: 'Target: {target} · {column}' },
+  'pdfPreview.layout.busy': {
+    zh: '正在编译候选 PDF，完成后可继续调整排版…',
+    en: 'Compiling the candidate PDF; you can continue adjusting when it finishes…',
+  },
+  'pdfPreview.layout.busyShort': { zh: '正在生成候选 PDF…', en: 'Building candidate PDF…' },
+  'pdfPreview.layout.exit': { zh: '退出排版', en: 'Exit layout' },
+  'pdfPreview.layout.exitTitle': { zh: '退出排版模式（Esc）', en: 'Exit layout mode (Esc)' },
+  'pdfPreview.layout.selected': { zh: '已选 {label}', en: 'Selected {label}' },
+  'pdfPreview.layout.selectedLow': {
+    zh: '所选对象映射置信度较低，请核对高亮区域，或从对象列表中手动选择。',
+    en: 'The selected object was mapped with low confidence; verify the highlighted area or pick it manually from the object list.',
+  },
+  'pdfPreview.layout.footerHint': {
+    zh: '排版模式 · 点击选择 · 拖动调整 · Esc 取消/退出',
+    en: 'Layout mode · click to select · drag to move · Esc clears/exits',
+  },
+  'pdfPreview.layout.objectSelectHint': { zh: '点击选择 · 拖动调整位置', en: 'Click to select · drag to reposition' },
+  'pdfPreview.layout.objectAria': {
+    zh: '{label}，置信度 {confidence}，{hint}',
+    en: '{label}, confidence {confidence}, {hint}',
+  },
+  'pdfPreview.layout.unmapped.noMap': {
+    zh: '尚未获取对象映射，无法在页面上定位图表；请从对象列表中手动选择对象。',
+    en: 'No object map is available yet, so figures/tables cannot be located on the page. Select an object manually from the object list.',
+  },
+  'pdfPreview.layout.unmapped.noGeometry': {
+    zh: '对象映射中没有可用的可靠几何信息；请在对象列表中手动选择对象后再编辑。',
+    en: 'The object map has no reliable geometry. Select an object manually from the object list before editing.',
+  },
+  'pdfPreview.layout.unmapped.some': {
+    zh: '{count} 个对象未能可靠映射到 PDF 位置（{items}）；请在对象列表中手动选择。',
+    en: '{count} object(s) could not be reliably mapped to PDF geometry ({items}); select them manually from the object list.',
+  },
+  'pdfPreview.layout.unmapped.selected': {
+    zh: '所选对象未映射到 PDF 位置，请从对象列表中手动选择。',
+    en: 'The selected object is not mapped to a PDF position; select it manually from the object list.',
+  },
+
+  /* ----------------------------- layout drop zones / blocks ----------------------------- */
+  'pdfPreview.layout.zone.pageTop': { zh: '页顶', en: 'Page top' },
+  'pdfPreview.layout.zone.pageBottom': { zh: '页底', en: 'Page bottom' },
+  'pdfPreview.layout.zone.section': { zh: '章节：{title}', en: 'Section: {title}' },
+  'pdfPreview.layout.zone.sectionUntitled': { zh: '未命名小节', en: 'Untitled section' },
+  'pdfPreview.layout.zone.paragraph': { zh: '段落：第 {line} 行', en: 'Paragraph: line {line}' },
+  'pdfPreview.layout.zone.paragraphTitle': { zh: '段落：{title}', en: 'Paragraph: {title}' },
+  'pdfPreview.layout.zone.before': { zh: '之前', en: 'before' },
+  'pdfPreview.layout.zone.after': { zh: '之后', en: 'after' },
+  'pdfPreview.layout.zone.columnLeft': { zh: '左栏', en: 'Left column' },
+  'pdfPreview.layout.zone.columnRight': { zh: '右栏', en: 'Right column' },
+  'pdfPreview.layout.zone.columnSingle': { zh: '单栏', en: 'Single column' },
+  'pdfPreview.layout.zone.columnDouble': { zh: '双栏', en: 'Double column' },
+  'pdfPreview.layout.zone.columnUnknown': { zh: '未知栏位', en: 'Unknown column' },
+  'pdfPreview.layout.zone.blockedTag': { zh: '不可放置', en: 'Not allowed' },
+  'pdfPreview.layout.blocked.star': {
+    zh: '模板不允许双栏浮动体（figure*/table*）',
+    en: 'Template does not allow two-column floats (figure*/table*)',
+  },
+  'pdfPreview.layout.blocked.placementTop': {
+    zh: '模板不允许页顶位置（placement t）',
+    en: 'Template does not allow page-top placement (t)',
+  },
+  'pdfPreview.layout.blocked.placementBottom': {
+    zh: '模板不允许页底位置（placement b）',
+    en: 'Template does not allow page-bottom placement (b)',
+  },
+  'pdfPreview.layout.blocked.anchorMove': {
+    zh: '模板不允许移动锚点位置',
+    en: 'Template does not allow moving anchors',
+  },
+  'pdfPreview.layout.blocked.busy': {
+    zh: '正在生成候选 PDF，请稍候',
+    en: 'Candidate PDF is still compiling; please wait',
+  },
+  'pdfPreview.layout.blockedLegend': {
+    zh: '模板限制：{count} 个区域不可放置（斜纹区域）；在这些区域松手不会提交排版意图。',
+    en: 'Template limits: {count} zone(s) cannot accept drops (hatched areas); releasing there does not submit layout intent.',
+  },
+  'pdfPreview.layout.blockedLive': {
+    zh: '此处不可放置：{reason}（松开不会提交排版意图）',
+    en: 'Cannot drop here: {reason} (releasing does not submit layout intent)',
+  },
+  'pdfPreview.layout.blockedDrop': {
+    zh: '无法将 {object} 放到 {target}（{column}）：{reason}（未提交排版意图）',
+    en: 'Could not drop {object} onto {target} ({column}): {reason} (no layout intent submitted)',
+  },
+  'pdfPreview.layout.blockedBusy': {
+    zh: '正在生成候选 PDF，暂不能提交 {object} 的排版意图；请稍候。',
+    en: 'Candidate PDF is still compiling; the layout intent for {object} was not submitted. Please wait.',
+  },
+  'pdfPreview.layout.blockedOutside': {
+    zh: '无法将 {object} 放到页面外；请拖放到页面的目标区域内（未提交排版意图）。',
+    en: 'Could not drop {object} outside a page; drag it onto a target zone on a page (no layout intent submitted).',
+  },
+
+  /* ----------------------------- layout object chrome / tooltip ----------------------------- */
+  'pdfPreview.layout.conf.high': { zh: '高', en: 'High' },
+  'pdfPreview.layout.conf.medium': { zh: '中', en: 'Medium' },
+  'pdfPreview.layout.conf.low': { zh: '低', en: 'Low' },
+  'pdfPreview.layout.conf.ambiguous': { zh: '有歧义', en: 'Ambiguous' },
+  'pdfPreview.layout.tooltip.type': { zh: '类型', en: 'Type' },
+  'pdfPreview.layout.tooltip.number': { zh: '编号', en: 'Number' },
+  'pdfPreview.layout.tooltip.label': { zh: '标签', en: 'Label' },
+  'pdfPreview.layout.tooltip.confidence': { zh: '置信度', en: 'Confidence' },
+  'pdfPreview.layout.tooltip.page': { zh: '页面', en: 'Page' },
+  'pdfPreview.layout.tooltip.column': { zh: '栏位', en: 'Column' },
+  'pdfPreview.layout.tooltip.placement': { zh: 'placement', en: 'Placement' },
+  'pdfPreview.layout.tooltip.method': { zh: '映射方式', en: 'Mapping method' },
+  'pdfPreview.layout.tooltip.source': { zh: '源码位置', en: 'Source' },
+  'pdfPreview.layout.tooltip.none': { zh: '无', en: 'None' },
+  'pdfPreview.layout.tooltip.pageValue': { zh: '第 {page} 页', en: 'Page {page}' },
+  'pdfPreview.layout.tooltip.ambiguousSuffix': { zh: '（有歧义）', en: ' (ambiguous)' },
+  'pdfPreview.layout.tooltip.score': { zh: '（{score}%）', en: ' ({score}%)' },
 };

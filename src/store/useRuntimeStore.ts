@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { LatexEnvironment } from '@/types';
+import type { FallbackReconcileSummary } from '@/lib/fallbackReconcile';
 import {
   errorMessage,
   getEnvironment,
@@ -21,12 +22,15 @@ interface RuntimeState {
   dirtyFiles: number;
   lastSavedAt: string | null;
   fileSyncError: string | null;
+  /** Latest browser-fallback-vs-disk reconciliation summary (migrated / conflicts / errors). */
+  fallbackReconcile: FallbackReconcileSummary | null;
 
   setDetecting: (detecting: boolean) => void;
   setEnvironment: (environment: LatexEnvironment | null, serviceError?: string | null) => void;
   refreshEnvironment: (force?: boolean) => Promise<LatexEnvironment | null>;
   setFileSystem: (kind: 'local' | 'browser', ready: boolean) => void;
   setFileSync: (patch: Partial<Pick<RuntimeState, 'fileSyncStatus' | 'dirtyFiles' | 'lastSavedAt' | 'fileSyncError'>>) => void;
+  setFallbackReconcile: (summary: FallbackReconcileSummary | null) => void;
   initialize: (force?: boolean) => Promise<void>;
 }
 
@@ -41,6 +45,7 @@ export const useRuntimeStore = create<RuntimeState>((set, get) => ({
   dirtyFiles: 0,
   lastSavedAt: null,
   fileSyncError: null,
+  fallbackReconcile: null,
 
   setDetecting: (detecting) => set({ detecting }),
 
@@ -67,6 +72,8 @@ export const useRuntimeStore = create<RuntimeState>((set, get) => ({
   setFileSystem: (fileSystemKind, fileSystemReady) => set({ fileSystemKind, fileSystemReady }),
 
   setFileSync: (patch) => set(patch),
+
+  setFallbackReconcile: (fallbackReconcile) => set({ fallbackReconcile }),
 
   initialize: async (force = false) => {
     if (force) {

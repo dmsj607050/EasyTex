@@ -1,0 +1,680 @@
+/* ============================================================
+ * EasyTex V0.3 — Visual layout edit mode inside RealPdfPreview
+ * Modes, candidate badge, layout hints/banners, PDF object overlay,
+ * drop zones, drag ghost and object tooltip.
+ * Portaled elements (.rp-drag-ghost, .rp-object-tooltip) live on
+ * <body> so they are not clipped by .rp-root's containment.
+ * ============================================================ */
+
+/* ----------------------------- Mode group / candidate badge ----------------------------- */
+
+.rp-mode-group {
+  gap: 0;
+}
+.rp-mode-btn {
+  padding: 0 6px;
+  gap: 4px;
+}
+.rp-mode-btn .rp-btn-label {
+  display: inline;
+}
+.rp-candidate-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 18px;
+  padding: 0 6px;
+  border: 1px solid rgba(169, 155, 245, 0.5);
+  border-radius: 4px;
+  background: var(--violet-soft);
+  color: var(--violet);
+  font-family: var(--font-sans);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  flex: none;
+}
+.rp-candidate-badge svg {
+  width: 11px;
+  height: 11px;
+  flex: none;
+}
+.rp-root[data-pdf-kind="candidate"] .rp-toolbar {
+  box-shadow: inset 0 2px 0 var(--violet);
+}
+
+/* ----------------------------- Layout hint bar / banners ----------------------------- */
+
+.rp-layout-bar {
+  display: grid;
+  grid-template-columns: 13px minmax(0, 1fr);
+  grid-template-areas: 'icon text' 'meta meta';
+  align-items: center;
+  row-gap: 4px;
+  column-gap: 6px;
+  flex: none;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--accent-softer);
+  color: var(--ink-2);
+  font-size: 10.5px;
+  line-height: 1.45;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.rp-layout-bar-icon {
+  grid-area: icon;
+  width: 13px;
+  height: 13px;
+  flex: none;
+  color: var(--accent);
+  align-self: start;
+  margin-top: 2px;
+}
+.rp-layout-bar-text {
+  grid-area: text;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 16px;
+  color: var(--ink-2);
+}
+.rp-layout-bar-meta {
+  grid-area: meta;
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px 6px;
+  height: 22px;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+.rp-layout-busy {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.rp-layout-busy svg {
+  width: 11px;
+  height: 11px;
+}
+.rp-layout-selected {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 220px;
+  height: 22px;
+  padding: 0 6px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 10px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rp-layout-selected.is-low {
+  border-color: rgba(217, 119, 6, 0.45);
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.rp-layout-exit {
+  flex: none;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  height: 22px;
+}
+.rp-layout-exit:hover:not(:disabled) {
+  background: var(--surface-3);
+}
+.rp-layout-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  flex: none;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--line);
+  font-size: 10.5px;
+  line-height: 1.45;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.rp-layout-banner > svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  margin-top: 1px;
+}
+.rp-layout-banner.is-warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.rp-layout-banner.is-danger {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+/* Non-shifting overlay toasts: blocked-drop / low-confidence hints float above the
+ * pages during layout mode so drag targets never move under the pointer. */
+.rp-layout-toasts {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: max-content;
+  max-width: calc(100% - 16px);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.rp-layout-toast {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  max-width: 100%;
+  padding: 5px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  line-height: 1.45;
+  pointer-events: none;
+  animation: et-fade-in 100ms ease-out both;
+}
+.rp-layout-toast > svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  margin-top: 1px;
+}
+.rp-layout-toast.is-warn {
+  border-color: rgba(217, 119, 6, 0.5);
+  color: var(--warn);
+}
+.rp-layout-toast.is-danger {
+  border-color: rgba(220, 38, 38, 0.45);
+  color: var(--danger);
+}
+
+/* ----------------------------- Layout overlay layer ----------------------------- */
+
+.rp-layout-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+}
+.rp-root[data-interaction-mode="layout"] .rp-text-layer,
+.rp-root[data-interaction-mode="layout"] .rp-text-layer :is(span, br) {
+  pointer-events: none;
+  cursor: default;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.rp-pages.is-layout-mode .rp-page {
+  cursor: default;
+}
+.rp-pages.is-layout-mode .rp-page .rp-canvas {
+  pointer-events: none;
+}
+
+/* ----------------------------- Object boxes ----------------------------- */
+
+.rp-object {
+  position: absolute;
+  z-index: 1;
+  box-sizing: border-box;
+  border: 1.5px solid #2f6fed;
+  border-radius: 3px;
+  background: rgba(47, 111, 237, 0.07);
+  box-shadow: 0 0 0 1px rgba(47, 111, 237, 0.08);
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  outline: none;
+  transition: background 90ms ease, border-color 90ms ease, box-shadow 90ms ease, opacity 90ms ease;
+}
+.rp-object:hover,
+.rp-object.is-hovered {
+  background: rgba(47, 111, 237, 0.13);
+  box-shadow: 0 0 0 2px rgba(47, 111, 237, 0.24), 0 4px 14px rgba(15, 23, 42, 0.14);
+}
+.rp-object:focus-visible {
+  outline: 2px solid #1d4ed8;
+  outline-offset: 2px;
+}
+.rp-object.is-selected {
+  z-index: 3;
+  border-width: 2px;
+  border-color: #1d4ed8;
+  background: rgba(47, 111, 237, 0.16);
+  box-shadow: 0 0 0 2px rgba(47, 111, 237, 0.36), 0 0 0 5px rgba(47, 111, 237, 0.12), 0 6px 18px rgba(15, 23, 42, 0.18);
+}
+.rp-object.is-low {
+  border-style: dashed;
+  border-color: #d97706;
+  background: rgba(217, 119, 6, 0.08);
+  box-shadow: 0 0 0 1px rgba(217, 119, 6, 0.1);
+  cursor: grab;
+}
+.rp-object.is-low:hover,
+.rp-object.is-low.is-hovered {
+  background: rgba(217, 119, 6, 0.14);
+  box-shadow: 0 0 0 2px rgba(217, 119, 6, 0.26);
+}
+.rp-object.is-low.is-selected {
+  border-color: #b45309;
+  background: rgba(217, 119, 6, 0.17);
+  box-shadow: 0 0 0 2px rgba(217, 119, 6, 0.42), 0 0 0 5px rgba(217, 119, 6, 0.12), 0 6px 18px rgba(15, 23, 42, 0.16);
+}
+.rp-object.is-dragging {
+  opacity: 0.5;
+}
+.rp-layout-layer.is-dragging .rp-object {
+  cursor: grabbing;
+}
+.rp-root[data-layout-busy="true"] .rp-object {
+  cursor: pointer;
+}
+.rp-root[data-layout-busy="true"] .rp-object:active {
+  cursor: pointer;
+}
+
+.rp-object-chip {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: calc(100% - 6px);
+  padding: 1px 4px;
+  overflow: hidden;
+  border: 1px solid rgba(37, 99, 235, 0.38);
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.95);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.22);
+  color: #1d4ed8;
+  font-family: var(--font-sans);
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.rp-object-chip-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rp-object-conf {
+  flex: none;
+  padding: 0 3px;
+  border-radius: 2px;
+  background: rgba(21, 128, 61, 0.12);
+  color: #15803d;
+  font-size: 8.5px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.rp-object-conf[data-confidence="medium"] {
+  background: rgba(37, 99, 235, 0.12);
+  color: #1d4ed8;
+}
+.rp-object-conf[data-confidence="low"],
+.rp-object-conf[data-ambiguous="true"] {
+  background: rgba(217, 119, 6, 0.16);
+  color: #92400e;
+}
+.rp-object.is-low .rp-object-chip {
+  border-color: rgba(217, 119, 6, 0.5);
+  background: #fffbeb;
+  color: #92400e;
+}
+.rp-object.is-selected .rp-object-chip {
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.28);
+}
+
+/* ----------------------------- Drop zones ----------------------------- */
+
+.rp-drop-zone {
+  position: absolute;
+  z-index: 1;
+  box-sizing: border-box;
+  border: 1.5px dashed rgba(37, 99, 235, 0.72);
+  border-radius: 4px;
+  background: rgba(37, 99, 235, 0.08);
+  pointer-events: none;
+  overflow: visible;
+  transition: background 80ms ease, border-color 80ms ease, box-shadow 80ms ease;
+}
+.rp-drop-zone.is-column-left,
+.rp-drop-zone.is-column-right,
+.rp-drop-zone.is-column-single {
+  z-index: 1;
+}
+.rp-drop-zone.is-double {
+  z-index: 2;
+  border-color: rgba(124, 58, 237, 0.72);
+  background: rgba(124, 58, 237, 0.07);
+}
+.rp-drop-zone.is-anchor {
+  z-index: 3;
+  border-style: solid;
+  border-color: rgba(13, 148, 136, 0.72);
+  background: rgba(13, 148, 136, 0.09);
+  border-radius: 3px;
+}
+.rp-drop-zone.is-page-top,
+.rp-drop-zone.is-page-bottom {
+  z-index: 4;
+  border-color: rgba(37, 99, 235, 0.85);
+  background: rgba(37, 99, 235, 0.1);
+}
+.rp-drop-zone.is-target-active,
+.rp-drop-zone.is-column-active {
+  border-style: solid;
+  border-color: #1d4ed8;
+  background: rgba(37, 99, 235, 0.18);
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.22), inset 0 0 0 1px rgba(255, 255, 255, 0.35);
+}
+.rp-drop-zone.is-anchor.is-target-active {
+  border-color: #0f766e;
+  background: rgba(13, 148, 136, 0.2);
+  box-shadow: 0 0 0 2px rgba(13, 148, 136, 0.24);
+}
+.rp-drop-zone.is-double.is-column-active {
+  border-color: #6d28d9;
+  background: rgba(124, 58, 237, 0.17);
+  box-shadow: 0 0 0 2px rgba(124, 58, 237, 0.24);
+}
+.rp-drop-zone.is-blocked {
+  border-color: #dc2626 !important;
+  border-style: dashed !important;
+  background: repeating-linear-gradient(
+    135deg,
+    rgba(220, 38, 38, 0.2) 0,
+    rgba(220, 38, 38, 0.2) 6px,
+    rgba(220, 38, 38, 0.06) 6px,
+    rgba(220, 38, 38, 0.06) 12px
+  ) !important;
+  box-shadow: none !important;
+}
+.rp-drop-zone-label {
+  position: absolute;
+  top: 3px;
+  left: 4px;
+  max-width: calc(100% - 8px);
+  padding: 1px 5px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.16);
+  color: #1d4ed8;
+  font-family: var(--font-sans);
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.rp-drop-zone.is-double .rp-drop-zone-label {
+  color: #6d28d9;
+}
+.rp-drop-zone.is-anchor .rp-drop-zone-label {
+  top: 50%;
+  transform: translateY(-50%);
+  color: #0f766e;
+}
+.rp-drop-zone.is-blocked .rp-drop-zone-label {
+  background: #fee2e2;
+  color: #991b1b;
+}
+.rp-drop-zone.is-anchor.is-blocked .rp-drop-zone-label {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+/* ----------------------------- Drag ghost (portaled to body) ----------------------------- */
+
+.rp-drag-ghost {
+  position: fixed;
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: max-content;
+  max-width: 290px;
+  pointer-events: none;
+  font-family: var(--font-sans);
+  animation: et-fade-in 100ms ease-out both;
+}
+.rp-ghost-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  align-self: flex-start;
+  max-width: 240px;
+  padding: 7px 10px;
+  border: 1.5px solid #2563eb;
+  border-radius: 5px;
+  background: rgba(37, 99, 235, 0.2);
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.32);
+  color: #1e3a8a;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.35;
+  opacity: 0.94;
+}
+.rp-ghost-box svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+}
+.rp-ghost-box span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rp-ghost-box.is-low {
+  border-color: #b45309;
+  background: rgba(217, 119, 6, 0.2);
+  color: #78350f;
+}
+.rp-ghost-box.is-blocked {
+  border-color: #dc2626;
+  background: rgba(220, 38, 38, 0.18);
+  color: #991b1b;
+}
+.rp-ghost-info {
+  max-width: 280px;
+  padding: 5px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+  color: var(--ink-2);
+  font-size: 10px;
+  line-height: 1.45;
+}
+.rp-ghost-target {
+  font-weight: 600;
+  color: var(--ink);
+}
+.rp-drag-ghost.is-blocked .rp-ghost-target {
+  color: var(--danger);
+}
+.rp-ghost-hint {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 9.5px;
+  line-height: 1.4;
+}
+
+/* ----------------------------- Object tooltip (portaled to body) ----------------------------- */
+
+.rp-object-tooltip {
+  position: fixed;
+  z-index: 95;
+  width: 264px;
+  max-width: calc(100vw - 16px);
+  padding: 8px 10px 7px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  line-height: 1.5;
+  pointer-events: none;
+  animation: et-fade-in 90ms ease-out both;
+}
+.rp-object-tooltip.is-above {
+  transform: translateY(-100%);
+}
+.rp-tip-title {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 4px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.rp-tip-title.is-low {
+  color: var(--warn);
+}
+.rp-tip-title svg {
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+.rp-tip-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 0.5px 0;
+}
+.rp-tip-key {
+  flex: none;
+  width: 62px;
+  color: var(--muted);
+}
+.rp-tip-val {
+  min-width: 0;
+  color: var(--ink-2);
+  word-break: break-word;
+}
+.rp-tip-hint {
+  margin-top: 5px;
+  padding-top: 4px;
+  border-top: 1px dashed var(--line);
+  color: var(--muted);
+  font-size: 9.5px;
+}
+.rp-tip-conf {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: 9.5px;
+  font-weight: 600;
+}
+.rp-tip-conf[data-confidence="low"],
+.rp-tip-conf[data-ambiguous="true"] {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+/* ----------------------------- Responsive tweaks ----------------------------- */
+
+@container rp (max-width: 620px) {
+  .rp-layout-bar {
+    padding: 4px 8px;
+    font-size: 10px;
+  }
+  .rp-layout-banner {
+    padding: 4px 8px;
+    font-size: 10px;
+  }
+  .rp-layout-bar-text {
+    min-height: 30px;
+    align-items: flex-start;
+  }
+  .rp-layout-selected {
+    max-width: 160px;
+  }
+  .rp-object-chip {
+    font-size: 8.5px;
+    max-width: calc(100% - 4px);
+    top: 2px;
+    left: 2px;
+  }
+  .rp-drop-zone-label {
+    font-size: 8.5px;
+  }
+}
+@container rp (max-width: 420px) {
+  .rp-layout-selected {
+    max-width: 100%;
+  }
+}
+
+/* In a narrow embedded PDF pane, mode buttons become icon-only so the PDF
+   toolbar stays a single row and does not steal vertical space from the page
+   (tooltips / aria-label keep the meaning; wider panes keep visible labels). */
+@container rp (max-width: 560px) {
+  .rp-mode-group .rp-mode-btn .rp-btn-label {
+    display: none;
+  }
+  .rp-mode-group .rp-mode-btn {
+    padding: 0 6px;
+  }
+  .rp-job {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rp-drag-ghost,
+  .rp-object-tooltip {
+    animation: none;
+  }
+  .rp-object,
+  .rp-drop-zone {
+    transition: none;
+  }
+}

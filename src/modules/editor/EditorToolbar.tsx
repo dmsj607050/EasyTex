@@ -6,6 +6,15 @@ import {
   Eye,
   Languages,
   LayoutPanelTop,
+  Maximize2,
+  Minimize2,
+  Move,
+  PanelLeft,
+  PanelLeftClose,
+  PanelLeftOpen,
+  PanelRight,
+  PanelRightClose,
+  PanelRightOpen,
   Play,
   Save,
   Search,
@@ -15,6 +24,7 @@ import {
 import { Button, Kbd, Segmented } from '@/components/ui';
 import type { EditorUiState } from '@/types';
 import { useAppStore } from '@/store/useAppStore';
+import { useEditorStore } from '@/store/useEditorStore';
 import { useI18n } from '@/i18n';
 import { compactCombo, tooltipCombo } from './editorUtils';
 
@@ -38,6 +48,16 @@ interface EditorToolbarProps {
   onCompile: () => void;
   onSyncForward: () => void;
   syncAvailable: boolean;
+  /** V0.3 layout edit mode */
+  interactionMode: 'browse' | 'sync' | 'layout';
+  layoutEditAvailable: boolean;
+  layoutEditTitle: string;
+  onToggleLayoutEdit: () => void;
+  /** V0.3 maximize / view controls */
+  maximized: 'none' | 'source' | 'pdf';
+  onMaximizeSource: () => void;
+  onMaximizePdf: () => void;
+  onRestoreMaximize: () => void;
 }
 
 const MODE_TEST_IDS = ['editor-mode-source', 'editor-mode-visual', 'editor-mode-split'];
@@ -65,10 +85,32 @@ export function EditorToolbar({
   onCompile,
   onSyncForward,
   syncAvailable,
+  interactionMode,
+  layoutEditAvailable,
+  layoutEditTitle,
+  onToggleLayoutEdit,
+  maximized,
+  onMaximizeSource,
+  onMaximizePdf,
+  onRestoreMaximize,
 }: EditorToolbarProps) {
   const { t } = useI18n();
   const shortcutsEnabled = useAppStore((state) => state.settings.shortcutsEnabled);
   const shortcuts = useAppStore((state) => state.settings.shortcuts);
+  const sidebarCollapsed = useAppStore((state) => state.layout.sidebarCollapsed);
+  const aiOpen = useAppStore((state) => state.layout.aiOpen);
+  const toggleSidebar = useAppStore((state) => state.toggleSidebar);
+  const toggleAi = useAppStore((state) => state.toggleAi);
+  const compileStale = useEditorStore((state) => state.compile.stale);
+  const layoutEditing = interactionMode === 'layout';
+  const syncBlocked = layoutEditing || compileStale || !syncAvailable;
+  const syncTitle = layoutEditing
+    ? t('visual.sync.blockedLayout')
+    : compileStale
+      ? t('visual.sync.stale')
+      : syncAvailable
+        ? t('latex.toolbar.synctexTitle')
+        : t('latex.toolbar.synctexDisabled');
   const modeRef = useRef<HTMLDivElement>(null);
 
   /* Attach stable testids to the Segmented buttons (primitive has no per-option testid). */
@@ -181,59 +223,136 @@ export function EditorToolbar({
         <span className="ed-tb-label">{t('editor.toolbar.bilingual')}</span>
       </Button>
 
-      <span className="ed-toolbar-spacer" aria-hidden="true" />
-
       <Button
         size="xs"
-        variant="ghost"
-        icon={Crosshair}
-        onClick={onSyncForward}
-        disabled={!syncAvailable || !hasFileTab}
-        title={syncAvailable ? t('latex.toolbar.synctexTitle') : t('latex.toolbar.synctexDisabled')}
-        data-testid="editor-synctex-forward"
+        variant={layoutEditing ? 'subtle' : 'secondary'}
+        icon={Move}
+        active={layoutEditing}
+        aria-pressed={layoutEditing}
+        className="ed-layout-edit-btn"
+        disabled={!layoutEditAvailable && !layoutEditing}
+        onClick={onToggleLayoutEdit}
+        title={layoutEditTitle}
+        data-testid="editor-layout-edit"
       >
-        <span className="ed-tb-label">{t('latex.toolbar.synctex')}</span>
+        <span className="ed-layout-edit-label">
+          {layoutEditing ? t('visual.toolbar.layoutEditActive') : t('visual.toolbar.layoutEdit')}
+        </span>
       </Button>
 
-      <Button
-        size="xs"
-        variant={tableActive ? 'subtle' : 'secondary'}
-        icon={Table2}
-        active={tableActive}
-        disabled={!hasTable}
-        onClick={onOpenTable}
-        title={hasTable ? t('editor.toolbar.tableTitle') : t('editor.toolbar.tableUnavailable')}
-        data-testid="editor-table"
-      >
-        {t('editor.toolbar.table')}
-      </Button>
+      <div className="ed-toolbar-right">
+        <Button
+          size="xs"
+          variant="ghost"
+          icon={Crosshair}
+          onClick={onSyncForward}
+          disabled={syncBlocked || !hasFileTab}
+          title={syncTitle}
+          data-testid="editor-synctex-forward"
+        >
+          <span className="ed-tb-label">{t('latex.toolbar.synctex')}</span>
+        </Button>
 
-      <Button
-        size="xs"
-        variant={layoutActive ? 'subtle' : 'secondary'}
-        icon={LayoutPanelTop}
-        active={layoutActive}
-        onClick={onOpenLayout}
-        title={t('editor.toolbar.layoutTitle')}
-        data-testid="editor-layout"
-      >
-        {t('editor.toolbar.layout')}
-      </Button>
+        <Button
+          size="xs"
+          variant={tableActive ? 'subtle' : 'secondary'}
+          icon={Table2}
+          active={tableActive}
+          disabled={!hasTable}
+          onClick={onOpenTable}
+          title={hasTable ? t('editor.toolbar.tableTitle') : t('editor.toolbar.tableUnavailable')}
+          data-testid="editor-table"
+        >
+          <span className="ed-tb-label">{t('editor.toolbar.table')}</span>
+        </Button>
 
-      <Button
-        size="xs"
-        variant="primary"
-        className="ed-compile-btn"
-        icon={Play}
-        loading={compiling}
-        disabled={compiling}
-        onClick={onCompile}
-        title={withHint(t('editor.toolbar.compileTitle'), compileCombo)}
-        data-testid="compile-button"
-      >
-        <span>{compiling ? t('editor.toolbar.compiling') : t('editor.toolbar.compile')}</span>
-        {compileCombo ? <Kbd className="ed-tb-kbd ed-kbd-hint">{compactCombo(compileCombo)}</Kbd> : null}
-      </Button>
+        <Button
+          size="xs"
+          variant={layoutActive ? 'subtle' : 'secondary'}
+          icon={LayoutPanelTop}
+          active={layoutActive}
+          onClick={onOpenLayout}
+          title={t('editor.toolbar.layoutTitle')}
+          data-testid="editor-layout"
+        >
+          <span className="ed-tb-label">{t('editor.toolbar.layout')}</span>
+        </Button>
+
+        <Button
+          size="xs"
+          variant="primary"
+          className="ed-compile-btn"
+          icon={Play}
+          loading={compiling}
+          disabled={compiling}
+          onClick={onCompile}
+          title={withHint(t('editor.toolbar.compileTitle'), compileCombo)}
+          data-testid="compile-button"
+        >
+          <span>{compiling ? t('editor.toolbar.compiling') : t('editor.toolbar.compile')}</span>
+          {compileCombo ? <Kbd className="ed-tb-kbd ed-kbd-hint">{compactCombo(compileCombo)}</Kbd> : null}
+        </Button>
+
+        <span className="ed-toolbar-sep" aria-hidden="true" />
+
+        <div className="ed-view-controls" role="group" aria-label={t('visual.view.controlsAria')}>
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            icon={PanelLeft}
+            active={maximized === 'source'}
+            aria-pressed={maximized === 'source'}
+            title={t('visual.view.maximizeSource')}
+            aria-label={t('visual.view.maximizeSource')}
+            onClick={onMaximizeSource}
+            data-testid="editor-maximize-source"
+          />
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            icon={PanelRight}
+            active={maximized === 'pdf'}
+            aria-pressed={maximized === 'pdf'}
+            title={t('visual.view.maximizePdf')}
+            aria-label={t('visual.view.maximizePdf')}
+            onClick={onMaximizePdf}
+            data-testid="editor-maximize-pdf"
+          />
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            icon={Minimize2}
+            disabled={maximized === 'none'}
+            title={t('visual.view.restore')}
+            aria-label={t('visual.view.restore')}
+            onClick={onRestoreMaximize}
+            data-testid="editor-maximize-restore"
+          />
+          <span className="ed-toolbar-sep" aria-hidden="true" />
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            icon={sidebarCollapsed ? PanelLeftOpen : PanelLeftClose}
+            active={sidebarCollapsed}
+            aria-pressed={sidebarCollapsed}
+            title={sidebarCollapsed ? t('visual.view.showSidebar') : t('visual.view.hideSidebar')}
+            aria-label={sidebarCollapsed ? t('visual.view.showSidebar') : t('visual.view.hideSidebar')}
+            onClick={() => toggleSidebar(!sidebarCollapsed)}
+            data-testid="editor-hide-sidebar"
+          />
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            icon={aiOpen ? PanelRightClose : PanelRightOpen}
+            active={!aiOpen}
+            aria-pressed={!aiOpen}
+            title={aiOpen ? t('visual.view.hideAi') : t('visual.view.showAi')}
+            aria-label={aiOpen ? t('visual.view.hideAi') : t('visual.view.showAi')}
+            onClick={() => toggleAi(!aiOpen)}
+            data-testid="editor-hide-ai"
+          />
+        </div>
+      </div>
     </div>
   );
 }

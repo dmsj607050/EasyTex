@@ -19,12 +19,36 @@ import { useProjectStore } from '@/store/useProjectStore';
 import { useRuntimeStore } from '@/store/useRuntimeStore';
 import { useEditorStore } from '@/store/useEditorStore';
 import { useToastStore } from '@/store/useToastStore';
-import { getProjectFileSystem, initializeProjectFileSystem } from '@/services';
+import {
+  clearFallbackData,
+  clearFallbackMarker,
+  clearFallbackProject,
+  getProjectFileSystem,
+  hasFallbackData,
+  initializeProjectFileSystem,
+  listFallbackData,
+  listFallbackProjects,
+  markFallbackSeedFile,
+  readFallbackMarker,
+  removeFallbackFile,
+  type ProjectFileSystem,
+} from '@/services';
 import { localProjectFileSystem } from '@/services/localProjectFileSystem';
 import { ensureProjectEditorTabs } from '@/lib/sourceInsert';
 import { openDocumentTab } from '@/lib/navigation';
 import { uid } from '@/lib/format';
 import { extractTableMarkerBlocks, tableMirrorPath } from '@/lib/tableMirrors';
+import {
+  createFallbackReconcileSummary,
+  fallbackConflictDir,
+  fallbackContentForWrite,
+  isFallbackReconcileNotable,
+  planFallbackReconcile,
+  type DiskFileInput,
+  type FallbackProjectPlan,
+  type FallbackReconcileSummary,
+} from '@/lib/fallbackReconcile';
+import { ensureProjectTrustSynced, pushProjectTrustMeta, syncProjectTrust } from '@/lib/projectTrust';
 
 /* ============================================================
  * Project file bridge
@@ -134,6 +158,14 @@ function fromBase64(base64: string): Uint8Array {
   return bytes;
 }
 
+function errorMessageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error ?? 'Unknown error');
+}
+
+async function blobToBase64(blob: Blob): Promise<string> {
+  return toBase64(new Uint8Array(await blob.arrayBuffer()));
+}
+
 export function isBinaryEntry(entry: { kind: string }): boolean {
   return entry.kind === 'image' || entry.kind === 'pdf' || entry.kind === 'svg';
 }
@@ -197,6 +229,9 @@ async function ensureSeedAssets(projectId: string, existingPaths: Set<string>): 
       if (!res.ok) continue;
       const bytes = new Uint8Array(await res.arrayBuffer());
       const entry = await fs.writeFile(projectId, { path: filePath, base64: toBase64(bytes), mime: 'application/pdf' });
+      // Tag browser-fallback seed copies so reconciliation never mistakes a regenerated
+      // seed asset for a user offline edit / conflict.
+      if (fs.id === 'browser') markFallbackSeedFile(projectId, filePath);
       existingPaths.add(filePath);
       const asset = assetFromEntry(projectId, entry);
       if (asset) added.push(asset);
@@ -240,6 +275,7 @@ export async function hydrateProjectFiles(projectId: string): Promise<void> {
   if (!project) return;
   const store = useProjectStore.getState();
   let docs = store.documents.filter((doc) => doc.projectId === projectId);
+  let migratedViaImport = false;
   hydrating = true;
   try {
     let entries: ProjectFileEntry[] = [];
@@ -256,6 +292,7 @@ export async function hydrateProjectFiles(projectId: string): Promise<void> {
       const payload: ImportFileInput[] = docs.map((doc) => ({ path: doc.path, text: doc.content }));
       try {
         await fs.importFiles(projectId, payload);
+        migratedViaImport = true;
         for (const doc of docs) markSynced(doc);
         entries = await fs.listFiles(projectId, { includeText: true });
         for (const entry of entries) existingPaths.add(entry.path);
@@ -350,6 +387,23 @@ export async function hydrateProjectFiles(projectId: string): Promise<void> {
     if (seedAssets.length > 0 && assets.length === 0) {
       // assets list already refetched above; this branch is defensive.
       useProjectStore.getState().setFileAssets(projectId, seedAssets);
+    }
+
+    // 5) Client/server trust sync (local FS only; never block hydration on failure).
+    //    A migration writes through POST /import, which marks server meta untrusted/imported;
+    //    push the store's canonical trust so seed/created projects stay trusted while imported
+    //    projects stay untrusted. Existing projects reconcile via GET meta + POST on mismatch.
+    if (fs.id === 'local') {
+      try {
+        if (migratedViaImport) {
+          const current = useProjectStore.getState().projects.find((item) => item.id === projectId);
+          if (current) await pushProjectTrustMeta(projectId, getProjectTrust(current), getProjectOrigin(current));
+        } else {
+          await ensureProjectTrustSynced(projectId);
+        }
+      } catch (error) {
+        console.warn('[EasyTex] project trust sync skipped for ' + projectId + ':', error);
+      }
     }
   } finally {
     hydrating = false;
@@ -453,6 +507,209 @@ function startSubscriptions(): void {
   }
 }
 
+/* ----------------------------- browser fallback reconciliation ----------------------------- */
+
+function notifyFallbackReconcile(summary: FallbackReconcileSummary): void {
+  const zh = useAppStore.getState().settings.locale === 'zh';
+  const migratedCount = summary.migrated.length;
+  const conflictCount = summary.conflicts.length;
+  const errorCount = summary.errors.length;
+  const conflictPaths = summary.conflicts.map((item) => item.conflictPath).join(', ');
+  const push = useToastStore.getState().push;
+  if (conflictCount > 0) {
+    push({
+      kind: 'warning',
+      title: zh ? '已保留离线编辑冲突副本' : 'Offline edit conflicts preserved',
+      description: zh
+        ? conflictCount + ' 个文件在离线期间同时被本地修改：本地版本保持为最新，浏览器离线版本已另存为 ' + conflictPaths + (migratedCount > 0 ? '；另恢复 ' + migratedCount + ' 个离线编辑。' : '。')
+        : conflictCount + ' file(s) changed both offline and on disk. The disk versions stay canonical and your offline versions were preserved as ' + conflictPaths + (migratedCount > 0 ? '; ' + migratedCount + ' offline edit(s) were restored.' : '.'),
+    });
+  } else if (migratedCount > 0) {
+    push({
+      kind: 'success',
+      title: zh ? '已恢复浏览器回退中的离线编辑' : 'Recovered offline edits from browser fallback',
+      description: zh
+        ? migratedCount + ' 个文件已写回本地项目目录，可继续编译。'
+        : migratedCount + ' file(s) were written back to the local project folder and are ready to compile.',
+    });
+  }
+  if (errorCount > 0) {
+    push({
+      kind: 'error',
+      title: zh ? '部分离线编辑未能恢复' : 'Some offline edits could not be restored',
+      description: zh
+        ? errorCount + ' 个文件仍保留在浏览器存储中，将在下次启动时重试。'
+        : errorCount + ' file(s) remain in browser fallback storage and will be retried on next launch.',
+    });
+  }
+}
+
+async function applyFallbackPlan(fs: ProjectFileSystem, plan: FallbackProjectPlan, summary: FallbackReconcileSummary): Promise<void> {
+  const projectId = plan.projectId;
+  for (const action of plan.actions) {
+    if (action.kind === 'invalid') {
+      // Unusable browser record (unsupported path / missing content): drop the browser
+      // copy so it cannot pin the fallback marker forever; nothing is written to disk.
+      removeFallbackFile(projectId, action.path);
+      summary.invalid.push({ projectId, path: action.path, reason: action.reason });
+      continue;
+    }
+    if (action.kind === 'identical') {
+      if (removeFallbackFile(projectId, action.path)) summary.identical.push({ projectId, path: action.path });
+      else summary.errors.push({ projectId, path: action.path, message: 'Could not clear the browser copy after an identical-content check.' });
+      continue;
+    }
+    if (action.kind === 'keep-disk') {
+      if (removeFallbackFile(projectId, action.path)) summary.keptDisk.push({ projectId, path: action.path, reason: action.reason });
+      else summary.errors.push({ projectId, path: action.path, message: 'Could not clear the auto-seeded browser copy.' });
+      continue;
+    }
+    if (action.kind === 'migrate') {
+      try {
+        await fs.writeFile(projectId, fallbackContentForWrite(action.file, action.path));
+        summary.migrated.push({ projectId, path: action.path, reason: action.reason });
+        if (!removeFallbackFile(projectId, action.path)) {
+          summary.errors.push({ projectId, path: action.path, message: 'Migrated to disk, but the browser copy could not be removed; it may be re-checked on next launch.' });
+        }
+      } catch (error) {
+        summary.errors.push({ projectId, path: action.path, message: 'Could not write the migrated file to disk: ' + errorMessageOf(error) });
+      }
+      continue;
+    }
+    if (action.kind === 'conflict') {
+      try {
+        await fs.writeFile(projectId, fallbackContentForWrite(action.file, action.conflictPath));
+        summary.conflicts.push({ projectId, path: action.path, conflictPath: action.conflictPath, reason: action.reason });
+        if (!removeFallbackFile(projectId, action.path)) {
+          summary.errors.push({ projectId, path: action.path, message: 'Conflict copy saved, but the browser copy could not be removed; it may be duplicated on next launch.' });
+        }
+      } catch (error) {
+        summary.errors.push({ projectId, path: action.path, message: 'Could not preserve the conflict copy: ' + errorMessageOf(error) });
+      }
+    }
+  }
+}
+
+/**
+ * Reconcile browser-fallback copies with the local disk before hydration.
+ * Only runs when the local adapter is active. Disk-missing/identical/disk-untouched
+ * browser copies are migrated (or skipped), while conflicting edits are preserved
+ * as `conflicts/browser-<stamp>/<path>` without overwriting either side. Reconciled
+ * browser copies are removed; the fallback marker is cleared only once no browser
+ * copies remain. Returns null when there is nothing to reconcile.
+ */
+export async function reconcileBrowserFallback(): Promise<FallbackReconcileSummary | null> {
+  const fs = getProjectFileSystem();
+  if (fs.id !== 'local') return null;
+
+  const marker = readFallbackMarker();
+  const fallbackStartedAt = marker?.startedAt ?? null;
+  const sessionId = marker?.sessionId ?? null;
+
+  // Drop empty project keys; only non-empty browser fallback projects need work.
+  const dataProjects = listFallbackData();
+  const withData = new Set(dataProjects.map((item) => item.projectId));
+  for (const id of listFallbackProjects()) {
+    if (!withData.has(id)) clearFallbackProject(id);
+  }
+  if (dataProjects.length === 0) {
+    if (marker) clearFallbackMarker();
+    return null;
+  }
+
+  const now = new Date();
+  const conflictDir = fallbackConflictDir(now, sessionId);
+  const summary = createFallbackReconcileSummary({
+    at: now.toISOString(),
+    conflictDir,
+    fallbackStartedAt,
+    projects: dataProjects.map((item) => item.projectId),
+    totalBrowserFiles: dataProjects.reduce((total, item) => total + item.files.length, 0),
+  });
+
+  for (const project of dataProjects) {
+    const projectId = project.projectId;
+    let diskEntries: ProjectFileEntry[] = [];
+    try {
+      diskEntries = await fs.listFiles(projectId, { includeText: true });
+    } catch (error) {
+      summary.errors.push({ projectId, message: 'Could not list disk files: ' + errorMessageOf(error) });
+      continue;
+    }
+    const diskByLower = new Map<string, ProjectFileEntry>();
+    for (const entry of diskEntries) diskByLower.set(entry.path.toLowerCase(), entry);
+
+    // Read the disk content for every browser path that exists on disk so the pure
+    // planner can tell identical / migrated / conflict cases apart.
+    const diskFiles: DiskFileInput[] = [];
+    for (const browserFile of project.files) {
+      const entry = diskByLower.get(browserFile.path.toLowerCase());
+      if (!entry) continue;
+      const record: DiskFileInput = { path: entry.path, updatedAt: entry.updatedAt };
+      const kind = fileKindFromPath(entry.path);
+      if (isTextKind(kind)) {
+        let text = entry.text;
+        if (typeof text !== 'string') {
+          try {
+            text = await fs.readTextFile(projectId, entry.path);
+          } catch {
+            text = undefined;
+          }
+        }
+        if (typeof text === 'string') record.text = text;
+      } else {
+        try {
+          record.base64 = await blobToBase64(await fs.readAssetBlob(projectId, entry.path));
+        } catch {
+          /* Unreadable disk content is treated as differing (conservative). */
+        }
+      }
+      diskFiles.push(record);
+    }
+
+    const plan = planFallbackReconcile({
+      projectId,
+      browserFiles: project.files.map((file) => ({
+        path: file.path,
+        updatedAt: file.updatedAt,
+        ...(typeof file.text === 'string' ? { text: file.text } : {}),
+        ...(typeof file.base64 === 'string' ? { base64: file.base64 } : {}),
+        autoSeeded: Boolean(file.seeded),
+      })),
+      diskFiles,
+      existingPaths: [...diskEntries.map((entry) => entry.path), ...project.files.map((file) => file.path)],
+      fallbackStartedAt,
+      fallbackSessionId: sessionId,
+      now,
+      conflictDir,
+    });
+    await applyFallbackPlan(fs, plan, summary);
+  }
+
+  // Cleanup pass: clear reconciled browser projects and decide whether the marker can go.
+  const remaining = listFallbackData();
+  const remainingIds = new Set(remaining.map((item) => item.projectId));
+  for (const project of dataProjects) {
+    if (remainingIds.has(project.projectId)) {
+      summary.retainedBrowserProjects.push(project.projectId);
+    } else {
+      summary.clearedBrowserProjects.push(project.projectId);
+      clearFallbackProject(project.projectId);
+    }
+  }
+  for (const id of listFallbackProjects()) {
+    if (!remainingIds.has(id)) clearFallbackProject(id);
+  }
+  if (remaining.length === 0) {
+    clearFallbackMarker();
+    summary.markerCleared = true;
+  }
+
+  const notable = isFallbackReconcileNotable(summary);
+  useRuntimeStore.getState().setFallbackReconcile(notable ? summary : null);
+  if (notable) notifyFallbackReconcile(summary);
+  return summary;
+}
 /**
  * Boot the file system bridge: select adapter, restore environment, hydrate
  * every project, seed assets and start autosave subscriptions.
@@ -464,6 +721,14 @@ export function initializeProjectFiles(): Promise<void> {
     await useRuntimeStore.getState().initialize();
     await initializeProjectFileSystem();
     const fs = getProjectFileSystem();
+    // Reconcile browser-fallback edits with disk BEFORE hydration treats disk as authoritative.
+    if (fs.id === 'local') {
+      try {
+        await reconcileBrowserFallback();
+      } catch (error) {
+        console.warn('[EasyTex] browser fallback reconciliation failed:', error);
+      }
+    }
     await hydrateAllProjects();
     startSubscriptions();
     initialized = true;
@@ -788,6 +1053,21 @@ export async function readProjectText(projectId: string, filePath: string): Prom
 
 
 /**
+ * Mirror the server's POST /import trust policy in the client store: importing
+ * files into an existing project marks it untrusted/imported, then syncs the
+ * server meta (best-effort). Browser fallback has no server meta; the store is
+ * still marked so a later local boot records untrusted/imported.
+ */
+async function markProjectImported(projectId: string): Promise<void> {
+  const store = useProjectStore.getState();
+  const project = store.projects.find((item) => item.id === projectId);
+  if (project && (project.trust !== 'untrusted' || project.origin !== 'imported')) {
+    store.updateProject(projectId, { trust: 'untrusted', origin: 'imported' });
+  }
+  await syncProjectTrust(projectId);
+}
+
+/**
  * Import arbitrary raw files (from file/folder/zip pickers) into an existing
  * project: writes all supported files to the filesystem, upserts Documents for
  * text files and fileAssets for binary files, and updates the main entry when
@@ -803,6 +1083,9 @@ export async function importRawFilesIntoProject(
   const normalized = stripCommonRoot(files, false);
   const payload = rawFilesToImportPayload(normalized);
   const result = await fs.importFiles(projectId, payload);
+  // POST /import marks server meta untrusted/imported; mirror that in the store and sync
+  // the server meta (best-effort) so importing into a trusted project requires re-confirmation.
+  await markProjectImported(projectId);
   const rawTextByPath = new Map<string, string>();
   for (const raw of normalized) {
     const v = validateProjectPath(raw.path);
@@ -1074,6 +1357,9 @@ export async function importProjectFromRawFiles(
     store.addDocument(doc);
   }
   store.setFileAssets(projectId, finalAssets);
+  // Imported projects start untrusted; make sure the server meta records untrusted/imported
+  // even if the server import endpoint predates project metadata (best-effort).
+  await ensureProjectTrustSynced(project.id);
   return { project, documents, assets: finalAssets, skipped };
 }
 
@@ -1129,6 +1415,10 @@ export async function commitNewProject(
   }
   store.setFileAssets(project.id, assets);
   updateDirtyRuntime();
+  // Creating a project writes files through POST /import (server meta untrusted/imported);
+  // push the intended trust (seed/created/template stay trusted) so the new project is not
+  // mistaken for an external import. Best-effort; never blocks project creation.
+  await pushProjectTrustMeta(project.id, trust, origin);
   if (options?.openInEditor !== false) {
     activateProjectInEditor(project.id, docs, mainFile);
   }
@@ -1165,7 +1455,9 @@ export function activateProjectInEditor(projectId: string, documents: Document[]
 export async function importFilesIntoExistingProject(projectId: string, files: RawImportFile[]): Promise<ImportFilesResult> {
   await ensureProjectFilesReady();
   const fs = getProjectFileSystem();
-  return fs.importFiles(projectId, rawFilesToImportPayload(files));
+  const result = await fs.importFiles(projectId, rawFilesToImportPayload(files));
+  await markProjectImported(projectId);
+  return result;
 }
 
 /** Remove a project's local files + build cache (used when deleting/resetting projects). */
@@ -1176,6 +1468,10 @@ export async function purgeProjectFiles(projectId: string): Promise<void> {
   } catch {
     /* ignore */
   }
+  // Deleting a project must also drop any stale browser-fallback copies so a later
+  // local boot cannot resurrect its offline edits.
+  clearFallbackProject(projectId);
+  if (!hasFallbackData()) clearFallbackMarker();
   const docs = useProjectStore.getState().documents.filter((doc) => doc.projectId === projectId);
   for (const doc of docs) {
     lastSynced.delete(doc.id);
@@ -1192,6 +1488,10 @@ export async function purgeProjectFiles(projectId: string): Promise<void> {
 /** Clear filesystem projects + build caches before resetting the demo dataset. */
 export async function resetProjectFilesForDemo(): Promise<void> {
   await ensureProjectFilesReady();
+  // Reset is a clean slate: drop any browser-fallback copies / marker so old offline
+  // edits cannot be reconciled back into the fresh demo projects.
+  clearFallbackData();
+  useRuntimeStore.getState().setFallbackReconcile(null);
   const ids = Array.from(
     new Set([
       ...useProjectStore.getState().projects.map((project) => project.id),
