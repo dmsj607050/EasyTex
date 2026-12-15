@@ -1,0 +1,31 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{graphicx,booktabs,amsmath}
+\usepackage[colorlinks=true]{hyperref}
+\title{Imported Real Compile Test}
+\author{EasyTex Import E2E}
+\date{Imported fixture for V0.2}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+This manuscript was imported from a nested ZIP archive to verify the real project file system and the local LaTeX engine.
+\end{abstract}
+
+\section{Introduction}
+\label{sec:intro}
+Project files keep their original directory structure after import. This paragraph lives in the root main entry.
+
+\input{sections/body}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.62\linewidth]{figures/diagram.pdf}
+\caption{Imported PDF figure asset.}
+\label{fig:diagram}
+\end{figure}
+
+\bibliographystyle{plain}
+\bibliography{references}
+\end{document}

@@ -1,0 +1,30 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{graphicx}
+
+\title{Real Graphics Inclusion}
+\author{Figure Tester}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\section{PNG and PDF figures}
+The first figure is a raster PNG asset included with the includegraphics command:
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.42\linewidth]{figures/figure.png}
+\caption{PNG-FIGURE-CAPTION: a real raster asset generated for the test fixtures.}
+\label{fig:png}
+\end{figure}
+
+The second figure is a vector PDF asset included in the same document:
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.42\linewidth]{figures/figure.pdf}
+\caption{PDF-FIGURE-CAPTION: a real vector PDF asset copied from the project figures.}
+\label{fig:pdf}
+\end{figure}
+
+Both graphics resolve from the project subdirectory without missing-file diagnostics.
+\end{document}

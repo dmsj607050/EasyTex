@@ -1,0 +1,23 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath}
+
+\title{Multi-file Project with SyncTeX}
+\author{Multi File Tester}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\section{Introduction}
+\label{sec:intro}
+MAININTROMARKER: This paragraph lives directly in the main entry file and serves as a SyncTeX forward target. It also references Section~\ref{sec:method}, which is defined in an included file.
+
+\input{sections/method}
+
+\include{sections/results}
+
+\section{Conclusion}
+\label{sec:conclusion}
+MAINCONCLUSIONMARKER: The conclusion is written directly in the main entry file and closes the multi-file document.
+\end{document}

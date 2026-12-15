@@ -1,0 +1,46 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[margin=0.72in]{geometry}
+\usepackage{booktabs}
+
+\title{Two-Column XeLaTeX Layout with a Table}
+\author{Column Tester}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{table}[t]
+\centering
+\caption{A booktabs table placed inside a single column.}
+\label{tab:two-column}
+\begin{tabular}{lcc}
+\toprule
+Method & mIoU & Speed \\
+\midrule
+Baseline & 39.4 & 24.3 \\
+GeoAnchor & 52.3 & 21.8 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Left Column}
+\label{sec:left}
+\textbf{ALPHACOLUMNLEFT} marks text that must be typeset in the first column of a two-column page. XeLaTeX typesets Unicode punctuation such as em dashes---like this one---and symbols such as $\pm$ directly from UTF-8 source. The first column is deliberately filled with several paragraphs so that the next section starts at the top of the second column on page one.
+
+Real two-column articles divide the page into two vertical measures with a gutter in between. Each paragraph is justified within its own column, so line breaks occur much earlier than in a single-column document. This behaviour is visible in the generated PDF geometry and can be checked from the extracted text positions.
+
+A third paragraph adds enough material to guarantee that the following section cannot fit in the first column. It mentions the table in Table~\ref{tab:two-column}, which reports two simulated rows of metrics for the layout fixture. The values are kept short so the table stays inside a single column while the body text continues to flow around the float placement.
+
+A fourth paragraph continues the discussion with additional filler content that describes how floats interact with two-column mode. Single-column floats such as table and figure environments are confined to one column, whereas starred variants span the full page width. That distinction is exercised elsewhere in the integration suite.
+
+A fifth paragraph tops up the first column. Without this text the section heading below might still fit in column one, which would make the layout assertion ambiguous. The extra sentences remove that ambiguity and keep the fixture deterministic across TeX Live releases and small font metric changes.
+
+A sixth paragraph adds a comfortable safety margin before the next heading. It keeps the text flowing inside the left column for a few more lines so that the following section heading and its marker paragraph have no chance of fitting at the bottom of column one. With this margin the right-column heading is expected to start near the top of the second column on page one.
+
+\section{Right Column}
+\label{sec:right}
+\textbf{BETACOLUMNRIGHT} marks text that must be typeset in the second column of the page. Because the preceding paragraphs fill the first column, this section heading and its paragraph begin in the right-hand column at roughly the middle of the page width.
+
+The right column contains a short discussion of the layout evidence. The table in Table~\ref{tab:two-column} uses booktabs rules and sits at the top of the first column, while this paragraph is positioned well to the right of the page centre. That separation is what the integration test checks with real PDF text coordinates extracted from the compiled artifact.
+
+\end{document}

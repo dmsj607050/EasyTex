@@ -1,0 +1,471 @@
+/* ============================================================
+ * EasyTex V0.2 — Compile Problems panel (structured diagnostics)
+ * Scoped under .problems-panel so it can live in the bottom build
+ * dock (CompileLogPanel) without touching editor.css. Uses the
+ * global design tokens for dark/light themes.
+ * ============================================================ */
+
+.problems-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0%;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: var(--font-sans);
+}
+
+/* The global unlayered `button { color: inherit }` reset beats layered
+   Tailwind color utilities; restore the Button primitive color utilities
+   when ProblemsPanel is rendered outside the editor workspace container. */
+.problems-panel button.text-ink { color: var(--ink); }
+.problems-panel button.text-ink-2 { color: var(--ink-2); }
+.problems-panel button.text-muted { color: var(--muted); }
+.problems-panel button.text-accent { color: var(--accent); }
+
+/* ----------------------------- Header ----------------------------- */
+
+.problems-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 5px 10px;
+  flex: none;
+  min-height: 34px;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel-2);
+}
+.problems-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px 8px;
+  min-width: 0;
+}
+.problems-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.problems-title svg {
+  width: 14px;
+  height: 14px;
+  color: var(--accent);
+}
+.problems-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.problems-count .is-error {
+  color: var(--danger);
+  font-weight: 600;
+}
+.problems-count .is-warn {
+  color: var(--warn);
+  font-weight: 600;
+}
+.problems-count-dot {
+  color: var(--faint);
+  user-select: none;
+}
+
+.problems-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px 8px;
+  min-width: 0;
+  margin-left: auto;
+}
+.problems-filters {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+}
+.problems-filter {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  transition: background 110ms ease, color 110ms ease, box-shadow 110ms ease;
+}
+.problems-filter:hover {
+  background: var(--surface);
+  color: var(--ink);
+}
+.problems-filter.is-active {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-sm), inset 0 0 0 1px var(--line-strong);
+}
+.problems-filter:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.problems-filter-count {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--faint);
+}
+.problems-filter.is-active .problems-filter-count {
+  color: var(--accent);
+}
+.problems-filter.is-active.is-errors .problems-filter-count {
+  color: var(--danger);
+}
+.problems-filter.is-active.is-warnings .problems-filter-count {
+  color: var(--warn);
+}
+.problems-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+/* ----------------------------- List & rows ----------------------------- */
+
+.problems-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 3px 5px 6px;
+  overscroll-behavior: contain;
+}
+.problem-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  width: 100%;
+  min-width: 0;
+  flex: none;
+  padding: 4px 6px 5px 7px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 100ms ease, border-color 100ms ease;
+}
+.problem-row:hover {
+  background: var(--surface-2);
+  border-color: var(--line);
+}
+.problem-row:active {
+  background: var(--surface-3);
+}
+.problem-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.problem-row.is-error {
+  box-shadow: inset 2px 0 0 0 color-mix(in srgb, var(--danger) 65%, transparent);
+}
+.problem-row.is-warn {
+  box-shadow: inset 2px 0 0 0 color-mix(in srgb, var(--warn) 55%, transparent);
+}
+.problem-row.is-error:hover {
+  border-color: color-mix(in srgb, var(--danger) 28%, var(--line));
+}
+.problem-row.is-warn:hover {
+  border-color: color-mix(in srgb, var(--warn) 28%, var(--line));
+}
+.problem-sev {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 17px;
+  color: var(--muted);
+}
+.problem-sev svg {
+  width: 14px;
+  height: 14px;
+}
+.problem-row.is-error .problem-sev {
+  color: var(--danger);
+}
+.problem-row.is-warn .problem-sev {
+  color: var(--warn);
+}
+.problem-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.problem-msg {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  font-size: 11.5px;
+  line-height: 1.42;
+  color: var(--ink);
+}
+.problem-row.is-warn .problem-msg {
+  color: var(--ink-2);
+}
+.problem-row:hover .problem-msg {
+  color: var(--ink);
+}
+.problem-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px 5px;
+  min-width: 0;
+}
+.problem-cat-badge {
+  /* Never wrap or shrink category chips (e.g. two-character zh labels such as 字体) to one character per line. */
+  flex: 0 0 auto !important;
+  min-width: max-content;
+  white-space: nowrap !important;
+  gap: 4px !important;
+  height: 17px !important;
+  padding: 0 5px !important;
+  font-size: 9.5px !important;
+  letter-spacing: 0.01em;
+  color: var(--muted) !important;
+  background: var(--surface) !important;
+  border-color: var(--line) !important;
+}
+.problem-cat-badge > span {
+  white-space: nowrap;
+  flex: none;
+}
+.problem-cat-badge svg {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  color: var(--muted);
+}
+.problem-row.is-error .problem-cat-badge svg {
+  color: var(--danger);
+}
+.problem-row.is-warn .problem-cat-badge svg {
+  color: var(--warn);
+}
+.problem-location {
+  gap: 3px !important;
+  height: 17px !important;
+  padding: 0 5px !important;
+  max-width: 100%;
+  white-space: nowrap !important;
+  font-family: var(--font-mono) !important;
+  font-size: 9.5px !important;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+.problem-location svg {
+  width: 10px;
+  height: 10px;
+  flex: none;
+}
+.problem-location-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.problem-unreliable {
+  flex: 0 0 auto !important;
+  white-space: nowrap !important;
+  gap: 3px !important;
+  height: 17px !important;
+  padding: 0 5px !important;
+  font-size: 9.5px !important;
+  font-family: var(--font-mono) !important;
+  border-style: dashed !important;
+  color: var(--muted) !important;
+  background: transparent !important;
+}
+.problem-unreliable svg {
+  width: 10px;
+  height: 10px;
+  flex: none;
+}
+.problem-raw {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px;
+  flex: 1 1 150px;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  line-height: 1.35;
+  color: var(--faint);
+}
+.problem-raw-label {
+  flex: none;
+  font-family: var(--font-sans);
+  font-size: 9.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.problem-raw-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.problem-chevron {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+  color: var(--faint);
+  opacity: 0.7;
+  transition: color 100ms ease, transform 100ms ease, opacity 100ms ease;
+}
+.problem-row:hover .problem-chevron {
+  color: var(--accent);
+  opacity: 1;
+  transform: translateX(1px);
+}
+
+/* ----------------------------- Empty states ----------------------------- */
+
+.problems-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 10px 16px;
+  overflow-y: auto;
+  text-align: left;
+}
+.problems-empty-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--muted);
+}
+.problems-empty-icon svg {
+  width: 16px;
+  height: 16px;
+}
+.problems-empty-icon.is-ok {
+  color: var(--ok);
+  background: var(--ok-soft);
+  border-color: color-mix(in srgb, var(--ok) 26%, transparent);
+}
+.problems-empty-icon.is-compiling svg {
+  color: var(--accent);
+}
+.problems-empty-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  max-width: 420px;
+}
+.problems-empty-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--ink-2);
+}
+.problems-empty-desc {
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.problems-empty .btn-cta {
+  flex: none;
+}
+
+/* ----------------------------- Responsive ----------------------------- */
+
+@container editor (max-width: 960px) {
+  .problems-header {
+    padding: 5px 8px;
+    gap: 4px 6px;
+  }
+  .problems-filter {
+    padding: 0 6px;
+  }
+  .problem-raw {
+    flex-basis: 120px;
+  }
+}
+@container editor (max-width: 720px) {
+  .problems-panel {
+    font-size: 11.5px;
+  }
+  .problems-count {
+    font-size: 10px;
+  }
+  .problems-filter {
+    padding: 0 5px;
+    font-size: 10px;
+  }
+  .problems-toolbar {
+    gap: 3px 6px;
+  }
+  .problems-actions {
+    gap: 2px;
+  }
+  .problem-row {
+    gap: 6px;
+    padding: 4px 5px 4px 6px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .problems-filter,
+  .problem-row,
+  .problem-chevron {
+    transition: none;
+  }
+}

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" content="#0b0e13" />
+    <meta name="description" content="EasyTex — Write like Word. Typeset like LaTeX. Research with AI. AI 原生科研 IDE 原型。" />
+    <title>EasyTex — AI-Native Research IDE</title>
+    <script>
+      (function () {
+        try {
+          var raw = localStorage.getItem('eastex.app.v1');
+          var parsed = raw ? JSON.parse(raw) : null;
+          var theme = parsed && parsed.state && parsed.state.settings && parsed.state.settings.theme;
+          var locale = parsed && parsed.state && parsed.state.settings && parsed.state.settings.locale;
+          document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
+          document.documentElement.lang = locale === 'en' ? 'en' : 'zh-CN';
+        } catch (e) {
+          document.documentElement.dataset.theme = 'dark';
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,33 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb}
+
+\title{Real Mathematics with LuaLaTeX}
+\author{Emmy Noether}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\section{Gaussian integral}
+The Gaussian integral is a classic closed-form result:
+\begin{equation}
+\label{eq:gaussian}
+\int_{-\infty}^{\infty} e^{-x^2}\,dx = \sqrt{\pi}.
+\end{equation}
+
+\section{Maxwell equations}
+The macroscopic Maxwell equations in vacuum read
+\begin{align}
+\nabla \cdot \mathbf{E} &= \frac{\rho}{\varepsilon_0}, \label{eq:gauss}\\
+\nabla \times \mathbf{B} &= \mu_0 \mathbf{J} + \mu_0 \varepsilon_0 \frac{\partial \mathbf{E}}{\partial t}. \label{eq:ampere}
+\end{align}
+Euler's identity $e^{i\pi} + 1 = 0$ appears inline, and the quadratic solution is displayed below.
+\begin{equation}
+\label{eq:quadratic}
+x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}.
+\end{equation}
+
+\section{Conclusion}
+MATH-LUATEX-MARKER: LuaLaTeX compiled the equations with real OpenType math typesetting and no errors.
+\end{document}

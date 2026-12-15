@@ -1,0 +1,213 @@
+/* ============================================================
+   Review & Revision Center — module-scoped layout helpers
+   Container queries keep the master-detail split responsive to
+   the actual centre workspace width (sidebars may be open).
+   ============================================================ */
+
+.rv-page {
+  container-type: inline-size;
+}
+
+.rv-sub-grid {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+}
+@container (min-width: 520px) {
+  .rv-sub-grid {
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  }
+}
+
+.rv-stats {
+  display: grid;
+  gap: 10px 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@container (min-width: 560px) {
+  .rv-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.rv-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px 12px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+@container (min-width: 700px) {
+  .rv-timeline {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+.rv-master-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+.rv-list-col {
+  min-width: 0;
+  align-self: stretch;
+}
+.rv-list {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  overflow-y: auto;
+  max-height: 330px;
+}
+@container (min-width: 700px) {
+  .rv-master-detail {
+    grid-template-columns: 288px minmax(0, 1fr);
+  }
+  .rv-list {
+    position: sticky;
+    top: 8px;
+    max-height: calc(100vh - 120px);
+  }
+}
+
+.rv-ac-grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+}
+@container (min-width: 680px) {
+  .rv-ac-grid {
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  }
+}
+
+.rv-rebuttal-layout {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+.rv-ref-list {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+}
+@container (min-width: 700px) {
+  .rv-rebuttal-layout {
+    grid-template-columns: minmax(0, 1fr) 216px;
+  }
+  .rv-rebuttal-side {
+    position: sticky;
+    top: 8px;
+  }
+  .rv-ref-list {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Editorial paper sheet for the rebuttal draft.
+   The unlayered global textarea rule sets color: inherit, so the paper ink
+   must be applied from unlayered CSS here rather than a layered utility. */
+.rv-paper textarea {
+  color: var(--paper-ink);
+  caret-color: var(--paper-accent);
+}
+.rv-paper textarea:focus {
+  outline: none;
+}
+.rv-paper textarea::placeholder {
+  color: var(--paper-muted);
+  opacity: 0.72;
+}
+.rv-paper textarea::selection {
+  background: rgba(37, 99, 217, 0.2);
+  color: var(--paper-ink);
+}
+
+/* Revision-log timeline (newest first) */
+.rv-rev-timeline,
+.rv-history {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.rv-rev-timeline > li {
+  position: relative;
+  padding-left: 20px;
+  padding-bottom: 16px;
+}
+.rv-rev-timeline > li:last-child {
+  padding-bottom: 0;
+}
+.rv-rev-timeline > li::before {
+  content: '';
+  position: absolute;
+  left: 5px;
+  top: 8px;
+  bottom: -8px;
+  width: 1px;
+  background: var(--line);
+}
+.rv-rev-timeline > li:last-child::before {
+  display: none;
+}
+.rv-rev-timeline > li::after {
+  content: '';
+  position: absolute;
+  left: 1px;
+  top: 5px;
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  border: 2px solid var(--accent);
+  background: var(--surface);
+  box-sizing: border-box;
+}
+.rv-rev-timeline > li:first-child::after {
+  background: var(--accent);
+}
+
+/* Read-only submission history */
+.rv-history > li {
+  position: relative;
+  padding-left: 20px;
+  padding-bottom: 12px;
+}
+.rv-history > li:last-child {
+  padding-bottom: 0;
+}
+.rv-history > li::before {
+  content: '';
+  position: absolute;
+  left: 5px;
+  top: 8px;
+  bottom: -8px;
+  width: 1px;
+  background: var(--line);
+}
+.rv-history > li:last-child::before {
+  display: none;
+}
+.rv-history > li::after {
+  content: '';
+  position: absolute;
+  left: 1px;
+  top: 5px;
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  border: 2px solid var(--line-strong);
+  background: var(--surface);
+  box-sizing: border-box;
+}
+.rv-history > li.is-done::after {
+  border-color: var(--ok);
+  background: var(--ok);
+}
+.rv-history > li.is-current::after {
+  border-color: var(--accent);
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}

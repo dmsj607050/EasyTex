@@ -1,0 +1,18 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\title{Sketch2Mesh: Controllable Single-View Mesh Reconstruction with Stroke-Level Priors}
+\author{Yiming Zhao \quad Lin Chen \quad Wei Zhang}
+\date{Working draft — target venue: SIGGRAPH 2027 (simulated)}
+\begin{document}
+\maketitle
+\begin{abstract}
+We study single-view mesh reconstruction from sparse freehand sketches. Unlike silhouette-based methods, Sketch2Mesh treats strokes as local geometric constraints and couples them with a coarse-to-fine implicit surface decoder. This secondary demo project shows a submission-stage workspace in EasyTex.
+\end{abstract}
+\section{Introduction}
+Sketch-based modeling remains difficult because strokes are ambiguous and lack depth. We leverage stroke-level priors learned from paired sketch-mesh data and introduce an interactive refinement stage.
+\section{Method}
+A stroke encoder produces per-stroke embeddings that condition a triplane representation. A differentiable rasterizer provides silhouette supervision, while a curvature regularizer prevents spurious folds.
+\section{Results}
+Preliminary results suggest improved controllability over image-only reconstruction baselines. Quantitative comparisons are placeholders in this prototype.
+\end{document}

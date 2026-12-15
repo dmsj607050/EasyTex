@@ -1,0 +1,16 @@
+\begin{table*}[t]
+\centering
+\caption{Zero-shot semantic segmentation on remote sensing benchmarks. Best results are shown in \textbf{bold}; second-best are \underline{underlined}. All numbers are simulated demo data.}
+\label{tab:main-results}
+\begin{tabular}{lcccc}
+\toprule
+Method & mIoU (\%) $\uparrow$ & OA (\%) $\uparrow$ & Params (M) $\downarrow$ & FPS $\uparrow$ \\
+\midrule
+MaskCLIP (ViT-B/16) & 39.4 & 75.1 & 86.2 & 24.3 \\
+SCLIP (ViT-B/16) & 42.8 & 77.6 & 86.2 & 23.9 \\
+CLIPSeg (ViT-B/16) & 36.2 & 72.4 & 62.1 & 28.4 \\
+GeoAnchor (ViT-B/16) & 48.6 & 81.2 & 92.4 & 21.8 \\
+GeoAnchor (ViT-L/14) & 52.3 & 83.7 & 308.1 & 9.6 \\
+\bottomrule
+\end{tabular}
+\end{table*}

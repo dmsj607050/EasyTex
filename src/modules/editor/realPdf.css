@@ -1,0 +1,881 @@
+/* ============================================================
+ * EasyTex Editor — Real PDF preview (PDF.js canvas + text layer)
+ * Scoped under .rp-*; paper surfaces are fixed light in both
+ * themes, chrome uses the app design tokens.
+ * ============================================================ */
+
+.rp-root {
+  container-type: inline-size;
+  container-name: rp;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* ----------------------------- Toolbar ----------------------------- */
+
+.rp-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  flex: none;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+  user-select: none;
+  -webkit-user-select: none;
+}
+.rp-toolbar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+}
+.rp-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin-right: auto;
+}
+.rp-real-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 18px;
+  padding: 0 6px;
+  border: 1px solid var(--accent-line);
+  border-radius: 4px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-family: var(--font-sans);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  flex: none;
+}
+.rp-real-badge svg {
+  width: 11px;
+  height: 11px;
+  flex: none;
+}
+.rp-job {
+  min-width: 0;
+  max-width: 138px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+.rp-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 5px;
+  margin-left: auto;
+  min-width: 0;
+}
+.rp-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  flex: none;
+  padding: 1px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+}
+.rp-group-actions {
+  gap: 0;
+}
+
+.rp-iconbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+  transition: background 100ms ease, color 100ms ease;
+}
+.rp-iconbtn svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.rp-iconbtn:hover:not(:disabled) {
+  background: var(--surface-3);
+  color: var(--ink);
+}
+.rp-iconbtn:disabled {
+  opacity: 0.36;
+  cursor: not-allowed;
+}
+.rp-iconbtn.is-active,
+.rp-iconbtn[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.rp-iconbtn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+}
+.rp-iconbtn-xs {
+  width: 22px;
+  height: 22px;
+}
+.rp-iconbtn-xs svg {
+  width: 13px;
+  height: 13px;
+}
+
+.rp-page-indicator {
+  min-width: 54px;
+  padding: 0 2px;
+  text-align: center;
+  font-size: 10.5px;
+  line-height: 24px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.rp-zoom-value {
+  min-width: 42px;
+  height: 24px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background 100ms ease, color 100ms ease;
+}
+.rp-zoom-value:hover:not(:disabled) {
+  background: var(--surface-3);
+  color: var(--ink);
+}
+.rp-zoom-value:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.rp-zoom-value:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+}
+.rp-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  flex: none;
+  height: 24px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 100ms ease, color 100ms ease, box-shadow 100ms ease;
+}
+.rp-chip svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+}
+.rp-chip:hover:not(:disabled) {
+  background: var(--surface-3);
+  color: var(--ink);
+}
+.rp-chip:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+.rp-chip[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent-line);
+}
+.rp-chip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+}
+
+/* ----------------------------- Search row ----------------------------- */
+
+.rp-search-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.rp-search-box {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex: 1 1 190px;
+  min-width: 0;
+  height: 26px;
+  padding: 0 3px 0 7px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--muted);
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+.rp-search-box:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+.rp-search-icon {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  color: var(--faint);
+}
+.rp-search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+.rp-search-input::placeholder {
+  color: var(--faint);
+}
+.rp-search-input:focus,
+.rp-search-input:focus-visible {
+  outline: none;
+}
+.rp-search-count {
+  flex: none;
+  min-width: 42px;
+  padding: 0 2px;
+  text-align: center;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.rp-search-count.is-no-match {
+  color: var(--danger);
+}
+.rp-search-sep {
+  width: 1px;
+  height: 14px;
+  flex: none;
+  margin: 0 1px;
+  background: var(--line);
+}
+
+/* ----------------------------- Stale banner ----------------------------- */
+
+.rp-stale {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  flex: none;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-size: 11px;
+  line-height: 1.45;
+}
+.rp-stale svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  margin-top: 1px;
+}
+
+/* ----------------------------- Body / states ----------------------------- */
+
+.rp-body {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  background: var(--canvas);
+}
+.rp-state {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  padding: 22px 16px;
+  overflow: auto;
+}
+.rp-state-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  max-width: 420px;
+  padding: 22px 22px 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  text-align: center;
+}
+.rp-state-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface-2);
+  color: var(--muted);
+}
+.rp-state-icon svg {
+  width: 18px;
+  height: 18px;
+}
+.rp-state-icon.is-danger {
+  border-color: transparent;
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.rp-state-icon.is-warn {
+  border-color: transparent;
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.rp-state-title {
+  margin: 2px 0 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--ink);
+}
+.rp-state-desc {
+  margin: 0;
+  max-width: 340px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.rp-error-detail {
+  width: 100%;
+  max-height: 112px;
+  margin: 3px 0 2px;
+  padding: 7px 9px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--canvas);
+  color: var(--ink-2);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 1.55;
+  text-align: left;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.rp-state-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 5px;
+}
+.rp-primary-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 100ms ease, opacity 100ms ease;
+}
+.rp-primary-btn svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+}
+.rp-primary-btn:hover:not(:disabled) {
+  background: var(--accent-strong);
+}
+.rp-primary-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.rp-primary-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ----------------------------- Scroller / pages ----------------------------- */
+
+.rp-scroll {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+  background-color: var(--canvas);
+  background-image: radial-gradient(var(--grid-dot) 1px, transparent 1px);
+  background-size: 16px 16px;
+  outline: none;
+}
+.rp-scroll:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.rp-pages {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  width: max-content;
+  min-width: 100%;
+  padding: 14px 14px 26px;
+  box-sizing: border-box;
+}
+.rp-pages.is-sync-mode .rp-page {
+  cursor: crosshair;
+}
+
+.rp-page {
+  position: relative;
+  flex: none;
+  overflow: hidden;
+  border-radius: 2px;
+  background: #ffffff;
+  box-shadow: 0 12px 38px rgba(0, 0, 0, 0.42), 0 0 0 1px rgba(0, 0, 0, 0.1);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+[data-theme="light"] .rp-page {
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.16), 0 0 0 1px rgba(15, 23, 42, 0.08);
+}
+.rp-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: #ffffff;
+}
+.rp-page-placeholder {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 12px;
+  background: #ffffff;
+  color: #7b828d;
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  line-height: 1.45;
+  text-align: center;
+  pointer-events: none;
+}
+.rp-page-placeholder svg {
+  width: 15px;
+  height: 15px;
+}
+.rp-page-placeholder.is-error {
+  color: #b42318;
+}
+.rp-placeholder-retry {
+  pointer-events: auto;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid rgba(180, 35, 24, 0.32);
+  border-radius: 4px;
+  background: #fff5f4;
+  color: #b42318;
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  cursor: pointer;
+}
+.rp-placeholder-retry:hover {
+  background: #ffe9e6;
+}
+.rp-placeholder-retry:focus-visible {
+  outline: 2px solid #b42318;
+  outline-offset: 1px;
+}
+.rp-spin {
+  animation: rp-spin 0.9s linear infinite;
+}
+.rp-placeholder-spin {
+  color: var(--accent);
+}
+
+/* ----------------------------- Search highlights ----------------------------- */
+
+.rp-highlights {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  pointer-events: none;
+}
+.rp-search-hl {
+  position: absolute;
+  display: block;
+  border-radius: 2px;
+  background: rgba(255, 205, 56, 0.46);
+  box-shadow: 0 0 0 1px rgba(202, 138, 4, 0.26);
+  pointer-events: none;
+}
+.rp-search-hl.is-active {
+  background: rgba(255, 143, 31, 0.58);
+  box-shadow: 0 0 0 1.5px rgba(234, 88, 12, 0.78);
+}
+
+/* ----------------------------- SyncTeX highlight ----------------------------- */
+
+.rp-sync-highlight {
+  position: absolute;
+  z-index: 4;
+  border: 1.5px solid #2f6fed;
+  border-radius: 3px;
+  background: rgba(47, 111, 237, 0.14);
+  box-shadow: 0 0 0 3px rgba(47, 111, 237, 0.16);
+  pointer-events: none;
+  animation: rp-sync-pulse 1.4s ease-out 2;
+}
+
+/* ----------------------------- PDF.js text layer -----------------------------
+ * Adapted from pdfjs-dist/web/pdf_viewer.css (Apache-2.0) and scoped to
+ * .rp-text-layer. Geometry variables are provided by .rp-page
+ * (--total-scale-factor, --scale-round-x/y) and by TextLayer
+ * (--min-font-size, --font-height, --scale-x, --rotate).
+ * -------------------------------------------------------------------------- */
+
+.rp-text-layer {
+  color-scheme: only light;
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  overflow: clip;
+  opacity: 1;
+  line-height: 1;
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-align: initial;
+  -webkit-text-size-adjust: none;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  caret-color: CanvasText;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+  --scale-x: 1;
+  --rotate: 0deg;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.rp-text-layer :is(span, br) {
+  position: absolute;
+  color: transparent;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.rp-text-layer > :not(.markedContent),
+.rp-text-layer .markedContent span:not(.markedContent) {
+  z-index: 1;
+  --font-height: 0;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  --scale-x: 1;
+  --rotate: 0deg;
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+.rp-text-layer .markedContent {
+  display: contents;
+}
+.rp-text-layer span[role="img"] {
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: default;
+}
+.rp-text-layer ::selection {
+  background: rgba(37, 99, 217, 0.3);
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  text-shadow: none;
+}
+.rp-text-layer::-moz-selection {
+  background: rgba(37, 99, 217, 0.3);
+  color: transparent;
+}
+.rp-text-layer .endOfContent {
+  display: block;
+  position: absolute;
+  inset: 100% 0 0;
+  z-index: 0;
+  cursor: default;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.rp-text-layer.selecting .endOfContent {
+  top: 0;
+}
+
+/* ----------------------------- Loading skeleton ----------------------------- */
+
+.rp-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 18px 16px 32px;
+  box-sizing: border-box;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.rp-loading-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  line-height: 1.4;
+}
+.rp-loading-status svg {
+  width: 14px;
+  height: 14px;
+  color: var(--accent);
+}
+.rp-loading-hint {
+  margin-top: -6px;
+  color: var(--faint);
+  font-size: 10.5px;
+}
+.rp-skeleton-pages {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  width: 100%;
+}
+.rp-skeleton-page {
+  position: relative;
+  width: min(100%, 640px);
+  aspect-ratio: 595.28 / 841.89;
+  overflow: hidden;
+  border-radius: 2px;
+  background: #ffffff;
+  box-shadow: 0 12px 38px rgba(0, 0, 0, 0.42), 0 0 0 1px rgba(0, 0, 0, 0.1);
+}
+[data-theme="light"] .rp-skeleton-page {
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.16), 0 0 0 1px rgba(15, 23, 42, 0.08);
+}
+.rp-skeleton-page::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 20%, rgba(15, 23, 42, 0.055) 42%, transparent 64%);
+  background-size: 220% 100%;
+  animation: rp-shimmer 1.5s ease-in-out infinite;
+}
+
+/* ----------------------------- Refresh pill ----------------------------- */
+
+.rp-refreshing {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+  color: var(--ink-2);
+  font-size: 11px;
+  line-height: 1;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.rp-refreshing svg {
+  width: 13px;
+  height: 13px;
+  color: var(--accent);
+}
+
+/* ----------------------------- Status bar ----------------------------- */
+
+.rp-statusbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex: none;
+  height: 24px;
+  padding: 0 10px;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.rp-sync-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.rp-sync-hint svg {
+  width: 11px;
+  height: 11px;
+  flex: none;
+}
+.rp-sync-hint.is-on {
+  color: var(--accent);
+}
+.rp-sync-hint.is-busy {
+  color: var(--accent);
+}
+.rp-status-meta {
+  flex: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ----------------------------- Animations ----------------------------- */
+
+@keyframes rp-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes rp-shimmer {
+  0% {
+    background-position: 140% 0;
+  }
+  100% {
+    background-position: -80% 0;
+  }
+}
+@keyframes rp-sync-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(47, 111, 237, 0.42);
+  }
+  100% {
+    box-shadow: 0 0 0 9px rgba(47, 111, 237, 0);
+  }
+}
+
+/* ----------------------------- Responsive (container) ----------------------------- */
+
+@container rp (max-width: 620px) {
+  .rp-toolbar {
+    padding: 5px 8px;
+    gap: 4px;
+  }
+  .rp-toolbar-row {
+    gap: 3px 6px;
+  }
+  .rp-job {
+    max-width: 92px;
+    font-size: 9.5px;
+  }
+  .rp-btn-label {
+    display: none;
+  }
+  .rp-chip {
+    padding: 0 5px;
+  }
+  .rp-search-count {
+    min-width: 34px;
+  }
+  .rp-status-meta {
+    display: none;
+  }
+}
+@container rp (max-width: 420px) {
+  .rp-toolbar {
+    padding: 4px 6px;
+  }
+  .rp-job {
+    display: none;
+  }
+  .rp-page-indicator {
+    min-width: 46px;
+    font-size: 10px;
+  }
+  .rp-search-box {
+    flex-basis: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rp-root *,
+  .rp-root *::before,
+  .rp-root *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}

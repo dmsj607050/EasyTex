@@ -1,0 +1,23 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[margin=0.72in]{geometry}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb}
+
+\title{Smart Table Integration Fixture}
+\author{Table Tester}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\section{Evaluation}
+The paragraph before the marker describes a two-column evaluation protocol. The generated table is inserted between the EasyTex markers so that the source remains stable across repeated insertions. This opening paragraph fills part of the first column and keeps the float placement deterministic on page one.
+
+Additional setup text explains that the table reports simulated benchmark numbers. Best values are shown in bold and second-best values are underlined by the table generator, exactly as in the paper draft. The caption is intentionally long so that it wraps differently depending on whether the float spans a single column or the full page width.
+
+% >>> EasyTex table:main-results
+% <<< EasyTex table:main-results
+
+\section{Discussion}
+The paragraph after the marker explains that repeated replacement keeps exactly one table environment and one caption in the source. It also states that both single-column and full-width placements compile cleanly with the real engine.
+\end{document}

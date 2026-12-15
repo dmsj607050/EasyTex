@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 480" width="760" height="480" role="img" aria-labelledby="paretoTitle paretoDesc">
+  <title id="paretoTitle">Accuracy–efficiency trade-off</title>
+  <desc id="paretoDesc">Scatter plot of zero-shot mIoU versus inference FPS. GeoAnchor ViT-B/16 reaches 48.6 mIoU at 21.8 FPS, and GeoAnchor ViT-L/14 reaches 52.3 mIoU at 9.6 FPS, outperforming SCLIP, MaskCLIP and CLIPSeg. Simulated demo data.</desc>
+  <defs>
+    <style>
+      .sans { font-family: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif; }
+      .serif { font-family: Georgia, 'Times New Roman', serif; }
+    </style>
+  </defs>
+  <rect x="0" y="0" width="760" height="480" fill="#fbfaf6"/>
+
+  <!-- header -->
+  <rect x="48" y="27" width="8" height="13" rx="2" fill="#2f5fa8"/>
+  <text x="64" y="41" class="serif" font-size="17" font-weight="700" fill="#1c2026">Accuracy–efficiency trade-off</text>
+  <text x="64" y="60" class="sans" font-size="10.5" fill="#5f6672">Zero-shot mIoU vs. inference throughput on LoveDA → DeepGlobe (simulated demo data)</text>
+  <rect x="626" y="26" width="86" height="20" rx="10" fill="#eef3fb" stroke="#b9cbe8" stroke-width="1"/>
+  <text x="669" y="39.5" class="sans" font-size="8.4" font-weight="700" fill="#2f5fa8" text-anchor="middle">GeoAnchor (ours)</text>
+
+  <!-- legend -->
+  <g>
+    <circle cx="71" cy="86" r="5" fill="#2f5fa8"/>
+    <circle cx="71" cy="86" r="7.6" fill="none" stroke="#2f5fa8" stroke-width="1" opacity="0.35"/>
+    <text x="84" y="90" class="sans" font-size="10" font-weight="700" fill="#1c3f7a">GeoAnchor (ours)</text>
+    <circle cx="204" cy="86" r="4.5" fill="#8794a7"/>
+    <text x="214" y="90" class="sans" font-size="10" fill="#3f4652">SCLIP</text>
+    <circle cx="268" cy="86" r="4.5" fill="#c98b4a"/>
+    <text x="278" y="90" class="sans" font-size="10" fill="#3f4652">MaskCLIP</text>
+    <circle cx="352" cy="86" r="4.5" fill="#5aa99a"/>
+    <text x="362" y="90" class="sans" font-size="10" fill="#3f4652">CLIPSeg</text>
+    <text x="712" y="90" class="sans" font-size="8.8" fill="#6a707b" text-anchor="end">↑ mIoU better · → FPS faster</text>
+  </g>
+
+  <!-- grid -->
+  <g stroke="#ece7da" stroke-width="1">
+    <line x1="72" y1="350.4" x2="712" y2="350.4"/>
+    <line x1="72" y1="290.8" x2="712" y2="290.8"/>
+    <line x1="72" y1="231.2" x2="712" y2="231.2"/>
+    <line x1="72" y1="171.6" x2="712" y2="171.6"/>
+    <line x1="72" y1="112" x2="712" y2="112"/>
+  </g>
+  <g stroke="#f2eee4" stroke-width="1">
+    <line x1="178.7" y1="112" x2="178.7" y2="410"/>
+    <line x1="285.3" y1="112" x2="285.3" y2="410"/>
+    <line x1="392" y1="112" x2="392" y2="410"/>
+    <line x1="498.7" y1="112" x2="498.7" y2="410"/>
+    <line x1="605.3" y1="112" x2="605.3" y2="410"/>
+  </g>
+
+  <!-- axes -->
+  <g stroke="#b3ab98" stroke-width="1.2">
+    <line x1="72" y1="112" x2="72" y2="410"/>
+    <line x1="72" y1="410" x2="712" y2="410"/>
+  </g>
+  <g stroke="#b3ab98" stroke-width="1.1">
+    <line x1="66" y1="112" x2="72" y2="112"/><line x1="66" y1="171.6" x2="72" y2="171.6"/><line x1="66" y1="231.2" x2="72" y2="231.2"/><line x1="66" y1="290.8" x2="72" y2="290.8"/><line x1="66" y1="350.4" x2="72" y2="350.4"/><line x1="66" y1="410" x2="72" y2="410"/>
+    <line x1="72" y1="410" x2="72" y2="416"/><line x1="178.7" y1="410" x2="178.7" y2="416"/><line x1="285.3" y1="410" x2="285.3" y2="416"/><line x1="392" y1="410" x2="392" y2="416"/><line x1="498.7" y1="410" x2="498.7" y2="416"/><line x1="605.3" y1="410" x2="605.3" y2="416"/><line x1="712" y1="410" x2="712" y2="416"/>
+  </g>
+  <!-- tick labels -->
+  <g class="sans" font-size="9.8" fill="#4d5561">
+    <text x="62" y="115.5" text-anchor="end">54</text>
+    <text x="62" y="175.1" text-anchor="end">50</text>
+    <text x="62" y="234.7" text-anchor="end">46</text>
+    <text x="62" y="294.3" text-anchor="end">42</text>
+    <text x="62" y="353.9" text-anchor="end">38</text>
+    <text x="62" y="413.5" text-anchor="end">34</text>
+    <text x="72" y="428" text-anchor="middle">6</text>
+    <text x="178.7" y="428" text-anchor="middle">10</text>
+    <text x="285.3" y="428" text-anchor="middle">14</text>
+    <text x="392" y="428" text-anchor="middle">18</text>
+    <text x="498.7" y="428" text-anchor="middle">22</text>
+    <text x="605.3" y="428" text-anchor="middle">26</text>
+    <text x="712" y="428" text-anchor="middle">30</text>
+  </g>
+  <!-- axis titles -->
+  <text x="392" y="449" class="sans" font-size="10.8" fill="#3f4652" text-anchor="middle">Inference throughput (FPS)</text>
+  <text x="27" y="261" class="sans" font-size="10.8" fill="#3f4652" text-anchor="middle" transform="rotate(-90 27 261)">Zero-shot mIoU (%)</text>
+
+  <!-- Pareto frontier -->
+  <line x1="168" y1="137.3" x2="493.3" y2="192.5" stroke="#2f5fa8" stroke-width="1.3" stroke-dasharray="5 4" opacity="0.6"/>
+  <text x="408" y="167" class="sans" font-size="8.6" font-weight="600" fill="#2f5fa8" text-anchor="middle" transform="rotate(9.6 408 167)">GeoAnchor Pareto frontier</text>
+
+  <!-- points -->
+  <!-- CLIPSeg -->
+  <circle cx="669.3" cy="377.2" r="6.2" fill="#5aa99a" stroke="#fbfaf6" stroke-width="1.6"/>
+  <text x="656" y="389" class="sans" font-size="10" font-weight="700" fill="#1c2026" text-anchor="end">CLIPSeg</text>
+  <text x="656" y="401.5" class="sans" font-size="8.6" fill="#5f6672" text-anchor="end">36.2 mIoU · 28.4 FPS</text>
+  <!-- MaskCLIP -->
+  <circle cx="560" cy="329.5" r="6.2" fill="#c98b4a" stroke="#fbfaf6" stroke-width="1.6"/>
+  <text x="575" y="346" class="sans" font-size="10" font-weight="700" fill="#1c2026">MaskCLIP</text>
+  <text x="575" y="358.5" class="sans" font-size="8.6" fill="#5f6672">39.4 mIoU · 24.3 FPS</text>
+  <!-- SCLIP -->
+  <circle cx="549.3" cy="278.9" r="6.2" fill="#8794a7" stroke="#fbfaf6" stroke-width="1.6"/>
+  <text x="534" y="276" class="sans" font-size="10" font-weight="700" fill="#1c2026" text-anchor="end">SCLIP</text>
+  <text x="534" y="288.5" class="sans" font-size="8.6" fill="#5f6672" text-anchor="end">42.8 mIoU · 23.9 FPS</text>
+
+  <!-- GeoAnchor ViT-L/14 -->
+  <circle cx="168" cy="137.3" r="18" fill="#2f5fa8" opacity="0.07"/>
+  <circle cx="168" cy="137.3" r="12.6" fill="none" stroke="#2f5fa8" stroke-width="1.1" opacity="0.4"/>
+  <circle cx="168" cy="137.3" r="8" fill="#2f5fa8" stroke="#fbfaf6" stroke-width="2"/>
+  <text x="186" y="139" class="sans" font-size="10.5" font-weight="700" fill="#1c3f7a">GeoAnchor · ViT-L/14</text>
+  <text x="186" y="153.5" class="sans" font-size="8.8" fill="#3f4652">52.3 mIoU @ 9.6 FPS</text>
+
+  <!-- GeoAnchor ViT-B/16 -->
+  <circle cx="493.3" cy="192.5" r="18" fill="#2f5fa8" opacity="0.07"/>
+  <circle cx="493.3" cy="192.5" r="12.6" fill="none" stroke="#2f5fa8" stroke-width="1.1" opacity="0.4"/>
+  <circle cx="493.3" cy="192.5" r="8" fill="#2f5fa8" stroke="#fbfaf6" stroke-width="2"/>
+  <text x="510" y="170" class="sans" font-size="10.5" font-weight="700" fill="#1c3f7a">GeoAnchor · ViT-B/16</text>
+  <text x="510" y="184.5" class="sans" font-size="8.8" fill="#3f4652">48.6 mIoU @ 21.8 FPS</text>
+
+  <!-- footer -->
+  <text x="64" y="469" class="sans" font-size="9.2" fill="#5f6672">GeoAnchor (ViT-B/16): 48.6 mIoU at 21.8 FPS — +5.8 mIoU over SCLIP at similar throughput.</text>
+  <text x="712" y="469" class="sans" font-size="8.4" fill="#8a8f98" text-anchor="end">Demo data</text>
+</svg>

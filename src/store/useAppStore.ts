@@ -1,0 +1,341 @@
+import { create } from 'zustand';
+import { persist, createJSONStorage } from 'zustand/middleware';
+import type {
+  AppSettings,
+  EditorUiState,
+  Locale,
+  ModuleId,
+  ShortcutAction,
+  Theme,
+  WorkspaceTab,
+} from '@/types';
+
+export type DialogType =
+  | 'new-project'
+  | 'import-latex'
+  | 'templates'
+  | 'shortcuts'
+  | 'about'
+  | null;
+
+export interface AppLayout {
+  sidebarWidth: number;
+  sidebarCollapsed: boolean;
+  aiWidth: number;
+  aiOpen: boolean;
+}
+
+export const DEFAULT_SHORTCUTS: Record<ShortcutAction, string> = {
+  commandPalette: 'Ctrl+K',
+  save: 'Ctrl+S',
+  toggleSidebar: 'Ctrl+B',
+  toggleAi: 'Ctrl+J',
+  compile: 'Ctrl+Enter',
+  find: 'Ctrl+F',
+  toggleTheme: 'Ctrl+Shift+L',
+  formula: 'Ctrl+Shift+M',
+};
+
+export const DEFAULT_SETTINGS: AppSettings = {
+  theme: 'dark',
+  locale: 'zh',
+  editor: {
+    fontSize: 13,
+    fontFamily: "'Geist Mono Variable', 'Cascadia Code', Consolas, monospace",
+    tabSize: 2,
+    wordWrap: true,
+    lineNumbers: true,
+    minimap: false,
+    autoSave: true,
+    autoSaveDelay: 800,
+    highlightActiveLine: true,
+  },
+  latex: {
+    engine: 'xelatex',
+    bibliography: 'auto',
+    synctex: true,
+    shellEscape: false,
+    outputDir: 'build',
+    installStatus: 'demo',
+    texliveVersion: 'Not detected yet',
+    autoCompile: false,
+    autoCompileDelay: 1500,
+    timeoutSec: 60,
+  },
+  ai: {
+    provider: 'eastex-demo',
+    model: 'eastex-research-demo',
+    apiKey: '',
+    endpoint: '',
+    temperature: 0.4,
+    contextScope: 'project',
+    stream: true,
+  },
+  literature: {
+    sources: { crossref: true, arxiv: true, semanticScholar: true, localPdf: true },
+    autoFetchMetadata: true,
+    defaultCitationStyle: 'ieee',
+    pdfStorage: 'local://papers',
+  },
+  storage: {
+    location: 'local',
+    path: './EasyTex/projects',
+    autoBackup: true,
+    backupInterval: 'daily',
+    lastBackupAt: '2026-12-14T21:00:00+08:00',
+  },
+  shortcuts: { ...DEFAULT_SHORTCUTS },
+  shortcutsEnabled: true,
+  reduceMotion: false,
+  compactMode: false,
+};
+
+export type DeepPartial<T> = {
+  [K in keyof T]?: T[K] extends object ? DeepPartial<T[K]> : T[K];
+};
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+export function deepMerge<T>(base: T, patch: DeepPartial<T> | undefined): T {
+  if (!patch) return base;
+  const out: Record<string, unknown> = { ...(base as Record<string, unknown>) };
+  for (const [key, value] of Object.entries(patch as Record<string, unknown>)) {
+    if (value === undefined) continue;
+    const baseValue = out[key];
+    if (isPlainObject(value) && isPlainObject(baseValue)) {
+      out[key] = deepMerge(baseValue, value as DeepPartial<typeof baseValue>);
+    } else {
+      out[key] = value;
+    }
+  }
+  return out as T;
+}
+
+const seedEditorTabs: Record<string, WorkspaceTab[]> = {
+  'proj-geoanchor': [
+    { id: 'file:doc-geo-main', kind: 'file', fileId: 'doc-geo-main', closable: false },
+    { id: 'table:tab-main', kind: 'table', tableId: 'tab-main', closable: true },
+    { id: 'layout', kind: 'layout', closable: true },
+  ],
+  'proj-lumina': [{ id: 'file:doc-lumina-main', kind: 'file', fileId: 'doc-lumina-main', closable: false }],
+  'proj-sketchmesh': [{ id: 'file:doc-sketch-main', kind: 'file', fileId: 'doc-sketch-main', closable: false }],
+};
+
+const seedActiveTabs: Record<string, string> = {
+  'proj-geoanchor': 'file:doc-geo-main',
+  'proj-lumina': 'file:doc-lumina-main',
+  'proj-sketchmesh': 'file:doc-sketch-main',
+};
+
+export const DEFAULT_LAYOUT: AppLayout = {
+  sidebarWidth: 236,
+  sidebarCollapsed: false,
+  aiWidth: 316,
+  aiOpen: true,
+};
+
+export const DEFAULT_EDITOR_UI: EditorUiState = {
+  mode: 'split',
+  previewZoom: 100,
+  previewMode: 'auto',
+  compileOpen: false,
+  findOpen: false,
+  selectedFigureId: 'fig-arch',
+  selectedTableId: 'tab-main',
+};
+
+interface AppState {
+  settings: AppSettings;
+  activeModule: ModuleId;
+  activeProjectId: string;
+  layout: AppLayout;
+  editorTabs: Record<string, WorkspaceTab[]>;
+  editorActiveTab: Record<string, string>;
+  editorUi: EditorUiState;
+  dialog: DialogType;
+  paletteOpen: boolean;
+
+  setActiveModule: (module: ModuleId) => void;
+  setActiveProject: (projectId: string) => void;
+  updateSettings: (patch: DeepPartial<AppSettings>) => void;
+  setTheme: (theme: Theme) => void;
+  toggleTheme: () => void;
+  setLocale: (locale: Locale) => void;
+  resetSettings: () => void;
+  setLayout: (patch: Partial<AppLayout>) => void;
+  toggleSidebar: (force?: boolean) => void;
+  toggleAi: (force?: boolean) => void;
+  ensureEditorTabs: (projectId: string, defaults: WorkspaceTab[], defaultActiveId?: string) => void;
+  openEditorTab: (projectId: string, tab: WorkspaceTab, options?: { activate?: boolean }) => void;
+  closeEditorTab: (projectId: string, tabId: string, fallbackTab?: WorkspaceTab) => void;
+  setActiveEditorTab: (projectId: string, tabId: string) => void;
+  setEditorUi: (patch: Partial<EditorUiState>) => void;
+  setDialog: (dialog: DialogType) => void;
+  setPaletteOpen: (open: boolean) => void;
+  resetAppState: () => void;
+}
+
+type PersistedAppState = Pick<
+  AppState,
+  'settings' | 'activeModule' | 'activeProjectId' | 'layout' | 'editorTabs' | 'editorActiveTab' | 'editorUi'
+>;
+
+function initialAppState(): PersistedAppState {
+  return {
+    settings: DEFAULT_SETTINGS,
+    activeModule: 'dashboard',
+    activeProjectId: 'proj-geoanchor',
+    layout: { ...DEFAULT_LAYOUT },
+    editorTabs: seedEditorTabs,
+    editorActiveTab: seedActiveTabs,
+    editorUi: { ...DEFAULT_EDITOR_UI },
+  };
+}
+
+export const useAppStore = create<AppState>()(
+  persist(
+    (set, get) => ({
+      ...initialAppState(),
+      dialog: null,
+      paletteOpen: false,
+
+      setActiveModule: (module) => set({ activeModule: module }),
+
+      setActiveProject: (projectId) => set({ activeProjectId: projectId }),
+
+      updateSettings: (patch) => set((state) => ({ settings: deepMerge(state.settings, patch) })),
+
+      setTheme: (theme) => set((state) => ({ settings: { ...state.settings, theme } })),
+
+      toggleTheme: () =>
+        set((state) => ({
+          settings: { ...state.settings, theme: state.settings.theme === 'dark' ? 'light' : 'dark' },
+        })),
+
+      setLocale: (locale) => set((state) => ({ settings: { ...state.settings, locale } })),
+
+      resetSettings: () => set({ settings: { ...DEFAULT_SETTINGS, shortcuts: { ...DEFAULT_SHORTCUTS } } }),
+
+      setLayout: (patch) => set((state) => ({ layout: { ...state.layout, ...patch } })),
+
+      toggleSidebar: (force) =>
+        set((state) => ({
+          layout: {
+            ...state.layout,
+            sidebarCollapsed: force === undefined ? !state.layout.sidebarCollapsed : force,
+          },
+        })),
+
+      toggleAi: (force) =>
+        set((state) => ({
+          layout: { ...state.layout, aiOpen: force === undefined ? !state.layout.aiOpen : force },
+        })),
+
+      ensureEditorTabs: (projectId, defaults, defaultActiveId) => {
+        const state = get();
+        if (state.editorTabs[projectId]?.length) return;
+        const tabs = defaults.length ? defaults : [{ id: 'layout', kind: 'layout' as const, closable: true }];
+        set({
+          editorTabs: { ...state.editorTabs, [projectId]: tabs },
+          editorActiveTab: {
+            ...state.editorActiveTab,
+            [projectId]: defaultActiveId ?? tabs[0].id,
+          },
+        });
+      },
+
+      openEditorTab: (projectId, tab, options) => {
+        const activate = options?.activate !== false;
+        const state = get();
+        const existing = state.editorTabs[projectId] ?? [];
+        const exists = existing.some((t) => t.id === tab.id);
+        const nextTabs = exists
+          ? existing.map((t) => (t.id === tab.id ? { ...t, ...tab } : t))
+          : [...existing, tab];
+        set({
+          editorTabs: { ...state.editorTabs, [projectId]: nextTabs },
+          editorActiveTab: activate
+            ? { ...state.editorActiveTab, [projectId]: tab.id }
+            : state.editorActiveTab,
+        });
+      },
+
+      closeEditorTab: (projectId, tabId, fallbackTab) => {
+        const state = get();
+        const tabs = state.editorTabs[projectId] ?? [];
+        const index = tabs.findIndex((t) => t.id === tabId);
+        if (index === -1) return;
+        let nextTabs = tabs.filter((t) => t.id !== tabId);
+        if (nextTabs.length === 0) {
+          if (fallbackTab) nextTabs = [fallbackTab];
+          else return;
+        }
+        const active = state.editorActiveTab[projectId];
+        let nextActive = active;
+        if (active === tabId) {
+          nextActive = nextTabs[Math.min(index, nextTabs.length - 1)].id;
+        }
+        set({
+          editorTabs: { ...state.editorTabs, [projectId]: nextTabs },
+          editorActiveTab: { ...state.editorActiveTab, [projectId]: nextActive },
+        });
+      },
+
+      setActiveEditorTab: (projectId, tabId) =>
+        set((state) => ({ editorActiveTab: { ...state.editorActiveTab, [projectId]: tabId } })),
+
+      setEditorUi: (patch) => set((state) => ({ editorUi: { ...state.editorUi, ...patch } })),
+
+      setDialog: (dialog) => set({ dialog }),
+
+      setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
+
+      resetAppState: () => {
+        const fresh = initialAppState();
+        set({
+          ...fresh,
+          dialog: null,
+          paletteOpen: false,
+        });
+      },
+    }),
+    {
+      name: 'eastex.app.v1',
+      version: 1,
+      storage: createJSONStorage(() => localStorage),
+      partialize: (state) => ({
+        settings: state.settings,
+        activeModule: state.activeModule,
+        activeProjectId: state.activeProjectId,
+        layout: state.layout,
+        editorTabs: state.editorTabs,
+        editorActiveTab: state.editorActiveTab,
+        editorUi: state.editorUi,
+      }),
+      merge: (persistedState, currentState) => {
+        const persisted = (persistedState ?? {}) as Partial<PersistedAppState>;
+        const persistedSettings = persisted.settings ?? ({} as Partial<AppSettings>);
+        return {
+          ...currentState,
+          ...persisted,
+          settings: deepMerge(DEFAULT_SETTINGS, {
+            ...persistedSettings,
+            shortcuts: { ...DEFAULT_SHORTCUTS, ...(persistedSettings.shortcuts ?? {}) },
+          } as DeepPartial<AppSettings>),
+          layout: { ...DEFAULT_LAYOUT, ...(persisted.layout ?? {}) },
+          editorTabs: { ...seedEditorTabs, ...(persisted.editorTabs ?? {}) },
+          editorActiveTab: { ...seedActiveTabs, ...(persisted.editorActiveTab ?? {}) },
+          editorUi: { ...DEFAULT_EDITOR_UI, ...(persisted.editorUi ?? {}) },
+        };
+      },
+    },
+  ),
+);
+
+export function getEditorShortcut(action: ShortcutAction): string | undefined {
+  const { settings } = useAppStore.getState();
+  if (!settings.shortcutsEnabled) return undefined;
+  return settings.shortcuts[action];
+}

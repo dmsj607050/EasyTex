@@ -1,0 +1,31 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb}
+
+\title{Real LaTeX Compilation with EasyTex}
+\author{Ada Lovelace \and Alan Turing}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+This fixture is compiled by the real local TeX Live installation through the EasyTex local service. It exercises a single-column article with a title, paragraphs and inline as well as display mathematics.
+\end{abstract}
+
+\section{Introduction}
+\label{sec:intro}
+EasyTex compiles real LaTeX documents with pdfLaTeX, XeLaTeX and LuaLaTeX. The unique phrase \textbf{QUARTZ-SIGNAL-4711} must survive a real engine run and appear in the extracted PDF text. Inline mathematics such as $E = mc^2$ and $a^2 + b^2 = c^2$ is typeset by the engine, and Section~\ref{sec:method} resolves on a later pass.
+
+\section{Method}
+\label{sec:method}
+The quadratic formula is
+\begin{equation}
+\label{eq:quadratic}
+x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}.
+\end{equation}
+Equation~\eqref{eq:quadratic} is rendered as real math with an equation number.
+
+\section{Conclusion}
+The compiled artifact is a genuine PDF produced by TeX Live, not a mock or a fake log.
+\end{document}

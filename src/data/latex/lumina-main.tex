@@ -1,0 +1,19 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\title{LumiNet: Luminance-Aware Diffusion Priors for Low-Light Object Detection}
+\author{Lin Chen \quad Sofia Alvarez \quad Wei Zhang}
+\date{Working draft — target venue: CVPR 2027 (simulated)}
+\begin{document}
+\maketitle
+\begin{abstract}
+Low-light object detection is limited by both sensor noise and the loss of structure in dark regions. We explore luminance-aware diffusion priors that guide feature enhancement without hallucinating object boundaries. This is a secondary demo project in EasyTex; the draft contains only a short working abstract and outline.
+\end{abstract}
+\section{Introduction}
+Detectors trained on well-lit images degrade sharply under low-light conditions. Existing enhancement pipelines are optimized for human perception rather than detection, and may amplify noise or invent textures. LumiNet conditions a lightweight diffusion prior on a luminance map and injects intermediate features into a frozen detector backbone.
+\section{Method}
+We decompose the input into reflectance and illumination proxies, apply a conditional denoiser at low resolution, and fuse multi-scale features through a gated adapter. Training uses a detection loss together with a luminance consistency term.
+\section{Next Steps}
+We are currently running ablations on the illumination prior and preparing the main results table. This project is included to demonstrate multi-project switching in EasyTex.
+\end{document}

@@ -1,0 +1,11 @@
+node_modules/
+dist/
+shots/
+.eastex/
+.tmp-*/
+coverage/
+*.tsbuildinfo
+*.local
+.env
+.env.*
+.DS_Store

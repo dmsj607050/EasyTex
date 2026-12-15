@@ -1,0 +1,14 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+
+\title{Intentional Undefined Control Sequence}
+\author{Error Tester}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\section{Broken input}
+This paragraph is fine, and then the next line uses a control sequence that does not exist: \undefinedmacroXYZ.
+After the error, nonstop mode keeps processing to the end of the document.
+\end{document}

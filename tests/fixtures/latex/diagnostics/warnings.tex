@@ -1,0 +1,17 @@
+\documentclass[11pt]{article}
+\usepackage[left=1in,right=1in,textwidth=4in]{geometry}
+
+\title{Warning Mapping Fixture}
+\author{Warning Tester}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\section{Warnings}
+This normal paragraph is followed by a deliberately overfull line.
+
+\noindent AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+
+WARNMARKER: The overfull box warning should map back to the main file and line, while the geometry package warning has no reliable source location.
+\end{document}

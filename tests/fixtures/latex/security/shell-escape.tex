@@ -1,0 +1,13 @@
+\documentclass{article}
+\title{Shell Escape Security Probe}
+\author{Security Tester}
+\date{}
+
+\begin{document}
+\maketitle
+Before attempting a shell command.
+
+\immediate\write18{echo pwned > pwned.txt}
+
+After attempting a shell command.
+\end{document}
