@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   LIVE_TRANSLATION_MAX_CHARS,
+  interpretLiveTranslationResult,
   resolveLiveTranslationTarget,
 } from '../src/modules/editor/ai-writing/liveTranslation';
 
@@ -57,5 +58,55 @@ describe('live translation target resolution', () => {
 
   it('returns no-text for empty/whitespace documents', () => {
     expect(resolveLiveTranslationTarget('   \n', null, { line: 1, column: 1 })).toEqual({ target: null, reason: 'no-text' });
+  });
+});
+
+
+describe('live translation result interpretation', () => {
+  it('treats a normal candidate as success', () => {
+    const outcome = interpretLiveTranslationResult({ ok: true, suggestedText: ' 中文候选 ', warnings: ['提示'] });
+    expect(outcome).toEqual({ kind: 'candidate', candidate: '中文候选', notes: ['提示'] });
+  });
+
+  it('does NOT turn ok=false into a generic failure: protection-warning candidate stays visible', () => {
+    const outcome = interpretLiveTranslationResult({
+      ok: false,
+      originalText: 'We report 42 results.',
+      suggestedText: '我们报告 43 条结果。',
+      protectedContentCheck: { ok: false, violations: [{ message: '数字 42 被改为 43' }] },
+      warnings: ['受保护内容发生变化'],
+    });
+    expect(outcome.kind).toBe('candidate');
+    if (outcome.kind === 'candidate') {
+      expect(outcome.candidate).toContain('43');
+      expect(outcome.notes.join(' ')).toContain('保护校验');
+      expect(outcome.notes.join(' ')).toContain('数字 42');
+    }
+  });
+
+  it('reports a blocked unsupported fragment with the server explanation (no generic error)', () => {
+    const outcome = interpretLiveTranslationResult({
+      ok: false,
+      originalText: '\\\\bad {unbalanced',
+      suggestedText: '\\\\bad {unbalanced',
+      explanation: '无法自动编辑该片段：花括号不平衡。请修正这些结构或手动编辑。',
+      protectedContentCheck: { ok: false, violations: [{ message: 'unbalanced brace' }] },
+      warnings: ['选中文本包含不受支持或结构不完整的 LaTeX，已仅返回建议模式，不会自动应用。'],
+    });
+    expect(outcome.kind).toBe('blocked');
+    if (outcome.kind === 'blocked') {
+      expect(outcome.message).toContain('花括号不平衡');
+      expect(outcome.code).toBe('protection');
+    }
+  });
+
+  it('keeps the model error code and message for real API failures', () => {
+    const outcome = interpretLiveTranslationResult({ error: { code: 'timeout', message: '模型请求超时' } });
+    expect(outcome).toEqual({ kind: 'error', code: 'timeout', message: '模型请求超时' });
+  });
+
+  it('reports an empty candidate as an explicit error', () => {
+    const outcome = interpretLiveTranslationResult({ ok: true, suggestedText: '   ' });
+    expect(outcome).toEqual({ kind: 'error', code: 'empty', message: '' });
   });
 });

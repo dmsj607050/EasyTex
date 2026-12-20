@@ -142,3 +142,28 @@
 }
 
 .ltc-error-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+
+.ltc-notes {
+  margin-bottom: 7px;
+  padding: 5px 7px;
+  border-left: 2px solid #d97706;
+  border-radius: 3px;
+  background: rgba(217, 119, 6, 0.1);
+  color: #92400e;
+  font-size: 10.5px;
+  line-height: 1.55;
+}
+.live-translation-card[data-contrast="dark"] .ltc-notes {
+  color: #fcd34d;
+  background: rgba(217, 119, 6, 0.16);
+}
+.ltc-error-code {
+  margin-left: 6px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--ltc-chip-bg);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 9.5px;
+  opacity: 0.8;
+  white-space: nowrap;
+}

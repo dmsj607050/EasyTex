@@ -9,6 +9,7 @@ import { runAiWriting } from '@/services/aiClient';
 import { hashText } from './textTools';
 import {
   LIVE_TRANSLATION_MAX_CHARS,
+  interpretLiveTranslationResult,
   resolveLiveTranslationTarget,
   type LiveTranslationCursor,
   type LiveTranslationSelection,
@@ -54,12 +55,13 @@ export function LiveTranslationCard({
   const theme = useAppStore((state) => state.settings.theme);
   const [status, setStatus] = useState<LiveTranslationStatus>('idle');
   const [candidate, setCandidate] = useState('');
+  const [notes, setNotes] = useState<string[]>([]);
   const [error, setError] = useState('');
   const [errorCode, setErrorCode] = useState('');
   const [model, setModel] = useState<WritingModelInfo | null>(null);
   const [copied, setCopied] = useState(false);
   const [retryNonce, setRetryNonce] = useState(0);
-  const cacheRef = useRef<Map<string, string>>(new Map());
+  const cacheRef = useRef<Map<string, { candidate: string; notes: string[] }>>(new Map());
   const copiedTimerRef = useRef<number | null>(null);
 
   const resolved = useMemo(
@@ -85,6 +87,7 @@ export function LiveTranslationCard({
       if (code === 'network') return t('editor.aiWriting.error.network');
       if (code === 'context-length') return t('editor.aiWriting.error.contextLength');
       if (code === 'invalid-response') return t('editor.aiWriting.error.invalidResponse');
+      if (code === 'server') return t('editor.aiWriting.error.service');
       return message || t('editor.liveTranslation.error.generic');
     },
     [t],
@@ -94,6 +97,7 @@ export function LiveTranslationCard({
     if (!target) {
       setStatus('idle');
       setCandidate('');
+      setNotes([]);
       setError('');
       setErrorCode('');
       setModel(null);
@@ -102,7 +106,8 @@ export function LiveTranslationCard({
     const cacheKey = projectId + '|' + hashText(targetText) + '|zh';
     const cached = cacheRef.current.get(cacheKey);
     if (cached) {
-      setCandidate(cached);
+      setCandidate(cached.candidate);
+      setNotes(cached.notes);
       setError('');
       setErrorCode('');
       setStatus('done');
@@ -113,6 +118,7 @@ export function LiveTranslationCard({
     setError('');
     setErrorCode('');
     setCandidate('');
+    setNotes([]);
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
       const request: WritingRequest = {
@@ -132,24 +138,24 @@ export function LiveTranslationCard({
       runAiWriting(request, controller.signal)
         .then((result) => {
           if (controller.signal.aborted) return;
-          const resError = result?.error;
-          if (resError || result?.ok === false) {
-            const code = String(resError?.code ?? '');
-            setErrorCode(code);
-            setError(localizeError(code, String(resError?.message ?? '')));
+          const outcome = interpretLiveTranslationResult(result);
+          if (outcome.kind === 'error') {
+            setErrorCode(outcome.code || 'unknown');
+            setError(localizeError(outcome.code, outcome.message));
             setModel(result?.model ?? null);
             setStatus('error');
             return;
           }
-          const text = String(result?.suggestedText ?? '').trim();
-          if (!text) {
-            setErrorCode('empty');
-            setError(t('editor.liveTranslation.error.empty'));
+          if (outcome.kind === 'blocked') {
+            setErrorCode(outcome.code);
+            setError(outcome.message || t('editor.liveTranslation.error.unsupported'));
+            setModel(result?.model ?? null);
             setStatus('error');
             return;
           }
-          cacheRef.current.set(cacheKey, text);
-          setCandidate(text);
+          cacheRef.current.set(cacheKey, { candidate: outcome.candidate, notes: outcome.notes });
+          setCandidate(outcome.candidate);
+          setNotes(outcome.notes);
           setModel(result?.model ?? null);
           setStatus('done');
         })
@@ -217,7 +223,12 @@ export function LiveTranslationCard({
     body = (
       <div className="ltc-error-wrap">
         <div className="ltc-error" data-testid="live-translation-error" role="alert">
-          {error}
+          <span>{error}</span>
+          {errorCode ? (
+            <code className="ltc-error-code" data-testid="live-translation-error-code">
+              {errorCode}
+            </code>
+          ) : null}
         </div>
         <div className="ltc-error-actions">
           {errorCode === 'not-configured' ? (
@@ -245,9 +256,18 @@ export function LiveTranslationCard({
     );
   } else if (status === 'done' && candidate) {
     body = (
-      <div className="ltc-result" data-testid="live-translation-text">
-        {candidate}
-      </div>
+      <>
+        {notes.length > 0 ? (
+          <div className="ltc-notes" data-testid="live-translation-notes" role="note">
+            {notes.map((note, index) => (
+              <div key={index}>{note}</div>
+            ))}
+          </div>
+        ) : null}
+        <div className="ltc-result" data-testid="live-translation-text">
+          {candidate}
+        </div>
+      </>
     );
   } else {
     body = <div className="ltc-empty">{t('editor.liveTranslation.empty')}</div>;

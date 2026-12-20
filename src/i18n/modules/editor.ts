@@ -642,6 +642,7 @@ export const editorMessages: LocaleMessages = {
   'editor.liveTranslation.tooLong': { zh: '当前段落超过 {max} 字符，请选中要翻译的句子。', en: 'This paragraph exceeds {max} characters; select the sentences to translate.' },
   'editor.liveTranslation.error.notConfigured': { zh: '未配置可用的 AI 模型。请在“设置 → AI 模型”中配置并测试模型后重试。', en: 'No usable AI model is configured. Configure and test one in Settings → AI Models, then retry.' },
   'editor.liveTranslation.error.generic': { zh: '翻译失败，请稍后重试。', en: 'Translation failed; retry shortly.' },
+  'editor.liveTranslation.error.unsupported': { zh: '所选文本包含不受支持的 LaTeX 结构，无法生成翻译候选。请调整选区后重试。', en: 'The selection contains unsupported LaTeX structure; adjust the selection and retry.' },
   'editor.liveTranslation.error.empty': { zh: '模型没有返回翻译结果，请重试。', en: 'The model returned no translation; retry.' },
   'editor.liveTranslation.previewOnly': { zh: '仅预览 · 不修改源码', en: 'Preview only · source unchanged' },
   'editor.liveTranslation.copy': { zh: '复制', en: 'Copy' },

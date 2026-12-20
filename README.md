@@ -1,4 +1,4 @@
-# EasyTex V0.6.2
+# EasyTex V0.6.3
 
 > **Write like Word. Typeset like LaTeX. Research with AI.**
 
@@ -8,7 +8,8 @@ EasyTex 是面向科研人员的本地优先 AI 科研工作台：在一个桌�
 
 ## 当前状态
 
-- **版本**：0.6.2（2026-12-20）；Windows 安装包已构建并安装（EasyTex 0.6.2）。
+- **版本**：0.6.3（2026-12-20）；Windows 安装包已构建并安装（EasyTex 0.6.3）。
+- **V0.6.3 实时翻译修复**：WritingResult.ok 表示“受保护内容校验”而不是请求失败。此前把它当失败会让有保护提示的候选或“不受支持的 LaTeX”选区只显示通用“翻译失败”。现在：有候选仍显示译文并附保护/截断等提示；LaTeX 结构不支持时显示服务端的具体原因；错误行显示错误码，便于定位。
 - **V0.6.2 中文实时翻译**：编辑器工具栏新增「实时翻译」按钮（与 AI 写作面板的实时翻译开关共用同一个持久化设置）。开启后，把光标放在英文段落或选中文本，会以防抖实时翻译为中文并显示悬浮框；**深色编辑器 → 白色框，浅色编辑器 → 黑色框**；仅预览、可复制，不修改源码。需要先在“设置 → AI 模型”配置并测试可用模型，未配置时会显示提示并提供“打开 AI 模型设置”。
 - **V0.6.1 排版修复**：拖动浮动体时只绘制当前命中的目标（锚点为一条插入细线，栏/页顶为淡轮廓），隐藏其余候选框与对象标签；单栏附录页不再误显示“右栏”目标；关闭拖动时的悬停提示。
 - **代码检查**：npm run typecheck、npm run build 通过。
@@ -78,7 +79,7 @@ EasyTex 是面向科研人员的本地优先 AI 科研工作台：在一个桌�
 - 卡片使用**反色**表面：源码为深色主题时是白底深字，源码为浅色主题时是黑底浅字；切换主题立即更新。
 - 只读预览（复制按钮），绝不写回源码；显示来源范围（第 N 行/选区字数）、所用模型；错误可“重试”，未配置模型可直接打开设置。
 - 不适用/超长（>1600 字符）/中文段落会给出明确提示；不截断后悄悄翻译。
-- 验证：tests/live-translation.test.ts 6 项；npm run test:e2e:live-translation（真实浏览器：无模型错误 → 配置 eastex-test → 重试成功 → 反色切换 → 与 AI 面板开关同步，全部通过）。
+- 验证：tests/live-translation.test.ts 11 项；npm run test:e2e:live-translation（真实浏览器：无模型错误 → 配置 eastex-test → 重试成功 → 反色切换 → 与 AI 面板开关同步，全部通过）。
 
 ![深色编辑器上的中文实时翻译](docs/screenshots/v06-live-translation-dark.png)
 
@@ -133,7 +134,7 @@ npm run desktop:dist   # 生成 Windows NSIS 安装包
 
 - 协作：tests/collab.test.ts 8/8、tests/collab-compile.test.ts 1/1（真实 pdflatex + bibtex + PNG + 多文件 → PDF 文本校验）、scripts/e2e-collab.mjs 13/13（alice/bob/carol 三用户、三套独立本地服务栈，56.1 s，隔离校验通过）。
 - 账号：tests/account.test.ts 18/18；真实 QQ 邮箱 SMTP 验证码注册已实测；生产账号与邮箱验证码流程已上线。
-- 全量：最近一次 npm test 为 960/961 通过（唯一失败是依赖外部 CCFDDL MCP 响应的既有测试；并非协作功能失败）；V0.6.2 新增 tests/live-translation.test.ts 6 项。
+- 全量：最近一次 npm test 为 960/961 通过（唯一失败是依赖外部 CCFDDL MCP 响应的既有测试；并非协作功能失败）；V0.6.3 的 tests/live-translation.test.ts 共 11 项（含 ok=false 保护提示/不受支持选区用例）。
 - 实时翻译：npm run test:e2e:live-translation 通过（无模型提示 → 配置 eastex-test → 重试得到候选 → 深/浅主题反色 → 与 AI 写作面板开关同步 → 关闭）；typecheck/build 通过。
 - 桌面：0.6.0 安装包构建成功并安装；安装版真实登录并打开线上协作项目 main.tex。
 - 每次提交前建议执行：npm run typecheck && npm run build && npm test。

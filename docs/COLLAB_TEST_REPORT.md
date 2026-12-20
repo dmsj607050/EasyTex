@@ -100,3 +100,9 @@ npm test（含所有历史套件 + 新增 collab）：**960 / 961 通过，36/37
 - `tests/live-translation.test.ts` 6/6：光标所在段落、选区优先并调整 trim 偏移、空选区回退、中文跳过、超长提示、空文档。
 - `npm run test:e2e:live-translation` 通过：工具栏开关出现→卡片出现（深色源码 data-contrast=light）→无模型时错误提示/设置按钮/重试按钮→通过 API 配置 eastex-test→重试得候选→切换浅色后 data-contrast=dark→打开 AI 写作面板时卡片隐藏且面板实时开关为 on→面板关闭开关后卡片不返回；0 非预期 console 错误；A/B 截图 shots/live-translation-done-{dark,light}.png。
 - typecheck / build 通过。
+
+## 5. V0.6.3 实时翻译 ok=false 修复
+
+- 真机复现：用当前 DeepSeek 配置直接调用 /api/ai/writing（realtime translate）正常返回中文候选；但 server 的 ok 是受保护内容校验（check.ok），不是请求是否成功。ok=false 无 error 时旧 UI 落入通用“翻译失败”。
+- 修复：interpretLiveTranslationResult 对 error / blocked / candidate 三态判定；候选保留并显示 notes（protection violations、warnings）；不受支持或结构不完整的 LaTeX 选区显示服务端 explanation+violation，而不是通用失败；错误行显示 errorCode。
+- 单测 tests/live-translation.test.ts 11/11；e2e:live-translation 仍全过；typecheck/build 通过。

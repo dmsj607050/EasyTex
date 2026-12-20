@@ -404,3 +404,5 @@ npm run capture        # 截图（docs/screenshots）
 - 反色主题：深色源码 → 白底深字，浅色源码 → 黑底浅字；`data-source-theme` / `data-contrast` 可测试。
 - 未配置模型（`not-configured`）时显示明确提示、打开 AI 模型设置按钮与重试；中文段落/超长段落给出原因；不静默截断。
 - 验证：`tests/live-translation.test.ts`（6 项）与 `scripts/e2e-live-translation.mjs`（全通过）。
+
+- V0.6.3：WritingResult.ok 是保护校验结果而非请求失败；实时翻译卡仅在 error 存在/候选为空时判失败；ok=false 但有候选时显示译文与保护提示，不受支持 LaTeX 选区显示 explanation；错误显示 code。

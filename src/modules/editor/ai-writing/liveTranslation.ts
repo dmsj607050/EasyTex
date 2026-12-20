@@ -138,3 +138,75 @@ export function resolveLiveTranslationTarget(
     reason: null,
   };
 }
+
+
+/* -------------------------------------------------------------------------- */
+/* WritingResult interpretation for the floating live translation card        */
+/* -------------------------------------------------------------------------- */
+
+export interface LiveTranslationResultLike {
+  ok?: boolean;
+  suggestedText?: string | null;
+  originalText?: string | null;
+  explanation?: string | null;
+  warnings?: string[] | null;
+  error?: { code?: string; message?: string } | null;
+  protectedContentCheck?: {
+    ok?: boolean;
+    violations?: { message?: string }[] | null;
+  } | null;
+}
+
+export type LiveTranslationOutcome =
+  | { kind: 'candidate'; candidate: string; notes: string[] }
+  | { kind: 'blocked'; code: string; message: string }
+  | { kind: 'error'; code: string; message: string };
+
+/**
+ * WritingResult.ok is the protected-content check result, NOT "request failed".
+ * A realtime candidate can therefore be meaningful with ok=false (the model
+ * changed/omitted a protected token) and unsupported LaTeX blocks return
+ * ok=false with no error object at all. Treat only the presence of error (or
+ * an empty candidate) as a failure; surface protection warnings alongside a
+ * usable candidate instead of replacing it with a generic failure message.
+ */
+export function interpretLiveTranslationResult(result: LiveTranslationResultLike | null | undefined): LiveTranslationOutcome {
+  const warnings = (Array.isArray(result?.warnings) ? result!.warnings! : [])
+    .filter((warning): warning is string => typeof warning === 'string' && warning.trim().length > 0)
+    .map((warning) => warning.trim());
+  if (!result) return { kind: 'error', code: 'invalid-response', message: '' };
+  if (result.error) {
+    return {
+      kind: 'error',
+      code: String(result.error.code ?? ''),
+      message: String(result.error.message ?? '').trim(),
+    };
+  }
+  const candidate = String(result.suggestedText ?? '').trim();
+  const original = String(result.originalText ?? '').trim();
+  const check = result.protectedContentCheck;
+  const protectedFailed = result.ok === false || check?.ok === false;
+
+  if (protectedFailed && (!candidate || candidate === original)) {
+    // e.g. unsupported/unbalanced LaTeX: the server echoes the original text and
+    // returns a detailed explanation instead of a translation.
+    const violation = check?.violations?.find((item) => item && item.message)?.message?.trim();
+    const message =
+      (typeof result.explanation === 'string' && result.explanation.trim()) ||
+      warnings[0] ||
+      violation ||
+      '';
+    return { kind: 'blocked', code: violation ? 'protection' : 'unsupported', message };
+  }
+  if (!candidate) return { kind: 'error', code: 'empty', message: '' };
+
+  const notes: string[] = [];
+  if (protectedFailed) {
+    const violation = check?.violations?.find((item) => item && item.message)?.message?.trim();
+    notes.push(violation ? '保护校验：' + violation : '候选未通过受保护内容校验，请核对数字、公式、引用等。');
+  }
+  for (const warning of warnings) {
+    if (warning !== notes[0] && !notes.includes(warning)) notes.push(warning);
+  }
+  return { kind: 'candidate', candidate, notes: notes.slice(0, 4) };
+}
