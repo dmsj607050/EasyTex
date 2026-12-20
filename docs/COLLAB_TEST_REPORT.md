@@ -94,3 +94,9 @@ npm test（含所有历史套件 + 新增 collab）：**960 / 961 通过，36/37
 - 页面列数推断：若整页 anchors 都在左栏而全篇 map 为 two-column（如 \onecolumn 附录页），drop zone 与列标签按单栏处理，不再显示“右栏”目标。
 - 回归：V0.3 套件 3（twocol-floats/drag）3/3 通过；套件 4（restricted-template blocked drag）3/3 通过（子集运行因未重置种子项目，其 isolation seed 检查按既有逻辑报 seed missing）。typecheck/build 通过。
 - 另修旧 E2E 设置弹窗残留（V0.5 起 settings 为 modal，reset/ensurePdflatex 后按 Escape 关闭）以便运行 V0.3 套件。
+
+## 4. V0.6.2 中文实时翻译（排版拖动修复后）
+
+- `tests/live-translation.test.ts` 6/6：光标所在段落、选区优先并调整 trim 偏移、空选区回退、中文跳过、超长提示、空文档。
+- `npm run test:e2e:live-translation` 通过：工具栏开关出现→卡片出现（深色源码 data-contrast=light）→无模型时错误提示/设置按钮/重试按钮→通过 API 配置 eastex-test→重试得候选→切换浅色后 data-contrast=dark→打开 AI 写作面板时卡片隐藏且面板实时开关为 on→面板关闭开关后卡片不返回；0 非预期 console 错误；A/B 截图 shots/live-translation-done-{dark,light}.png。
+- typecheck / build 通过。

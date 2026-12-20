@@ -4,6 +4,7 @@ import {
   Columns2,
   Crosshair,
   Eye,
+  Languages,
   LayoutPanelTop,
   Maximize2,
   Move,
@@ -49,6 +50,10 @@ interface EditorToolbarProps {
   aiWritingOpen: boolean;
   aiWritingAvailable: boolean;
   onToggleAiWriting: () => void;
+  /** V0.6.1 Chinese live translation surface (inverted floating card). */
+  liveTranslationEnabled: boolean;
+  liveTranslationAvailable: boolean;
+  onToggleLiveTranslation: () => void;
 }
 
 const MODE_TEST_IDS = ['editor-mode-source', 'editor-mode-visual', 'editor-mode-split'];
@@ -82,6 +87,9 @@ export function EditorToolbar({
   aiWritingOpen,
   aiWritingAvailable,
   onToggleAiWriting,
+  liveTranslationEnabled,
+  liveTranslationAvailable,
+  onToggleLiveTranslation,
 }: EditorToolbarProps) {
   const { t } = useI18n();
   const shortcutsEnabled = useAppStore((state) => state.settings.shortcutsEnabled);
@@ -210,6 +218,25 @@ export function EditorToolbar({
         data-testid="editor-ai-writing"
       >
         <span className="ed-ai-writing-label">{t('editor.aiWriting.toolbar')}</span>
+      </Button>
+
+      <Button
+        size="xs"
+        variant={liveTranslationEnabled ? 'subtle' : 'secondary'}
+        icon={Languages}
+        active={liveTranslationEnabled}
+        aria-pressed={liveTranslationEnabled}
+        className="ed-live-translation-btn"
+        disabled={!liveTranslationAvailable && !liveTranslationEnabled}
+        onClick={onToggleLiveTranslation}
+        title={
+          liveTranslationAvailable || liveTranslationEnabled
+            ? t('editor.liveTranslation.toolbarTitle')
+            : t('editor.liveTranslation.toolbarUnavailable')
+        }
+        data-testid="editor-live-translation"
+      >
+        <span className="ed-ai-writing-label">{t('editor.liveTranslation.toolbar')}</span>
       </Button>
 
       <Button

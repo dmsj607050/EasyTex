@@ -205,7 +205,9 @@ export function AIWritingPanel({
   const [draftId, setDraftId] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<BilingualDraft[]>([]);
   const [draftsLoaded, setDraftsLoaded] = useState(false);
-  const [realtime, setRealtime] = useState(false);
+  // Single source of truth for both the panel candidate and the floating
+  // SourceEditor live-translation card (toolbar toggle writes this setting).
+  const realtime = useAppStore((state) => state.settings.ai.realtimeTranslate === true);
   const [realtimeCandidate, setRealtimeCandidate] = useState<string | null>(null);
   const [realtimeBusy, setRealtimeBusy] = useState(false);
   const [realtimeError, setRealtimeError] = useState<string | null>(null);
@@ -1045,18 +1047,16 @@ export function AIWritingPanel({
   }, [onClose]);
 
   const handleRealtimeToggle = useCallback(() => {
-    setRealtime((prev) => {
-      const next = !prev;
-      if (!next) {
-        if (realtimeTimerRef.current) window.clearTimeout(realtimeTimerRef.current);
-        realtimeAbortRef.current?.abort();
-        setRealtimeCandidate(null);
-        setRealtimeError(null);
-        setRealtimeBusy(false);
-      }
-      return next;
-    });
-  }, []);
+    const next = !realtime;
+    useAppStore.getState().updateSettings({ ai: { realtimeTranslate: next } });
+    if (!next) {
+      if (realtimeTimerRef.current) window.clearTimeout(realtimeTimerRef.current);
+      realtimeAbortRef.current?.abort();
+      setRealtimeCandidate(null);
+      setRealtimeError(null);
+      setRealtimeBusy(false);
+    }
+  }, [realtime]);
 
   const handleAskCopilot = useCallback(() => {
     const tgt = targetRef.current ?? detachedTarget();

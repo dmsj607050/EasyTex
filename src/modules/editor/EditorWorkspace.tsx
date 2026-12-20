@@ -90,6 +90,8 @@ export default function EditorWorkspace() {
   const openEditorTab = useAppStore((state) => state.openEditorTab);
   const closeEditorTab = useAppStore((state) => state.closeEditorTab);
   const setActiveEditorTab = useAppStore((state) => state.setActiveEditorTab);
+  const updateSettings = useAppStore((state) => state.updateSettings);
+  const liveTranslationEnabled = useAppStore((state) => state.settings.ai.realtimeTranslate === true);
 
   const projects = useProjectStore((state) => state.projects);
   const documents = useProjectStore((state) => state.documents);
@@ -493,6 +495,11 @@ export default function EditorWorkspace() {
     if (aiWritingOpenRef.current) closeAiWriting();
     else openAiWriting();
   }, [closeAiWriting, openAiWriting]);
+
+  const toggleLiveTranslation = useCallback(() => {
+    const next = useAppStore.getState().settings.ai.realtimeTranslate !== true;
+    updateSettings({ ai: { realtimeTranslate: next } });
+  }, [updateSettings]);
 
   const handleEditorAiAction = useCallback(
     (action: string, selection: { file: string; start: number; end: number; text: string }) => {
@@ -1182,6 +1189,7 @@ export default function EditorWorkspace() {
               doc={activeFileDoc}
               onSelectionChange={handleEditorSelection}
               onAiAction={handleEditorAiAction}
+              liveTranslationEnabled={liveTranslationEnabled && !aiWritingOpen}
             />;
       } else if (maximize === 'pdf') {
         content = previewNode;
@@ -1193,6 +1201,7 @@ export default function EditorWorkspace() {
               doc={activeFileDoc}
               onSelectionChange={handleEditorSelection}
               onAiAction={handleEditorAiAction}
+              liveTranslationEnabled={liveTranslationEnabled && !aiWritingOpen}
             />}
             right={previewNode}
           />
@@ -1204,6 +1213,7 @@ export default function EditorWorkspace() {
               doc={activeFileDoc}
               onSelectionChange={handleEditorSelection}
               onAiAction={handleEditorAiAction}
+              liveTranslationEnabled={liveTranslationEnabled && !aiWritingOpen}
             />;
     }
   } else {
@@ -1257,6 +1267,9 @@ export default function EditorWorkspace() {
         aiWritingOpen={aiWritingOpen}
         aiWritingAvailable={hasFileTab || Boolean(mainDoc)}
         onToggleAiWriting={toggleAiWriting}
+        liveTranslationEnabled={liveTranslationEnabled}
+        liveTranslationAvailable={hasFileTab && editorMode !== 'visual'}
+        onToggleLiveTranslation={toggleLiveTranslation}
       />
       {findOpen && activeTab?.kind === 'file' && activeFileDoc ? (
         <FindReplaceBar doc={activeFileDoc} onClose={closeFind} />

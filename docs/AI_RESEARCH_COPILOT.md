@@ -396,3 +396,11 @@ npm run capture        # 截图（docs/screenshots）
 ~~~
 
 配置真实模型：设置 → AI → 新增配置 → 选择 Provider → 填 Endpoint/Model → 输入 API Key（保存到本次会话或配置白名单环境变量）→ 测试连接 → 设为当前。或在环境变量中提供 EASYTEX_AI_<CONFIGID>_API_KEY / OPENAI_API_KEY / DEEPSEEK_API_KEY 等并设置对应 config.apiKeyEnv。真实模型使用与合规由用户负责；当前已用 DeepSeek deepseek-flash 做过真实联调（见 V04_VERIFICATION §7），其他厂商/模型尚未验证。
+
+
+## V0.6.2 — 中文实时翻译浮窗
+
+- SourceEditor 新增 `LiveTranslationCard`：工具栏「实时翻译」与 AI 写作面板共用 `settings.ai.realtimeTranslate`；选中文本优先，否则取光标所在英文段落；700ms 防抖、取消旧请求、按项目+文本缓存；只读预览可复制，不改源码。
+- 反色主题：深色源码 → 白底深字，浅色源码 → 黑底浅字；`data-source-theme` / `data-contrast` 可测试。
+- 未配置模型（`not-configured`）时显示明确提示、打开 AI 模型设置按钮与重试；中文段落/超长段落给出原因；不静默截断。
+- 验证：`tests/live-translation.test.ts`（6 项）与 `scripts/e2e-live-translation.mjs`（全通过）。

@@ -70,6 +70,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     temperature: 0.4,
     contextScope: 'project',
     stream: true,
+    realtimeTranslate: false,
   },
   literature: {
     sources: { crossref: true, arxiv: true, semanticScholar: true, localPdf: true },

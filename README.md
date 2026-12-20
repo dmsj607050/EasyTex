@@ -1,4 +1,4 @@
-# EasyTex V0.6.1
+# EasyTex V0.6.2
 
 > **Write like Word. Typeset like LaTeX. Research with AI.**
 
@@ -8,7 +8,8 @@ EasyTex 是面向科研人员的本地优先 AI 科研工作台：在一个桌�
 
 ## 当前状态
 
-- **版本**：0.6.1（2026-12-20）；Windows 安装包已构建并安装（EasyTex 0.6.1）。
+- **版本**：0.6.2（2026-12-20）；Windows 安装包已构建并安装（EasyTex 0.6.2）。
+- **V0.6.2 中文实时翻译**：编辑器工具栏新增「实时翻译」按钮（与 AI 写作面板的实时翻译开关共用同一个持久化设置）。开启后，把光标放在英文段落或选中文本，会以防抖实时翻译为中文并显示悬浮框；**深色编辑器 → 白色框，浅色编辑器 → 黑色框**；仅预览、可复制，不修改源码。需要先在“设置 → AI 模型”配置并测试可用模型，未配置时会显示提示并提供“打开 AI 模型设置”。
 - **V0.6.1 排版修复**：拖动浮动体时只绘制当前命中的目标（锚点为一条插入细线，栏/页顶为淡轮廓），隐藏其余候选框与对象标签；单栏附录页不再误显示“右栏”目标；关闭拖动时的悬停提示。
 - **代码检查**：npm run typecheck、npm run build 通过。
 - **自动化测试**：最近一次全量 Vitest 为 960 / 961 通过；唯一失败为依赖外部 CCFDDL 响应的既有网络测试（ccfddlProvider.test.ts）。协作专题：后端集成 8 / 8、真实 LaTeX 快照编译 1 / 1、双浏览器 E2E 13 / 13。
@@ -71,6 +72,18 @@ EasyTex 是面向科研人员的本地优先 AI 科研工作台：在一个桌�
 - 项目任务：项目任务与仪表盘任务面板（状态/到期），任务归属于项目；当前不包含根据投稿日期自动生成任务的流程。
 - 本地备份：设置 → 存储 支持 JSON 状态导出与导入（恢复项目状态与写作架构记录，导入前确认替换）；项目文件支持 ZIP 导出与导入（文件树）；写作架构数据归属于项目。当前未实现带覆盖/另存/跳过冲突处理的备份恢复，也未实现浏览器→桌面项目迁移。
 
+### 8. 中文实时翻译（V0.6.2）
+- 工具栏「实时翻译」开关；同一设置也驱动 AI 写作面板里的实时翻译。
+- 选区优先；无选区时取光标所在英文段落（以空行分段）；700 ms 防抖，取消旧请求，按项目+文本+目标语言缓存。
+- 卡片使用**反色**表面：源码为深色主题时是白底深字，源码为浅色主题时是黑底浅字；切换主题立即更新。
+- 只读预览（复制按钮），绝不写回源码；显示来源范围（第 N 行/选区字数）、所用模型；错误可“重试”，未配置模型可直接打开设置。
+- 不适用/超长（>1600 字符）/中文段落会给出明确提示；不截断后悄悄翻译。
+- 验证：tests/live-translation.test.ts 6 项；npm run test:e2e:live-translation（真实浏览器：无模型错误 → 配置 eastex-test → 重试成功 → 反色切换 → 与 AI 面板开关同步，全部通过）。
+
+![深色编辑器上的中文实时翻译](docs/screenshots/v06-live-translation-dark.png)
+
+![浅色编辑器上的中文实时翻译](docs/screenshots/v06-live-translation-light.png)
+
 ## 快速开始
 
 ### 环境要求
@@ -92,6 +105,7 @@ npm run test:latex     # 真实 LaTeX 集成测试
 npm run test:e2e       # 既有全量 E2E（隔离栈）
 npm run test:e2e:account
 npm run test:e2e:collab
+npm run test:e2e:live-translation   # 中文实时翻译浮窗：需先 npm run build
 npx vitest run tests/collab.test.ts tests/collab-compile.test.ts
 
 npm run desktop:build  # 构建桌面端（dist + desktop-dist）
@@ -119,11 +133,14 @@ npm run desktop:dist   # 生成 Windows NSIS 安装包
 
 - 协作：tests/collab.test.ts 8/8、tests/collab-compile.test.ts 1/1（真实 pdflatex + bibtex + PNG + 多文件 → PDF 文本校验）、scripts/e2e-collab.mjs 13/13（alice/bob/carol 三用户、三套独立本地服务栈，56.1 s，隔离校验通过）。
 - 账号：tests/account.test.ts 18/18；真实 QQ 邮箱 SMTP 验证码注册已实测；生产账号与邮箱验证码流程已上线。
-- 全量：最近一次 npm test 为 960/961 通过（唯一失败是依赖外部 CCFDDL MCP 响应的既有测试；并非协作功能失败）。
+- 全量：最近一次 npm test 为 960/961 通过（唯一失败是依赖外部 CCFDDL MCP 响应的既有测试；并非协作功能失败）；V0.6.2 新增 tests/live-translation.test.ts 6 项。
+- 实时翻译：npm run test:e2e:live-translation 通过（无模型提示 → 配置 eastex-test → 重试得到候选 → 深/浅主题反色 → 与 AI 写作面板开关同步 → 关闭）；typecheck/build 通过。
 - 桌面：0.6.0 安装包构建成功并安装；安装版真实登录并打开线上协作项目 main.tex。
 - 每次提交前建议执行：npm run typecheck && npm run build && npm test。
 
 ## 已知限制
+
+- 中文实时翻译依赖当前可用的 AI 模型：未配置（或模型报错）时只显示明确错误与设置入口，不会伪造翻译。段落超过 1600 字符会提示改用选区；每次只翻译当前段落/选区。
 
 - 协作：单实例 JSON 存档 + 内容寻址 blobs + Yjs 文件；无多实例横向扩展与事务数据库。协作数据在服务器磁盘上不作端到端加密。删除协作项目为软删除，历史数据与每日备份不会立即物理清除。
 - 共享编译依赖发起者桌面本机 TeX；服务器不执行 LaTeX。新成员若需编译需在本机具备 TeX 环境。

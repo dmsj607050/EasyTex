@@ -16,6 +16,7 @@ import {
   type SourceCommand,
 } from './editorBus';
 import { monacoLanguageFor } from './editorUtils';
+import { LiveTranslationCard } from './ai-writing/LiveTranslationCard';
 
 interface SourceEditorProps {
   projectId: string;
@@ -23,6 +24,8 @@ interface SourceEditorProps {
   className?: string;
   /** Reports the current non-empty selection (V0.4 AI writing panel / realtime translate). */
   onSelectionChange?: (selection: { documentId: string; file: string; start: number; end: number; text: string } | null) => void;
+  /** V0.6.1 floating Chinese live translation card. */
+  liveTranslationEnabled?: boolean;
   /** Context-menu AI writing action on the selected text. */
   onAiAction?: (
     action: string,
@@ -45,16 +48,18 @@ function modelPathFor(projectId: string, doc: Document): string {
  *   insertion, formula insertion) do not jump the cursor.
  * - Receives reveal/select commands from the internal editor bus.
  */
-export function SourceEditor({ projectId, doc, className, onSelectionChange, onAiAction }: SourceEditorProps) {
+export function SourceEditor({ projectId, doc, className, onSelectionChange, onAiAction, liveTranslationEnabled = false }: SourceEditorProps) {
   const { t } = useI18n();
   const theme = useAppStore((state) => state.settings.theme);
   const editorSettings = useAppStore((state) => state.settings.editor);
   const updateDocument = useProjectStore((state) => state.updateDocument);
   const setCursor = useEditorStore((state) => state.setCursor);
+  const cursor = useEditorStore((state) => state.cursor);
   const sourceHighlight = useEditorStore((state) => state.sourceHighlight);
   const diagnostics = useEditorStore((state) => state.compile.diagnostics);
 
   const [ready, setReady] = useState(false);
+  const [liveSelection, setLiveSelection] = useState<{ start: number; end: number; text: string } | null>(null);
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
   const docRef = useRef(doc);
   const projectIdRef = useRef(projectId);
@@ -78,6 +83,10 @@ export function SourceEditor({ projectId, doc, className, onSelectionChange, onA
   const pathKey = modelPathFor(projectId, doc);
   const language = monacoLanguageFor(doc.language);
   const themeName = theme === 'dark' ? 'eastex-dark' : 'eastex-light';
+
+  useEffect(() => {
+    setLiveSelection(null);
+  }, [doc.id]);
 
   const clearTimer = useCallback((timer: number) => {
     window.clearTimeout(timer);
@@ -238,27 +247,34 @@ export function SourceEditor({ projectId, doc, className, onSelectionChange, onA
   const emitSelection = useCallback((editor: monaco.editor.IStandaloneCodeEditor) => {
     const currentDoc = docRef.current;
     const callback = onSelectionChangeRef.current;
-    if (!currentDoc || !callback) return;
+    if (!currentDoc) return;
     const model = editor.getModel();
     const selection = editor.getSelection();
     if (!model || !selection || selection.isEmpty()) {
-      callback(null);
+      setLiveSelection(null);
+      callback?.(null);
       return;
     }
     const expected = monaco.Uri.parse(modelPathFor(projectIdRef.current, currentDoc)).toString();
-    if (model.uri.toString() !== expected) return;
+    if (model.uri.toString() !== expected) {
+      setLiveSelection(null);
+      return;
+    }
     const start = model.getOffsetAt(selection.getStartPosition());
     const end = model.getOffsetAt(selection.getEndPosition());
     if (end <= start) {
-      callback(null);
+      setLiveSelection(null);
+      callback?.(null);
       return;
     }
-    callback({
+    const text = model.getValueInRange(selection);
+    setLiveSelection({ start, end, text });
+    callback?.({
       documentId: currentDoc.id,
       file: currentDoc.path,
       start,
       end,
-      text: model.getValueInRange(selection),
+      text,
     });
   }, []);
   const emitSelectionRef = useRef(emitSelection);
@@ -541,6 +557,16 @@ export function SourceEditor({ projectId, doc, className, onSelectionChange, onA
           </div>
         }
       />
+      {liveTranslationEnabled ? (
+        <LiveTranslationCard
+          projectId={projectId}
+          file={doc.path}
+          content={doc.content}
+          selection={liveSelection}
+          cursor={cursor && cursor.documentId === doc.id ? { line: cursor.line, column: cursor.column } : null}
+          onClose={() => useAppStore.getState().updateSettings({ ai: { realtimeTranslate: false } })}
+        />
+      ) : null}
     </div>
   );
 }
