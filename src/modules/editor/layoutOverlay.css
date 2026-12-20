@@ -678,3 +678,93 @@
     transition: none;
   }
 }
+
+
+/* =====================================================================
+ * Drag declutter
+ * ---------------------------------------------------------------------
+ * While a float is being dragged, the layout map can contain dozens of
+ * full-width anchor zones. Painting all of them at once turns the page into
+ * a wall of blue boxes. Keep every zone in the DOM (same geometry, testid and
+ * data-* attributes for hit testing/tests), but during a drag only paint the
+ * actual active target: a quiet column outline, a light page band, or one
+ * slim insertion line for anchors.
+ * ===================================================================== */
+
+/* Other objects become quiet context; only the selected/dragged one stays loud. */
+.rp-layout-layer.is-dragging .rp-object:not(.is-selected) {
+  border-color: rgba(47, 111, 237, 0.22);
+  border-style: solid;
+  background: transparent;
+  box-shadow: none;
+  opacity: 0.55;
+}
+.rp-layout-layer.is-dragging .rp-object:not(.is-selected) .rp-object-chip {
+  display: none;
+}
+.rp-layout-layer.is-dragging .rp-object.is-selected {
+  background: rgba(47, 111, 237, 0.1);
+  box-shadow: 0 0 0 2px rgba(47, 111, 237, 0.25);
+}
+
+/* Hide every candidate zone first ... */
+.rp-layout-layer.is-dragging .rp-drop-zone {
+  opacity: 0;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+.rp-layout-layer.is-dragging .rp-drop-zone .rp-drop-zone-label {
+  display: none;
+}
+
+/* ... then bring back only the active column/double area as a quiet outline. */
+.rp-layout-layer.is-dragging .rp-drop-zone.is-column-active {
+  opacity: 1;
+  border: 1px dashed rgba(37, 99, 235, 0.34) !important;
+  background: rgba(37, 99, 235, 0.035) !important;
+  box-shadow: none !important;
+}
+.rp-layout-layer.is-dragging .rp-drop-zone.is-double.is-column-active {
+  border-color: rgba(124, 58, 237, 0.45) !important;
+  background: rgba(124, 58, 237, 0.05) !important;
+}
+
+/* Page top/bottom targets get a light band + their label when actually chosen. */
+.rp-layout-layer.is-dragging .rp-drop-zone.is-page-top.is-target-active,
+.rp-layout-layer.is-dragging .rp-drop-zone.is-page-bottom.is-target-active {
+  opacity: 1;
+  border: 1.5px dashed rgba(37, 99, 235, 0.75);
+  background: rgba(37, 99, 235, 0.08);
+  box-shadow: none;
+}
+.rp-layout-layer.is-dragging .rp-drop-zone.is-page-top.is-target-active .rp-drop-zone-label,
+.rp-layout-layer.is-dragging .rp-drop-zone.is-page-bottom.is-target-active .rp-drop-zone-label,
+.rp-layout-layer.is-dragging .rp-drop-zone.is-double.is-column-active .rp-drop-zone-label {
+  display: inline-block;
+}
+
+/* Anchors: no full-width boxes. The chosen insertion point is one slim line. */
+.rp-layout-layer.is-dragging .rp-drop-zone.is-anchor.is-target-active {
+  opacity: 1;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  overflow: visible;
+}
+.rp-layout-layer.is-dragging .rp-drop-zone.is-anchor.is-target-active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 2px;
+  margin-top: -1px;
+  border-radius: 999px;
+  background: #2563eb;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.9), 0 0 10px rgba(37, 99, 235, 0.45);
+}
+.rp-layout-layer.is-dragging .rp-drop-zone.is-anchor.is-target-active.is-blocked::before {
+  background: #dc2626;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.9), 0 0 10px rgba(220, 38, 38, 0.45);
+}

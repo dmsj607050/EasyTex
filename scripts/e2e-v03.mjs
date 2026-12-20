@@ -406,6 +406,12 @@ export async function runV03Suites(ctx) {
       await page.getByTestId('settings-latex-engine').selectOption('pdflatex');
       await page.waitForTimeout(450);
     }
+    // Settings is a modal dialog in V0.5+; close it so legacy suites can
+    // continue navigating via the activity rail and dashboard.
+    if (await page.locator('[role="dialog"]').count()) {
+      await page.keyboard.press('Escape').catch(() => undefined);
+      await page.waitForTimeout(400);
+    }
     return current;
   };
 

@@ -87,3 +87,10 @@ npm test（含所有历史套件 + 新增 collab）：**960 / 961 通过，36/37
 - 安装版 0.6.0 实际连接生产：登录 QA → 协作列表显示线上项目 → 打开 main.tex → 无 console 错误 → 退出。
 - 清理：QA 账号删除（accounts 0）、collab data 清空（projects 0）；未留测试数据。
 - 注意：首次线上注册时 IMAP 按 SINCE 日期粒度返回当天旧验证码导致一次 invalid-email-code（attempts=1）；改用按邮件日期取最新后成功——验证码/账号逻辑无问题（email 延迟约数秒）。
+
+## 3. V0.6.1 排版拖动覆盖层修复
+
+- 拖动时仅绘制当前命中的目标：锚点为一条插入细线（2px），栏/页顶为淡轮廓带标签；其余候选 drop-zone 仍在 DOM 中（保留 testid/几何供命中与 E2E）但 opacity:0；其它对象变淡并隐藏标签；隐藏悬停 tooltip。
+- 页面列数推断：若整页 anchors 都在左栏而全篇 map 为 two-column（如 \onecolumn 附录页），drop zone 与列标签按单栏处理，不再显示“右栏”目标。
+- 回归：V0.3 套件 3（twocol-floats/drag）3/3 通过；套件 4（restricted-template blocked drag）3/3 通过（子集运行因未重置种子项目，其 isolation seed 检查按既有逻辑报 seed missing）。typecheck/build 通过。
+- 另修旧 E2E 设置弹窗残留（V0.5 起 settings 为 modal，reset/ensurePdflatex 后按 Escape 关闭）以便运行 V0.3 套件。

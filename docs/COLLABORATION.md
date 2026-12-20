@@ -1,5 +1,7 @@
 # EasyTex 多作者协同编辑（V0.6 MVP）— 架构、验证与边界
 
+> **V0.6.1（2026-12-20）**：修复排版模式拖动时的覆盖层干扰（只画当前命中目标、锚点改细线、单栏附录页不再归类右栏），协作服务端无改动。
+
 > 状态（2026-12-20 14:19）：**已部署生产并安装 0.6.0**。协作服务 https://nucrobot.online/eastex-collab/ 已上线（eastex-collab 0.1.0，127.0.0.1:4190，nginx HTTP+WSS）；账号服务新增 lookup；已安装 integrated-20261220/EasyTex Setup 0.6.0.exe（整合 Venue 项目日历等改动）。线上 smoke 与安装版协作页面验证通过。部署/备份/回滚记录见 [COLLAB_DEPLOYMENT.md](COLLAB_DEPLOYMENT.md)。
 
 ## 1. 开发前检查（实际状态）

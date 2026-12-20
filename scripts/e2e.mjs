@@ -61,6 +61,12 @@ async function resetDemoViaSettings(page) {
   await page.getByTestId('dashboard').waitFor({ timeout: 8000 });
   // Allow filesystem purge + seed re-import (PDF assets fetch) to finish.
   await page.waitForTimeout(3500);
+  // The settings dialog stays open after "reset" in current builds; close it so
+  // legacy suites can continue to click the activity rail.
+  if (await page.locator('[role="dialog"]').count()) {
+    await page.keyboard.press('Escape').catch(() => undefined);
+    await page.waitForTimeout(400);
+  }
   await page.mouse.move(780, 500);
   await page.waitForTimeout(250);
 }

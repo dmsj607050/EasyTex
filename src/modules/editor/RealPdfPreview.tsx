@@ -782,6 +782,34 @@ function anchorsOnPage(map: DocumentObjectMap | null, page: number): MappedAncho
     .sort((a, b) => a.y - b.y || a.x - b.x || String(a.id).localeCompare(String(b.id)));
 }
 
+/**
+ * Most maps carry a single document-level column layout, but papers often use
+ * \onecolumn pages for appendices. When every anchor on a page sits in the
+ * left text column (and the global layout is two-column), treat that page as
+ * single-column for drop zones and "left/right column" labels. This avoids
+ * showing a fake right-column target on full-width appendix pages.
+ */
+function mapForPageColumns(map: DocumentObjectMap | null, page: number): DocumentObjectMap | null {
+  if (!map || !map.layout || map.layout.columns !== 2) return map;
+  const anchors = anchorsOnPage(map, page);
+  if (anchors.length < 2) return map;
+  const center = map.layout.textLeft + (map.layout.textRight - map.layout.textLeft) / 2;
+  const rightAnchors = anchors.filter((anchor) => anchor.x > center).length;
+  if (rightAnchors !== 0) return map;
+  const width = Math.max(24, map.layout.textRight - map.layout.textLeft);
+  return {
+    ...map,
+    layout: {
+      ...map.layout,
+      columns: 1,
+      pageLayout: 'one-column',
+      columnWidth: width,
+      gutter: 0,
+      columnBounds: [{ x: map.layout.textLeft, width }],
+    },
+  };
+}
+
 function placementTokenAllowed(template: TemplateProfile | null | undefined, token: 't' | 'b'): boolean {
   if (!template) return true;
   if (template.allowPlacementChange === false) return false;
@@ -935,8 +963,9 @@ function buildDropZones(
   dim: PageDim | null | undefined,
   tr: Translate,
 ): DropZoneSpec[] {
-  const geom = resolveLayoutGeometry(map, dim);
-  const anchors = anchorsOnPage(map, page);
+  const pageMap = mapForPageColumns(map, page);
+  const geom = resolveLayoutGeometry(pageMap, dim);
+  const anchors = anchorsOnPage(pageMap, page);
   const zones: DropZoneSpec[] = [];
   const textW = geom.textRight - geom.textLeft;
   const middleTop = geom.textTop + geom.topBand;
@@ -1058,14 +1087,15 @@ function resolveDropAt(
   dim: PageDim | null | undefined,
   tr: Translate,
 ): DropResolution {
-  const geom = resolveLayoutGeometry(map, dim);
+  const pageMap = mapForPageColumns(map, page);
+  const geom = resolveLayoutGeometry(pageMap, dim);
   const x = clamp(Number.isFinite(xPt) ? xPt : 0, 0, geom.pageWidth);
   const y = clamp(Number.isFinite(yPt) ? yPt : 0, 0, geom.pageHeight);
   const inDouble = geom.columns === 2 && Math.abs(x - geom.centerX) <= geom.doubleHalf;
   const column: 'single' | 'double' = inDouble ? 'double' : 'single';
   const columnSide: 'left' | 'right' | null =
     column === 'single' && geom.columns === 2 ? (x < geom.centerX ? 'left' : 'right') : null;
-  const anchors = anchorsOnPage(map, page);
+  const anchors = anchorsOnPage(pageMap, page);
   const textH = geom.textBottom - geom.textTop;
   const topEnd = geom.textTop + textH * TOP_BAND_RATIO;
   const bottomStart = geom.textBottom - textH * BOTTOM_BAND_RATIO;
@@ -3277,6 +3307,9 @@ export function RealPdfPreview({
   };
   const isColumnZoneActive = (zone: DropZoneSpec): boolean => {
     if (!activeDrop) return false;
+    // Page-top/page-bottom drops target the page band only; don't also paint
+    // whole-column/double column zones in that case.
+    if (activeDrop.targetKind === 'page-top' || activeDrop.targetKind === 'page-bottom') return false;
     if (zone.kind === 'double') return activeDrop.column === 'double';
     if (zone.kind === 'column-left') return activeDrop.column === 'single' && activeDrop.columnSide === 'left';
     if (zone.kind === 'column-right') return activeDrop.column === 'single' && activeDrop.columnSide === 'right';
@@ -4034,7 +4067,7 @@ export function RealPdfPreview({
           )
         : null}
 
-      {layoutActive && hoverTip && hoveredView && typeof document !== 'undefined'
+      {layoutActive && !dragState && hoverTip && hoveredView && typeof document !== 'undefined'
         ? createPortal(
             <div
               className={cn('rp-object-tooltip', 'is-' + hoverTip.placement)}

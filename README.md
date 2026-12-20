@@ -1,4 +1,4 @@
-# EasyTex V0.6.0
+# EasyTex V0.6.1
 
 > **Write like Word. Typeset like LaTeX. Research with AI.**
 
@@ -8,7 +8,8 @@ EasyTex 是面向科研人员的本地优先 AI 科研工作台：在一个桌�
 
 ## 当前状态
 
-- **版本**：0.6.0（2026-12-20）；Windows 安装包已构建并安装（EasyTex 0.6.0）。
+- **版本**：0.6.1（2026-12-20）；Windows 安装包已构建并安装（EasyTex 0.6.1）。
+- **V0.6.1 排版修复**：拖动浮动体时只绘制当前命中的目标（锚点为一条插入细线，栏/页顶为淡轮廓），隐藏其余候选框与对象标签；单栏附录页不再误显示“右栏”目标；关闭拖动时的悬停提示。
 - **代码检查**：npm run typecheck、npm run build 通过。
 - **自动化测试**：最近一次全量 Vitest 为 960 / 961 通过；唯一失败为依赖外部 CCFDDL 响应的既有网络测试（ccfddlProvider.test.ts）。协作专题：后端集成 8 / 8、真实 LaTeX 快照编译 1 / 1、双浏览器 E2E 13 / 13。
 - **线上服务**：账号 https://nucrobot.online/eastex-api/ ；协作 https://nucrobot.online/eastex-collab/ （HTTP + WebSocket）。
