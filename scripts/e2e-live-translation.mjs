@@ -38,6 +38,10 @@ try {
     throw new Error('no monaco; body=' + bt);
   }
   await page.waitForTimeout(1500);
+  // Use source-only mode so the editor pane is wide: this is where the card
+  // must stretch to the editor's width (not stay a fixed 380px square).
+  const sourceMode = page.getByTestId('editor-mode-source');
+  if (await sourceMode.count()) { await sourceMode.click(); await page.waitForTimeout(900); }
 
   const report = { ok: false, steps: {} };
   report.steps.toggleVisible = (await page.getByTestId('editor-live-translation').count()) === 1;
@@ -48,6 +52,14 @@ try {
   report.steps.cardVisible = true;
   report.steps.contrastDark = await page.getByTestId('live-translation-card').getAttribute('data-contrast');
   report.steps.sourceTheme = await page.getByTestId('live-translation-card').getAttribute('data-source-theme');
+  const widthInfo = await page.evaluate(() => {
+    const editor = document.querySelector('[data-testid="source-editor"]')?.getBoundingClientRect();
+    const card = document.querySelector('[data-testid="live-translation-card"]')?.getBoundingClientRect();
+    return { editorWidth: Math.round(editor?.width ?? 0), cardWidth: Math.round(card?.width ?? 0) };
+  });
+  report.steps.editorWidth = widthInfo.editorWidth;
+  report.steps.cardWidth = widthInfo.cardWidth;
+  report.steps.cardIsEditorWidth = widthInfo.editorWidth > 0 && widthInfo.cardWidth >= widthInfo.editorWidth - 40;
 
   // Put the cursor inside a prose paragraph (line containing this text).
   const line = page.locator('.view-line', { hasText: 'Start writing your introduction here' }).first();
@@ -104,7 +116,7 @@ try {
   report.steps.errors = errors.slice(0, 5);
 
   report.ok = report.steps.toggleVisible && report.steps.noCardBeforeToggle && report.steps.cardVisible
-    && report.steps.contrastDark === 'light' && report.steps.sourceTheme === 'dark'
+    && report.steps.contrastDark === 'light' && report.steps.sourceTheme === 'dark' && report.steps.cardIsEditorWidth
     && report.steps.errorCode === 'not-configured' && report.steps.settingsButton && report.steps.retryButton
     && report.steps.aiConfigPutStatus === 200 && report.steps.candidateNonEmpty
     && report.steps.sourceThemeAfterToggle === 'light' && report.steps.contrastAfterToggle === 'dark'

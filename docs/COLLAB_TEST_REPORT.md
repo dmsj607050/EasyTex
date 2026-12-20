@@ -106,3 +106,8 @@ npm test（含所有历史套件 + 新增 collab）：**960 / 961 通过，36/37
 - 真机复现：用当前 DeepSeek 配置直接调用 /api/ai/writing（realtime translate）正常返回中文候选；但 server 的 ok 是受保护内容校验（check.ok），不是请求是否成功。ok=false 无 error 时旧 UI 落入通用“翻译失败”。
 - 修复：interpretLiveTranslationResult 对 error / blocked / candidate 三态判定；候选保留并显示 notes（protection violations、warnings）；不受支持或结构不完整的 LaTeX 选区显示服务端 explanation+violation，而不是通用失败；错误行显示 errorCode。
 - 单测 tests/live-translation.test.ts 11/11；e2e:live-translation 仍全过；typecheck/build 通过。
+
+## 6. V0.6.4 实时翻译框宽度自适应
+
+- CSS：`.live-translation-card` 使用 left/right 16px、width:auto，不再固定 380px；max-height 40%（280px）。
+- E2E 更新：切到源码模式后测 editorWidth=830, cardWidth=798（差 32px 边距），通过；此前分栏 390→358 也符合预期。
