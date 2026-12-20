@@ -1,4 +1,4 @@
-import { Check, Copy, Download, FileDown, LayoutGrid } from 'lucide-react';
+import { Check, Copy, Download, FileDown, FilePlus2, LayoutGrid } from 'lucide-react';
 import type { Figure } from '@/types';
 import { useI18n } from '@/i18n';
 import { Badge, Button } from '@/components/ui';
@@ -7,11 +7,12 @@ import { chartTypeLabelKey, kindLabelKey } from '../figureUtils';
 
 export interface EditorHeaderProps {
   figure: Figure;
-  isDemo: boolean;
   savedLabel: string;
   exporting: ExportFormat | null;
   onNameChange: (name: string) => void;
   onCopyLatex: () => void;
+  onInsert: () => void;
+  inserting: boolean;
   onOpenLayout: () => void;
   onExport: (format: ExportFormat) => void;
 }
@@ -19,11 +20,12 @@ export interface EditorHeaderProps {
 /** Sticky editor bar: editable name, badges, auto-save state and export actions. */
 export function EditorHeader({
   figure,
-  isDemo,
   savedLabel,
   exporting,
   onNameChange,
   onCopyLatex,
+  onInsert,
+  inserting,
   onOpenLayout,
   onExport,
 }: EditorHeaderProps) {
@@ -50,17 +52,6 @@ export function EditorHeader({
             {t(chartTypeLabelKey(figure.chartConfig.chartType))}
           </Badge>
         ) : null}
-        {isDemo ? (
-          <Badge
-            variant="warn"
-            size="xs"
-            dot
-            data-testid="figure-demo-badge"
-            title={t('figure.editor.demoTooltip')}
-          >
-            {t('figure.editor.demoBadge')}
-          </Badge>
-        ) : null}
         <span
           className="ml-auto inline-flex min-w-0 items-center gap-1.5 text-[10.5px] tabular-nums text-muted"
           data-testid="figure-autosave"
@@ -73,6 +64,9 @@ export function EditorHeader({
       </div>
 
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        <Button variant="primary" size="sm" icon={FilePlus2} onClick={onInsert} loading={inserting} disabled={inserting} data-testid="figure-insert-paper">
+          {t('figure.actions.insertPaper')}
+        </Button>
         <Button variant="secondary" size="sm" icon={Copy} onClick={onCopyLatex} data-testid="figure-copy-latex">
           {t('figure.actions.copyLatex')}
         </Button>

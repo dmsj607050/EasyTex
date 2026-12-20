@@ -5,6 +5,7 @@ import { useI18n } from '@/i18n';
 import { cn } from '@/lib/cn';
 import type { Reference } from '@/types';
 import { PersistedDocsPanel, type PersistedDocsPanelProps } from './PersistedDocsPanel';
+import { WritingArchitecture } from './WritingArchitecture';
 import { ReferenceList } from './ReferenceList';
 import { ReferenceReader } from './ReferenceReader';
 import type { PdfUploadState } from './ReadingView';
@@ -225,6 +226,7 @@ export function LibraryTab({
   if (projectRefs.length === 0) {
     return (
       <div className="flex min-h-0 flex-1 flex-col">
+        <WritingArchitecture key={projectId} projectId={projectId} documents={persistedDocs} />
         <PersistedDocsPanel {...kbPanel} />
         <div data-testid="lit-list" className="flex min-h-0 flex-1 items-center justify-center overflow-y-auto p-5 lg:p-8">
           <EmptyState
@@ -273,6 +275,7 @@ export function LibraryTab({
     }
     return (
       <div className="flex min-h-0 flex-1 flex-col">
+        <WritingArchitecture key={projectId} projectId={projectId} documents={persistedDocs} />
         <PersistedDocsPanel {...kbPanel} />
         <LibraryToolbar
           filters={filters}
@@ -297,7 +300,8 @@ export function LibraryTab({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <PersistedDocsPanel {...kbPanel} />
+      <WritingArchitecture key={projectId} projectId={projectId} documents={persistedDocs} />
+        <PersistedDocsPanel {...kbPanel} />
       <LibraryToolbar
         filters={filters}
         allTags={allTags}

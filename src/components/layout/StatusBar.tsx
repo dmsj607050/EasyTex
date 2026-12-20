@@ -6,9 +6,7 @@ import {
   CircleDot,
   HardDrive,
   LoaderCircle,
-  PanelLeft,
   Sparkles,
-  Target,
 } from 'lucide-react';
 import { useAppStore } from '@/store/useAppStore';
 import { useProjectStore } from '@/store/useProjectStore';
@@ -17,7 +15,7 @@ import { useToastStore, toast } from '@/store/useToastStore';
 import { useI18n } from '@/i18n';
 import { cn } from '@/lib/cn';
 import { formatNumber } from '@/lib/format';
-import { MODULE_META, moduleHasSidebar } from '@/config/modules';
+import { MODULE_META } from '@/config/modules';
 import { openMainEditor } from '@/lib/navigation';
 import { saveAllWithToast } from '@/lib/editorActions';
 import { ensureProjectEditorTabs, findMainDocument } from '@/lib/sourceInsert';
@@ -26,7 +24,6 @@ export function StatusBar() {
   const { t, locale } = useI18n();
   const activeModule = useAppStore((s) => s.activeModule);
   const activeProjectId = useAppStore((s) => s.activeProjectId);
-  const sidebarCollapsed = useAppStore((s) => s.layout.sidebarCollapsed);
   const aiOpen = useAppStore((s) => s.layout.aiOpen);
   const settings = useAppStore((s) => s.settings);
   const editorTabs = useAppStore((s) => s.editorTabs);
@@ -36,7 +33,6 @@ export function StatusBar() {
   const documents = useProjectStore((s) => s.documents);
   const compile = useEditorStore((s) => s.compile);
   const cursor = useEditorStore((s) => s.cursor);
-  const toggleSidebar = useAppStore((s) => s.toggleSidebar);
   const toggleAi = useAppStore((s) => s.toggleAi);
   const setLocale = useAppStore((s) => s.setLocale);
   const setActiveModule = useAppStore((s) => s.setActiveModule);
@@ -80,16 +76,10 @@ export function StatusBar() {
                 : { icon: CircleDot, label: t('status.compileReady'), cls: 'text-muted', spin: false };
   const CompileIcon = compileMeta.icon;
   const compileSuffix =
-    compile.status === 'idle' || compile.status === 'compiling'
-      ? null
-      : compile.compileSource === 'demo'
-        ? t('status.demoBuild')
-        : compile.compileSource === 'local'
-          ? t('status.realBuild')
-          : null;
-  const compileTitle =
-    (compile.compileSource === 'demo' ? t('status.demoCompileHint') : t('status.realCompileHint')) +
-    (compile.stale ? ' · ' + t('status.stalePdf') : '');
+    compile.status !== 'idle' && compile.status !== 'compiling' && compile.compileSource === 'local'
+      ? t('status.realBuild')
+      : null;
+  const compileTitle = t('status.realCompileHint') + (compile.stale ? ' · ' + t('status.stalePdf') : '');
 
   const handleCompileClick = () => {
     ensureProjectEditorTabs(activeProjectId);
@@ -102,7 +92,7 @@ export function StatusBar() {
   };
 
   const cyclePage = () => {
-    const pages = Math.max(1, compile.pages || 2);
+    const pages = Math.max(1, compile.pdfPages || 1);
     const next = compile.currentPage >= pages ? 1 : compile.currentPage + 1;
     setCompile({ currentPage: next });
   };
@@ -136,19 +126,6 @@ export function StatusBar() {
       className="relative z-40 flex h-6 shrink-0 select-none items-center justify-between gap-2 border-t border-line bg-[var(--statusbar)] pl-1 pr-1.5 text-[10.5px] text-muted"
     >
       <div className="flex min-w-0 items-center gap-0.5">
-        {moduleHasSidebar(activeModule) ? (
-          <button
-            type="button"
-            onClick={() => toggleSidebar()}
-            title={sidebarCollapsed ? t('sidebar.expand') : t('sidebar.collapse')}
-            aria-label={sidebarCollapsed ? t('sidebar.expand') : t('sidebar.collapse')}
-            aria-pressed={!sidebarCollapsed}
-            data-testid="status-sidebar-toggle"
-            className="flex h-[20px] w-6 items-center justify-center rounded-sm text-muted transition-colors hover:bg-surface-2 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
-          >
-            <PanelLeft className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
-        ) : null}
         {project ? (
           <button
             type="button"
@@ -224,9 +201,9 @@ export function StatusBar() {
           className="flex h-[20px] items-center gap-1 rounded-sm px-1.5 font-mono text-[10px] tabular-nums transition-colors hover:bg-surface-2 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
         >
           <span className="text-faint">{t('status.page')}</span>
-          <span className="text-ink-2">{Math.min(compile.currentPage, Math.max(1, compile.pages))}</span>
+          <span className="text-ink-2">{compile.pdfPages > 0 ? Math.min(compile.currentPage, compile.pdfPages) : '—'}</span>
           <span className="text-faint">/</span>
-          <span>{Math.max(1, compile.pages)}</span>
+          <span>{compile.pdfPages > 0 ? compile.pdfPages : '—'}</span>
         </button>
       </div>
 
@@ -261,7 +238,7 @@ export function StatusBar() {
           )}
         >
           <Sparkles className="h-3 w-3" aria-hidden="true" />
-          <span>{t('status.aiDemo')}</span>
+          <span>{t('status.aiAssistant')}</span>
         </button>
         <span className="mx-0.5 h-3 w-px bg-line" aria-hidden="true" />
         <button

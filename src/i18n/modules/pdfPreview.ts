@@ -1,19 +1,19 @@
 import type { LocaleMessages } from '../types';
 
 /* ============================================================
- * Real PDF preview module messages (zh / en).
+ * PDF preview module messages (zh / en).
  * Keys are namespaced under pdfPreview.*; the PDF document
  * content itself is never translated.
  * ============================================================ */
 
 export const pdfPreviewMessages: LocaleMessages = {
   /* ----------------------------- shell / toolbar ----------------------------- */
-  'pdfPreview.aria': { zh: '真实 PDF 预览', en: 'Real PDF preview' },
+  'pdfPreview.aria': { zh: 'PDF 预览', en: 'PDF preview' },
   'pdfPreview.toolbarAria': { zh: 'PDF 预览工具栏', en: 'PDF preview toolbar' },
   'pdfPreview.documentAria': { zh: 'PDF 文档页面', en: 'PDF document pages' },
   'pdfPreview.scrollAria': { zh: 'PDF 页面滚动区域', en: 'PDF pages scroll area' },
-  'pdfPreview.realBadge': { zh: '真实 PDF', en: 'Real PDF' },
-  'pdfPreview.jobTitle': { zh: '编译任务 {jobId}（真实 LaTeX 编译产物）', en: 'Compile job {jobId} (real LaTeX output)' },
+  'pdfPreview.realBadge': { zh: 'PDF', en: 'PDF' },
+  'pdfPreview.jobTitle': { zh: '编译任务 {jobId}（真实 LaTeX 编译产物）', en: 'Compile job {jobId} (LaTeX output)' },
   'pdfPreview.footerAria': { zh: 'PDF 预览状态', en: 'PDF preview status' },
   'pdfPreview.rendererNote': { zh: 'PDF.js 本地渲染', en: 'PDF.js local render' },
 
@@ -65,7 +65,7 @@ export const pdfPreviewMessages: LocaleMessages = {
   'pdfPreview.download': { zh: '下载 PDF', en: 'Download PDF' },
   'pdfPreview.downloading': { zh: '正在下载 PDF…', en: 'Downloading PDF…' },
   'pdfPreview.downloadStarted': { zh: '已开始下载 {filename}', en: 'Download started: {filename}' },
-  'pdfPreview.downloadStartedDesc': { zh: '由本地服务提供的真实编译产物。', en: 'Real compiled artifact served by the local service.' },
+  'pdfPreview.downloadStartedDesc': { zh: '由本地服务提供的编译产物。', en: 'Compiled artifact served by the local service.' },
   'pdfPreview.downloadFailed': { zh: '下载 PDF 失败', en: 'Could not download the PDF' },
 
   /* ----------------------------- sync / SyncTeX ----------------------------- */
@@ -89,7 +89,7 @@ export const pdfPreviewMessages: LocaleMessages = {
   'pdfPreview.errorDetail': { zh: '错误详情', en: 'Error details' },
   'pdfPreview.retry': { zh: '重试', en: 'Retry' },
   'pdfPreview.emptyTitle': { zh: '暂无编译结果', en: 'No compiled PDF yet' },
-  'pdfPreview.emptyDesc': { zh: '编译成功后，这里将显示真实的 PDF 页面。', en: 'Once a compile succeeds, the real PDF pages will appear here.' },
+  'pdfPreview.emptyDesc': { zh: '编译成功后，这里将显示真实的 PDF 页面。', en: 'Once a compile succeeds, the PDF pages will appear here.' },
   /* ----------------------------- V0.3 interaction modes / layout edit ----------------------------- */
   'pdfPreview.modeAria': { zh: 'PDF 交互模式', en: 'PDF interaction mode' },
   'pdfPreview.mode.browse': { zh: '浏览', en: 'Browse' },

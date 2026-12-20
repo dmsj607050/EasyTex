@@ -27,7 +27,6 @@ interface CompileLogPanelProps {
   onCancel: () => void;
   onClose: () => void;
   onClear: () => void;
-  onRunDemo: () => void;
   onOpenDiagnostic: (diagnostic: LatexDiagnostic) => void;
   onSwitchTab: (tab: 'log' | 'problems') => void;
   /** V0.4: compile-fix assistant for a diagnostic. */
@@ -68,8 +67,7 @@ function statusMeta(status: CompileState['status']): {
  * Bottom build dock with two tabs:
  *  - Problems: structured diagnostics from the real compiler (clickable when a
  *    reliable source location exists; raw log retained for everything else).
- *  - Build Log: streamed raw output from the local latexmk/TeX processes, or
- *    clearly labelled demo output when the demo compiler was used.
+ *  - Build Log: streamed raw output from the local latexmk/TeX processes.
  */
 export function CompileLogPanel({
   onCompile,
@@ -77,7 +75,6 @@ export function CompileLogPanel({
   onCancel,
   onClose,
   onClear,
-  onRunDemo,
   onOpenDiagnostic,
   onSwitchTab,
   onAiAssist,
@@ -92,7 +89,7 @@ export function CompileLogPanel({
     diagnostics,
     errors,
     warnings,
-    pages,
+    pdfPages,
     durationMs,
     lastCompiledAt,
     cached,
@@ -105,7 +102,6 @@ export function CompileLogPanel({
   } = compile;
   const compiling = status === 'compiling';
   const meta = statusMeta(status);
-  const isDemo = compileSource === 'demo';
   const isReal = compileSource === 'local';
   const panelTab = dockTab === 'problems' ? 'problems' : 'log';
   const problemCount = diagnostics.length;
@@ -142,9 +138,7 @@ export function CompileLogPanel({
         <div className="compile-header-left">
           <Terminal className="h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />
           <span className="compile-title">{t('latex.panel.title', undefined, 'Build')}</span>
-          {isDemo ? (
-            <Badge variant="warn" size="xs" data-testid="compile-demo-badge">{t('latex.panel.demoBadge', undefined, 'Demo build · simulated')}</Badge>
-          ) : isReal ? (
+          {isReal ? (
             <Badge variant="ok" size="xs" dot data-testid="compile-real-badge">{t('latex.panel.realBadge', undefined, 'Real LaTeX')}</Badge>
           ) : null}
           <Badge variant={meta.variant} size="xs" dot className={compiling ? 'animate-pulse-soft' : undefined} data-testid="compile-status-badge">
@@ -160,7 +154,7 @@ export function CompileLogPanel({
             </span>
             {lastCompiledAt ? (
               <>
-                {pages > 0 ? <span className="compile-count">{t('latex.panel.pages', { n: pages }, pages + ' p.')}</span> : null}
+                {pdfPages > 0 ? <span className="compile-count">{t('latex.panel.pages', { n: pdfPages }, pdfPages + ' p.')}</span> : null}
                 {durationMs !== null ? (
                   <span className="compile-count">
                     {durationMs === 0 ? '<0.1 s' : t('latex.panel.duration', { seconds: (durationMs / 1000).toFixed(1) }, (durationMs / 1000).toFixed(1) + 's')}
@@ -286,13 +280,6 @@ export function CompileLogPanel({
         </span>
       </div>
 
-      {isDemo ? (
-        <div className="flex items-center gap-1.5 border-b border-warn/20 bg-warn-soft/60 px-3 py-1.5 text-[10.5px] leading-relaxed text-warn" data-testid="compile-demo-note" role="note">
-          <Info className="h-3 w-3 shrink-0" aria-hidden="true" />
-          {t('latex.panel.demoNote', undefined, 'This is a demo compile (simulated logs + demo preview), not a real LaTeX result.')}
-        </div>
-      ) : null}
-
       {hasError && pdfJobId ? (
         <div className="flex items-start gap-1.5 border-b border-warn/20 bg-warn-soft/60 px-3 py-1.5 text-[10.5px] leading-relaxed text-warn" data-testid="compile-stale-note" role="status">
           <AlertTriangle className="mt-[1px] h-3 w-3 shrink-0" aria-hidden="true" />
@@ -334,7 +321,7 @@ export function CompileLogPanel({
                     <div className="text-[12px] font-medium text-ink-2">{t('latex.panel.emptyTitle', undefined, 'No build yet')}</div>
                     <div className="mt-0.5 text-[11px] leading-relaxed text-muted">
                       {serviceStatus === 'unavailable'
-                        ? t('latex.panel.emptyDemoDesc', undefined, 'The local LaTeX service is unavailable.')
+                        ? t('latex.panel.emptyServiceDesc', undefined, 'The local LaTeX service is unavailable.')
                         : t('latex.panel.emptyDesc', undefined, 'Click Compile to run the real local LaTeX engine.')}
                     </div>
                     {message ? <div className="mt-1 text-[10.5px] text-danger">{message}</div> : null}
@@ -342,9 +329,6 @@ export function CompileLogPanel({
                   <div className="flex flex-wrap items-center justify-center gap-1.5">
                     <Button size="xs" variant="subtle" icon={Play} onClick={onCompile} data-testid="compile-empty-run">
                       {t('latex.panel.rebuild', undefined, 'Rebuild')}
-                    </Button>
-                    <Button size="xs" variant="ghost" icon={Play} onClick={onRunDemo} data-testid="compile-run-demo">
-                      {t('latex.panel.runDemo', undefined, 'Run demo compile')}
                     </Button>
                   </div>
                 </div>

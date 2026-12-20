@@ -40,8 +40,6 @@ export function LiteraturePanel({
             ? t('dashboard.lit.metaMatched', { matched, total })
             : t('dashboard.lit.meta', { total })
         }
-        demo={t('dashboard.lit.demo')}
-        demoTooltip={t('dashboard.demo.tooltip')}
         action={
           <ActionLink
             iconRight={ArrowRight}

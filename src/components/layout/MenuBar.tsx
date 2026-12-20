@@ -16,8 +16,10 @@ import {
   Image as ImageIcon,
   Info,
   Keyboard,
+  KeyRound,
   Landmark,
   Languages,
+  LogOut,
   LayoutDashboard,
   LayoutGrid,
   Library,
@@ -36,6 +38,7 @@ import {
   Trash2,
   Upload,
   User,
+  Users,
   X,
   type LucideIcon,
 } from 'lucide-react';
@@ -60,6 +63,10 @@ import { ensureProjectEditorTabs, findMainDocument } from '@/lib/sourceInsert';
 import { dispatchLiteratureEvent } from '@/lib/eventBridge';
 import { exportProjectArchive } from '@/lib/projectFiles';
 import { cleanProjectCompileCache } from '@/lib/compileController';
+import { accountInitials } from '@shared/accountContracts';
+import { useAccountStore } from '@/store/useAccountStore';
+import { useCollabStore } from '@/store/useCollabStore';
+import { ChangePasswordModal } from '@/components/account/ChangePasswordModal';
 
 type MenuId = 'file' | 'edit' | 'view' | 'research' | 'tools' | 'help' | 'project' | 'user';
 
@@ -92,6 +99,7 @@ const LABEL = (id: string, label: string): MenuLabel => ({ type: 'label', id, la
 export function MenuBar() {
   const { t, locale } = useI18n();
   const activeModule = useAppStore((s) => s.activeModule);
+  const settingsOpen = useAppStore((s) => s.settingsOpen);
   const activeProjectId = useAppStore((s) => s.activeProjectId);
   const settings = useAppStore((s) => s.settings);
   const sidebarCollapsed = useAppStore((s) => s.layout.sidebarCollapsed);
@@ -102,6 +110,11 @@ export function MenuBar() {
   const docs = useProjectStore((s) => s.documents);
   const activeProject = projects.find((p) => p.id === activeProjectId) ?? projects[0];
   const [openMenu, setOpenMenu] = useState<MenuId | null>(null);
+  const [passwordOpen, setPasswordOpen] = useState(false);
+  const accountStatus = useAccountStore((s) => s.status);
+  const accountLogout = useAccountStore((s) => s.logout);
+  const accountProfile = accountStatus?.required && accountStatus.authenticated ? accountStatus.profile ?? null : null;
+  const accountInitialsText = accountProfile ? accountInitials(accountProfile) : 'LC';
   const headerRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -300,7 +313,7 @@ export function MenuBar() {
         label: t('menu.tools'),
         entries: [
           LABEL('tools-build', t('menu.toolsGroup')),
-          { id: 'compile', label: t('menu.compile'), icon: Play, shortcut: actionShortcut('compile'), description: t('latex.menu.compileDesc', undefined, 'Run the real local LaTeX engine (demo fallback available when offline).'), onSelect: () => openEditorAction('compile') },
+          { id: 'compile', label: t('menu.compile'), icon: Play, shortcut: actionShortcut('compile'), description: t('latex.menu.compileDesc', undefined, 'Run the local LaTeX engine.'), onSelect: () => openEditorAction('compile') },
           { id: 'auto-compile', label: t('settings.latex.autoCompile'), icon: Play, checked: settings.latex.autoCompile, description: t('settings.latex.autoCompileDesc'), onSelect: toggleAutoCompile },
           { id: 'clean-cache', label: t('settings.latex.cleanCache'), icon: Trash2, description: t('settings.latex.cacheDesc'), onSelect: cleanBuildCache },
           { id: 'formula-t', label: t('menu.formula'), icon: Sigma, shortcut: actionShortcut('formula'), onSelect: () => openEditorAction('formula') },
@@ -412,7 +425,7 @@ export function MenuBar() {
         <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: activeProject?.color ?? 'var(--accent)' }} aria-hidden="true" />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[12px] font-semibold leading-tight text-ink">{activeProject?.name ?? t('top.noProjects')}</span>
-          <span className="hidden truncate text-[10px] leading-tight text-faint xl:block">{activeProject?.targetVenue ?? t('app.prototype')}</span>
+          <span className="hidden truncate text-[10px] leading-tight text-faint xl:block">{activeProject?.targetVenue ?? t('top.noTargetVenue')}</span>
         </span>
         <ChevronDown className={cn('h-3.5 w-3.5 shrink-0 text-faint transition-transform', openMenu === 'project' && 'rotate-180')} aria-hidden="true" />
       </button>
@@ -489,19 +502,41 @@ export function MenuBar() {
           openMenu === 'user' && 'ring-2 ring-accent/60',
         )}
       >
-        LC
+        {accountInitialsText}
       </button>
       {openMenu === 'user' ? (
         <div role="menu" aria-label={t('top.userMenu')} className="absolute right-0 top-[calc(100%+6px)] z-[90] w-[244px] animate-fade-in rounded-lg border border-line-strong bg-panel p-1.5 shadow-[var(--shadow-lg)]">
           <div className="flex items-center gap-2.5 px-2.5 py-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-full border border-accent-line/60 bg-accent-soft text-[11px] font-semibold text-accent">LC</div>
+            <div className="flex h-8 w-8 items-center justify-center rounded-full border border-accent-line/60 bg-accent-soft text-[11px] font-semibold text-accent">{accountInitialsText}</div>
             <div className="min-w-0">
-              <div className="truncate text-[12.5px] font-semibold text-ink">Lin Chen</div>
-              <div className="truncate text-[10.5px] text-faint">{t('top.userRole')}</div>
+              <div className="truncate text-[12.5px] font-semibold text-ink" data-testid="user-menu-name">{accountProfile ? accountProfile.displayName || accountProfile.username : 'Lin Chen'}</div>
+              <div className="truncate text-[10.5px] text-faint" data-testid="user-menu-role">{accountProfile ? '@' + accountProfile.username + ' · ' + t('account.menuRole') : t('top.userRole')}</div>
             </div>
           </div>
           <div className="my-1.5 h-px bg-line" />
           {[
+            ...(accountProfile
+              ? [
+                  {
+                    id: 'user-logout',
+                    label: t('account.logout'),
+                    icon: LogOut,
+                    onClick: () => {
+                      setOpenMenu(null);
+                      void (async () => {
+                        try {
+                          await accountLogout();
+                        } finally {
+                          window.location.reload();
+                        }
+                      })();
+                    },
+                  },
+                ]
+              : []),
+            ...(accountProfile
+              ? [{ id: 'user-password', label: t('account.changePassword'), icon: KeyRound, onClick: () => { setOpenMenu(null); setPasswordOpen(true); } }]
+              : []),
             { id: 'user-settings', label: t('top.profileSettings'), icon: Settings, onClick: () => navigate(() => navigateTo('settings')) },
             { id: 'user-lang', label: t('top.toggleLanguage') + ' · ' + (locale === 'zh' ? 'English' : '中文'), icon: Languages, onClick: switchLanguage },
             { id: 'user-shortcuts', label: t('menu.shortcuts'), icon: Keyboard, onClick: () => navigate(() => useAppStore.getState().setDialog('shortcuts')) },
@@ -513,6 +548,7 @@ export function MenuBar() {
                 key={item.id}
                 type="button"
                 role="menuitem"
+                data-testid={'menu-' + item.id}
                 onClick={item.onClick}
                 className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-[12.5px] text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink"
               >
@@ -523,6 +559,7 @@ export function MenuBar() {
           })}
         </div>
       ) : null}
+      <ChangePasswordModal open={passwordOpen} onClose={() => setPasswordOpen(false)} />
     </div>
   );
 
@@ -574,6 +611,17 @@ export function MenuBar() {
         <div className="mx-0.5 hidden h-5 w-px bg-line sm:block" aria-hidden="true" />
         <button
           type="button"
+          data-testid="collab-open-button"
+          aria-label={locale === 'zh' ? '多人协作' : 'Collaboration'}
+          title={locale === 'zh' ? '多人协作论文工作台' : 'Collaborative writing workspace'}
+          onClick={() => useCollabStore.getState().setOpen(true)}
+          className="flex h-7 items-center gap-1.5 rounded-md px-2 text-[11px] font-medium text-muted transition-colors hover:bg-surface-2 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
+        >
+          <Users className="h-4 w-4" aria-hidden="true" />
+          <span className="hidden xl:inline">{locale === 'zh' ? '协作' : 'Collab'}</span>
+        </button>
+        <button
+          type="button"
           data-testid="theme-toggle"
           aria-label={settings.theme === 'dark' ? t('top.themeLight') : t('top.themeDark')}
           title={settings.theme === 'dark' ? t('top.themeLight') : t('top.themeDark')}
@@ -590,7 +638,7 @@ export function MenuBar() {
           onClick={() => navigate(() => navigateTo('settings'))}
           className={cn(
             'flex h-7 w-7 items-center justify-center rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70',
-            activeModule === 'settings' ? 'bg-accent-soft text-accent' : 'text-muted hover:bg-surface-2 hover:text-ink',
+            settingsOpen ? 'bg-accent-soft text-accent' : 'text-muted hover:bg-surface-2 hover:text-ink',
           )}
         >
           <Settings className="h-4 w-4" aria-hidden="true" />

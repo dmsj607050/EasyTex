@@ -70,14 +70,6 @@ function Section({
   );
 }
 
-function SidebarNote({ children }: { children: ReactNode }) {
-  return (
-    <div className="mx-2.5 my-2 rounded-md border border-dashed border-line px-2.5 py-2 text-[10.5px] leading-relaxed text-faint">
-      {children}
-    </div>
-  );
-}
-
 function NavRow({
   icon: Icon,
   label,
@@ -309,7 +301,6 @@ function LiteratureSidebar() {
           ))
         )}
       </Section>
-      <SidebarNote>{t('sidebar.prototypeNote')}</SidebarNote>
     </div>
   );
 }

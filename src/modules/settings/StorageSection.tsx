@@ -1,9 +1,8 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   FileDown,
   HardDrive,
-  HardDriveDownload,
   Info,
   RefreshCw,
   RotateCcw,
@@ -14,8 +13,8 @@ import { formatDateTime } from '@/lib/format';
 import { useAiStore } from '@/store/useAiStore';
 import { useAppStore } from '@/store/useAppStore';
 import { useProjectStore } from '@/store/useProjectStore';
-import { toastSuccess } from '@/store/useToastStore';
-import { rehydrateProjectFilesAfterReset, resetProjectFilesForDemo } from '@/lib/projectFiles';
+import { toastError, toastSuccess } from '@/store/useToastStore';
+import { resetProjectFilesForDemo } from '@/lib/projectFiles';
 import {
   Callout,
   OptionPills,
@@ -41,7 +40,8 @@ export function StorageSection() {
   const projectState = useProjectStore((state) => state);
   const aiState = useAiStore((state) => state);
   const { settings, updateSettings, resetSettings, resetAppState } = appState;
-  const { resetDemo } = projectState;
+  const { resetDemo, importBackup } = projectState;
+  const importInputRef = useRef<HTMLInputElement>(null);
 
   const [resetOpen, setResetOpen] = useState(false);
   const openReset = useCallback(() => setResetOpen(true), []);
@@ -57,16 +57,34 @@ export function StorageSection() {
     : t('settings.storage.neverBackedUp');
   const exportFile = backupFileName();
 
-  const handleBackupNow = () => {
-    updateSettings({ storage: { lastBackupAt: new Date().toISOString() } });
-    toastSuccess(t('settings.storage.backupNowToast'), t('settings.storage.backupNowToastDesc'));
+  const handleExport = () => {
+    try {
+      const file = backupFileName();
+      const payload = buildBackupPayload();
+      downloadTextFile(file, JSON.stringify(payload, null, 2), 'application/json;charset=utf-8');
+      toastSuccess(t('settings.storage.exportToast'), t('settings.storage.exportToastDesc', { file }));
+    } catch (error) {
+      toastError(locale === 'zh' ? '无法导出备份' : 'Backup export failed', error instanceof Error ? error.message : String(error));
+    }
   };
 
-  const handleExport = () => {
-    const file = backupFileName();
-    const payload = buildBackupPayload();
-    downloadTextFile(file, JSON.stringify(payload, null, 2), 'application/json;charset=utf-8');
-    toastSuccess(t('settings.storage.exportToast'), t('settings.storage.exportToastDesc', { file }));
+  const handleImport = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    try {
+      const parsed: unknown = JSON.parse(await file.text());
+      if (!parsed || typeof parsed !== 'object' || (parsed as { kind?: unknown }).kind !== 'eastex-project-backup') throw new Error('不是 EasyTex 备份文件');
+      const payload = parsed as Record<string, unknown>;
+      const projectPayload = Object.fromEntries(['projects', 'documents', 'figures', 'tables', 'references', 'terms', 'experiments', 'tasks', 'submissions', 'reviewComments', 'venues', 'fileAssets'].map((key) => [key, payload[key]]));
+      const existing = useProjectStore.getState().projects.length;
+      if (existing > 0 && !window.confirm(locale === 'zh' ? '导入将替换当前项目状态，是否继续？' : 'Import will replace current project state. Continue?')) return;
+      importBackup(projectPayload);
+      if (Array.isArray(payload.writingArchitecture)) localStorage.setItem('eastex.writing-architecture.v1', JSON.stringify(payload.writingArchitecture));
+      toastSuccess(locale === 'zh' ? '备份已导入' : 'Backup imported', locale === 'zh' ? '项目状态和写作架构记录已恢复到本地' : 'Project state and writing records were restored locally');
+    } catch (error) {
+      toastError(locale === 'zh' ? '导入失败' : 'Import failed', error instanceof Error ? error.message : String(error));
+    }
   };
 
   const handleResetDefaults = () => {
@@ -88,11 +106,6 @@ export function StorageSection() {
     resetDemo();
     resetAppState();
     useAiStore.getState().reset();
-    try {
-      await rehydrateProjectFilesAfterReset();
-    } catch {
-      /* seed files will be re-created on next launch */
-    }
     const localeNow = useAppStore.getState().settings.locale;
     toastSuccess(
       translate(localeNow, 'settings.storage.resetDemoToast'),
@@ -211,19 +224,18 @@ export function StorageSection() {
               {lastBackupText}
             </span>
           </span>
-          <Button
-            data-testid="settings-backup-now"
-            size="sm"
-            variant="secondary"
-            icon={HardDriveDownload}
-            onClick={handleBackupNow}
-          >
-            {t('settings.storage.backupNow')}
-          </Button>
+          <span className="text-[11px] text-muted">{locale === 'zh' ? '历史标记，不代表文件已保存' : 'Historical marker; no file is guaranteed'}</span>
         </SettingRow>
       </SettingsCard>
 
       {/* Export */}
+      <SettingsCard>
+        <input ref={importInputRef} type="file" accept="application/json,.json" className="hidden" onChange={(event) => void handleImport(event)} />
+        <SettingRow label={locale === 'zh' ? '导入 JSON 备份' : 'Import JSON backup'} description={locale === 'zh' ? '恢复项目状态和写作架构记录；当前项目存在时会先要求确认替换。' : 'Restore project state and writing records; confirmation is required when projects already exist.'}>
+          <Button size="sm" variant="secondary" onClick={() => importInputRef.current?.click()}>{locale === 'zh' ? '选择备份文件' : 'Choose backup file'}</Button>
+        </SettingRow>
+      </SettingsCard>
+
       <SettingsCard>
         <SettingRow
           label={t('settings.storage.exportTitle')}

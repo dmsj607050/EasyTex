@@ -7,7 +7,6 @@ import { navigateTo, switchProject } from '@/lib/navigation';
 import { useAppStore } from '@/store/useAppStore';
 import type { Project } from '@/types';
 import { AvatarStack } from './atoms';
-import { DemoTag } from './Panel';
 import { PROJECT_STATUS_META, clampPct } from '../helpers';
 
 interface RecentProjectsProps {
@@ -37,9 +36,6 @@ export function RecentProjects({ projects, activeProjectId }: RecentProjectsProp
           <span className="text-[10.5px] tabular-nums text-faint">
             {t('dashboard.recent.meta', { count: projects.length })}
           </span>
-          {projects.length > 0 ? (
-            <DemoTag label={t('dashboard.recent.demo')} tooltip={t('dashboard.demo.tooltip')} />
-          ) : null}
         </div>
       </div>
 

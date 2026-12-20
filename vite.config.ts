@@ -24,6 +24,9 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {
+      // y-monaco 0.1.6 imports the legacy deep monaco-editor ESM path; monaco 0.58's exports map double-maps it.
+      // Point it at the package root so it uses the same singleton as monacoSetup.
+      'monaco-editor/esm/vs/editor/editor.api.js': 'monaco-editor',
       '@': path.resolve(rootDir, 'src'),
       '@shared': path.resolve(rootDir, 'shared'),
     },

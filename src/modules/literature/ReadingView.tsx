@@ -1,11 +1,10 @@
-import { AlertTriangle, BookOpen, Database, ExternalLink, Eye, FileText, KeyRound, LoaderCircle, RefreshCw } from 'lucide-react';
+import { AlertTriangle, Database, ExternalLink, FileText, LoaderCircle, RefreshCw } from 'lucide-react';
 import type { LiteratureDocument } from '@shared/aiContracts';
 import { Badge, Button } from '@/components/ui';
 import { useI18n } from '@/i18n';
 import { cn } from '@/lib/cn';
 import type { Reference } from '@/types';
-import { useCopyAction } from './hooks';
-import { doiHref, formatAuthorsFull, formatSha256Short, literatureTextStatusVariant, safeExternalUrl } from './utils';
+import { formatSha256Short, literatureTextStatusVariant } from './utils';
 
 export type PdfUploadState = 'uploading' | 'failed' | null;
 
@@ -33,6 +32,7 @@ export function ReadingView({
   onOpenPersistedDoc,
   onRetryUpload,
 }: ReadingViewProps) {
+  const { t } = useI18n();
   if (persistedDoc) {
     return (
       <PersistedPdfView
@@ -55,13 +55,23 @@ export function ReadingView({
     );
   }
   return (
-    <DemoPaperView
-      reference={reference}
-      uploadState={uploadState}
-      uploadError={uploadError}
-      linkedDocMissing={linkedDocMissing}
-      onRetryUpload={onRetryUpload}
-    />
+    <div className="flex h-full min-h-0 flex-col items-center justify-center gap-2 p-6 text-center" data-testid="lit-reader-empty">
+      <FileText className="h-7 w-7 text-muted" aria-hidden="true" />
+      <h3 className="text-sm font-medium text-ink">{t('literature.reader.noPdfTitle', undefined, '尚未加载 PDF')}</h3>
+      <p className="max-w-md text-xs leading-relaxed text-muted">
+        {linkedDocMissing
+          ? t('literature.reader.linkedDocMissing')
+          : uploadState === 'failed'
+            ? t('literature.reader.sessionFallbackBanner')
+            : t('literature.reader.noPdfDesc', undefined, '当前条目只有文献元数据。导入 PDF 后即可在这里阅读。')}
+      </p>
+      {uploadError ? <p role="alert" className="max-w-md break-words text-[11px] text-danger">{uploadError}</p> : null}
+      {uploadState === 'failed' && onRetryUpload ? (
+        <Button variant="secondary" size="xs" icon={RefreshCw} data-testid="lit-pdf-retry-upload" onClick={onRetryUpload}>
+          {t('literature.reader.retryUpload')}
+        </Button>
+      ) : null}
+    </div>
   );
 }
 
@@ -253,213 +263,3 @@ function PdfPreview({
   );
 }
 
-/* ----------------------------- Demo paper surface ----------------------------- */
-
-function DemoPaperView({
-  reference,
-  uploadState,
-  uploadError,
-  linkedDocMissing,
-  onRetryUpload,
-}: {
-  reference: Reference;
-  uploadState: PdfUploadState;
-  uploadError?: string;
-  linkedDocMissing: boolean;
-  onRetryUpload?: () => void;
-}) {
-  const { t } = useI18n();
-  const copy = useCopyAction();
-  const refreshFallback = Boolean(reference.pdfName);
-  const typeLabel = t(`literature.refType.${reference.type}`);
-  const authors = formatAuthorsFull(reference.authors, t('literature.reader.unknownAuthors'));
-  const venue = reference.venue.trim() || t('literature.reader.unknownVenue');
-  const doiUrl = doiHref(reference.doi);
-  const url = safeExternalUrl(reference.url);
-  const summary = reference.summary?.trim();
-  const tags = reference.tags;
-
-  return (
-    <div className="mx-auto w-full max-w-[720px] px-3 py-3 lg:px-4 lg:py-4">
-      {uploadState === 'failed' || linkedDocMissing ? (
-        <div
-          data-testid="lit-demo-upload-warning"
-          className="mb-3 flex flex-wrap items-start gap-2 rounded-md border border-warn/30 bg-warn-soft px-2.5 py-2"
-        >
-          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warn" aria-hidden="true" />
-          <div className="min-w-0 flex-1">
-            <p className="text-[11.5px] font-medium text-ink">
-              {linkedDocMissing ? t('literature.reader.linkedDocMissing') : t('literature.reader.sessionFallbackBanner')}
-            </p>
-            {uploadError ? (
-              <p className="mt-0.5 break-words text-[10.5px] leading-relaxed text-muted">
-                {t('literature.reader.uploadErrorDetail', { message: uploadError })}
-              </p>
-            ) : null}
-          </div>
-          {uploadState === 'failed' && onRetryUpload ? (
-            <Button variant="secondary" size="xs" icon={RefreshCw} data-testid="lit-pdf-retry-upload" onClick={onRetryUpload}>
-              {t('literature.reader.retryUpload')}
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
-
-      <div
-        data-testid="lit-demo-reader-badge"
-        className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-warn/25 bg-warn-soft px-2.5 py-1.5"
-      >
-        <Badge variant="warn" size="xs" dot>
-          {t('literature.reader.demoBadgeTag')}
-        </Badge>
-        <span className="text-[11.5px] font-medium text-ink">{t('literature.reader.demoBadge')}</span>
-        <span className="text-[11px] leading-relaxed text-muted">
-          ·{' '}
-          {refreshFallback
-            ? t('literature.reader.demoBadgeRefreshDesc', { name: reference.pdfName ?? '' })
-            : t('literature.reader.demoBadgeDesc')}
-        </span>
-      </div>
-
-      <article className="paper-surface overflow-hidden rounded-[3px] border border-paper-rule shadow-md">
-        <header className="border-b border-paper-rule/80 px-5 pb-4 pt-5 sm:px-9 sm:pb-5 sm:pt-7">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[9.5px] font-semibold uppercase tracking-[0.14em] text-paper-muted">
-            <span className="inline-flex items-center gap-2">
-              <span>{typeLabel}</span>
-              <span aria-hidden="true" className="text-paper-rule">
-                /
-              </span>
-              <span>{reference.venueShort || '—'}</span>
-              <span aria-hidden="true" className="text-paper-rule">
-                /
-              </span>
-              <span>{reference.year}</span>
-            </span>
-            <span className="inline-flex items-center gap-1 rounded-sm border border-paper-rule px-1.5 py-0.5 text-[8.5px] tracking-[0.14em]">
-              {t('literature.paper.demoMarker')}
-            </span>
-          </div>
-
-          <h1 className="serif mt-3 text-[22px] font-semibold leading-[1.24] tracking-[-0.012em] text-paper-ink sm:text-[27px]">
-            {reference.title}
-          </h1>
-          <p className="serif mt-3 text-[12.5px] leading-[1.65] text-paper-ink/85 sm:text-[13px]">{authors}</p>
-          <p className="serif mt-1.5 text-[11.5px] italic leading-relaxed text-paper-muted">
-            {venue} · {reference.year}
-          </p>
-        </header>
-
-        <div className="px-5 py-5 sm:px-9 sm:py-6">
-          <section aria-label={t('literature.paper.abstract')}>
-            <h2 className="serif text-[10.5px] font-semibold uppercase tracking-[0.18em] text-paper-muted">
-              {t('literature.paper.abstract')}
-            </h2>
-            {reference.abstract.trim() ? (
-              <p className="serif mt-2.5 text-justify text-[13.5px] leading-[1.82] text-paper-ink sm:text-[14.5px]">
-                {reference.abstract}
-              </p>
-            ) : (
-              <p className="serif mt-2.5 text-[12.5px] italic text-paper-muted">{t('literature.paper.noAbstract')}</p>
-            )}
-          </section>
-
-          {summary ? (
-            <section className="mt-6 border-l-2 border-paper-accent/55 pl-3.5" aria-label={t('literature.paper.summary')}>
-              <h2 className="serif text-[10.5px] font-semibold uppercase tracking-[0.18em] text-paper-muted">
-                {t('literature.paper.summary')}
-              </h2>
-              <p className="serif mt-1.5 text-[13px] leading-[1.75] text-paper-ink/90">{summary}</p>
-            </section>
-          ) : null}
-
-          <div className="mt-6 flex items-start gap-2.5 rounded-sm border border-dashed border-paper-rule bg-paper-rule/15 px-3.5 py-3">
-            <FileText className="mt-0.5 h-3.5 w-3.5 shrink-0 text-paper-muted" aria-hidden="true" />
-            <p className="serif text-[11.5px] leading-relaxed text-paper-muted">{t('literature.paper.noFullText')}</p>
-          </div>
-        </div>
-
-        <footer className="border-t border-paper-rule/80 bg-paper-rule/15 px-5 py-4 sm:px-9">
-          <h2 className="flex items-center gap-1.5 text-[9.5px] font-semibold uppercase tracking-[0.16em] text-paper-muted">
-            <BookOpen className="h-3 w-3" aria-hidden="true" />
-            {t('literature.paper.record')}
-          </h2>
-          <dl className="mt-3 grid grid-cols-1 gap-x-6 gap-y-2.5 sm:grid-cols-2">
-            <div className="flex min-w-0 items-baseline gap-2">
-              <dt className="w-[68px] shrink-0 text-[9.5px] font-semibold uppercase tracking-[0.1em] text-paper-muted">
-                {t('literature.paper.key')}
-              </dt>
-              <dd className="min-w-0">
-                <button
-                  type="button"
-                  onClick={() => copy(reference.key, 'literature.toast.copiedKey', reference.key)}
-                  aria-label={t('literature.reader.copyKeyAria', { key: reference.key })}
-                  title={t('literature.reader.copyKeyAria', { key: reference.key })}
-                  className="mono inline-flex max-w-full items-center gap-1 rounded-sm px-1 py-0.5 text-[11px] text-paper-ink transition-colors hover:bg-paper-rule/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-paper-accent/60"
-                >
-                  <KeyRound className="h-3 w-3 shrink-0" aria-hidden="true" />
-                  <span className="truncate">{reference.key}</span>
-                </button>
-              </dd>
-            </div>
-
-            <div className="flex min-w-0 items-baseline gap-2">
-              <dt className="w-[68px] shrink-0 text-[9.5px] font-semibold uppercase tracking-[0.1em] text-paper-muted">
-                {t('literature.paper.doi')}
-              </dt>
-              <dd className="min-w-0 break-all">
-                {doiUrl ? (
-                  <a
-                    href={doiUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="mono inline-flex items-center gap-1 text-[10.5px] text-paper-accent hover:underline"
-                  >
-                    {reference.doi}
-                    <ExternalLink className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
-                  </a>
-                ) : url ? (
-                  <a
-                    href={url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="mono inline-flex items-center gap-1 text-[10.5px] text-paper-accent hover:underline"
-                  >
-                    {reference.url}
-                    <ExternalLink className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
-                  </a>
-                ) : (
-                  <span className="text-[11px] text-paper-muted">{t('literature.paper.noDoi')}</span>
-                )}
-              </dd>
-            </div>
-
-            <div className="flex min-w-0 items-baseline gap-2 sm:col-span-2">
-              <dt className="w-[68px] shrink-0 text-[9.5px] font-semibold uppercase tracking-[0.1em] text-paper-muted">
-                {t('literature.paper.tags')}
-              </dt>
-              <dd className="flex min-w-0 flex-wrap items-center gap-1">
-                {tags.length > 0 ? (
-                  tags.map((tag) => (
-                    <span
-                      key={tag}
-                      className="inline-flex h-[19px] items-center rounded-sm border border-paper-rule bg-paper-rule/20 px-1.5 text-[10px] leading-none text-paper-ink"
-                    >
-                      {tag}
-                    </span>
-                  ))
-                ) : (
-                  <span className="text-[11px] text-paper-muted">{t('literature.paper.noTags')}</span>
-                )}
-              </dd>
-            </div>
-          </dl>
-        </footer>
-      </article>
-
-      <p className="mt-3 flex items-center justify-center gap-1.5 text-center text-[10.5px] text-faint">
-        <Eye className="h-3 w-3" aria-hidden="true" />
-        {t('literature.paper.footerNote')}
-      </p>
-    </div>
-  );
-}

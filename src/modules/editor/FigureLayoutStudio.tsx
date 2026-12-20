@@ -33,7 +33,7 @@ const WIDTH_MAX = 100;
  * Figure properties & layout studio (layout tab): figure selector with live
  * thumbnails, accessible property controls, a draggable/resizable page
  * schematic, layout-intent summary and a copyable LaTeX figure snippet.
- * Changes persist through updateFigure and update the demo preview live.
+ * Changes persist through updateFigure and update the layout schematic live.
  */
 export function FigureLayoutStudio({ projectId }: FigureLayoutStudioProps) {
   const { t } = useI18n();

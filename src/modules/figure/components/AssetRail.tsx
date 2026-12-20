@@ -5,7 +5,7 @@ import { useI18n } from '@/i18n';
 import { cn } from '@/lib/cn';
 import { IconButton } from '@/components/ui';
 import { MiniChart } from '../charts';
-import { chartTypeLabelKey, isSeededFigure, kindLabelKey } from '../figureUtils';
+import { chartTypeLabelKey, kindLabelKey } from '../figureUtils';
 
 type RailFilter = 'all' | 'charts' | 'assets';
 
@@ -146,7 +146,6 @@ export function AssetRail({ projectId, figures, selectedId, onSelect, collapsed,
           <ul className="flex flex-col gap-1.5">
             {visible.map((figure) => {
               const selected = figure.id === selectedId;
-              const seeded = isSeededFigure(figure);
               const isChart = isChartFigure(figure);
               const metaLabel = figure.chartConfig
                 ? t(chartTypeLabelKey(figure.chartConfig.chartType))
@@ -190,12 +189,6 @@ export function AssetRail({ projectId, figures, selectedId, onSelect, collapsed,
                           <ImageOff className="h-4 w-4" aria-hidden="true" />
                         </span>
                       )}
-                      {seeded ? (
-                        <span className="absolute right-1 top-1 inline-flex items-center gap-1 rounded-sm border border-[#e6dfd0] bg-[#fbfaf6]/95 px-1 py-px text-[8.5px] font-semibold tracking-wide text-[#8a6a2a]">
-                          <span className="h-1 w-1 rounded-full bg-[#c98b4a]" aria-hidden="true" />
-                          {t('figure.rail.demoShort')}
-                        </span>
-                      ) : null}
                     </span>
                     <span className="min-w-0 px-0.5 pb-0.5">
                       <span
@@ -208,9 +201,7 @@ export function AssetRail({ projectId, figures, selectedId, onSelect, collapsed,
                       </span>
                       <span className="mt-0.5 flex items-center justify-between gap-1">
                         <span className="truncate text-[9.5px] text-faint">{metaLabel}</span>
-                        {!seeded ? (
-                          <span className="shrink-0 text-[9px] text-faint">{t('figure.editor.customBadge')}</span>
-                        ) : null}
+                        <span className="shrink-0 text-[9px] text-faint">{t('figure.editor.customBadge')}</span>
                       </span>
                     </span>
                   </button>

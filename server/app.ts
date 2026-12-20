@@ -68,6 +68,11 @@ import {
 import { createAiRouteServices, cleanAiProjectData } from './ai/wiring';
 import type { AiRouteServices } from './ai/facade';
 import { handleAiRoute } from './ai/routes';
+import { createAccountProxy } from './account/localRoutes';
+import { ACCOUNT_DEFAULT_API_BASE } from '../shared/accountContracts';
+import { COLLAB_DEFAULT_API_BASE, handleCollabLocalCompile } from './collabLocal';
+import { AcademicDataService } from './academic/service';
+import { normalizeConferenceDetail } from './academic/ccfddlProvider';
 
 export interface RuntimeInfo {
   port: number;
@@ -78,6 +83,23 @@ export interface LocalServiceOptions {
   dataDir?: string;
   allowedOrigins?: string[];
   port?: number;
+  /**
+   * Account system (V0.5): the packaged desktop app requires a signed-in
+   * account; local browser/dev runs keep it disabled by default. Env fallbacks:
+   * EASYTEX_REQUIRE_LOGIN=1 and EASYTEX_ACCOUNT_API_BASE override these values.
+   */
+  account?: {
+    required?: boolean;
+    apiBase?: string;
+  };
+  /** Collaboration service base URL (default https://nucrobot.online/eastex-collab). */
+  collab?: {
+    apiBase?: string;
+  };
+}
+
+function envFlagEnabled(name: string): boolean {
+  return ['1', 'true', 'yes', 'on'].includes(String(process.env[name] || '').trim().toLowerCase());
 }
 
 export interface LocalService {
@@ -206,6 +228,11 @@ export function createLocalService(options: LocalServiceOptions = {}): LocalServ
   const runtime: RuntimeInfo = { port: options.port ?? 4317, allowedOrigins };
   const auth = createAuthContext(allowedOrigins);
   const compiler = new CompilerService({ dataDir, serviceMeta: runtime });
+  const academic = new AcademicDataService(dataDir);
+  const accountRequired = options.account?.required ?? envFlagEnabled('EASYTEX_REQUIRE_LOGIN');
+  const accountApiBase = String(options.account?.apiBase || process.env.EASYTEX_ACCOUNT_API_BASE || ACCOUNT_DEFAULT_API_BASE).trim();
+  const accountProxy = createAccountProxy({ dataDir, required: accountRequired, apiBase: accountApiBase });
+  const collabApiBase = String(options.collab?.apiBase || process.env.EASYTEX_COLLAB_API_BASE || COLLAB_DEFAULT_API_BASE).trim().replace(/\/+$/, '');
   let aiServices: AiRouteServices | null = null;
   const getAiServices = (): AiRouteServices => {
     if (!aiServices) aiServices = createAiRouteServices(dataDir, compiler);
@@ -261,6 +288,66 @@ export function createLocalService(options: LocalServiceOptions = {}): LocalServ
     }
 
     try {
+      // ---- account system (V0.5): register/login/session via remote service ----
+      if (pathname.startsWith('/api/account/')) {
+        const handled = await accountProxy.handle(req, res, pathname, method);
+        if (handled) return;
+      }
+
+      // ---- collaboration bridge (V0.6): token handoff + trusted local snapshot compile ----
+      if (pathname === '/api/collab/session' && method === 'GET') {
+        const token = accountRequired ? accountProxy.sessionToken : null;
+        if (!token) {
+          sendJson(res, 200, { available: false, apiBase: collabApiBase, reason: accountRequired ? 'account-required' : 'login-gate-disabled' });
+        } else {
+          sendJson(res, 200, { available: true, apiBase: collabApiBase, token });
+        }
+        return;
+      }
+      if (pathname === '/api/collab/local-compile' && method === 'POST') {
+        await handleCollabLocalCompile(req, res);
+        return;
+      }
+
+      // ---- academic data (V0.5) ----
+      if (pathname === '/api/academic/status' && method === 'GET') {
+        sendJson(res, 200, { providers: [academic.status()] });
+        return;
+      }
+      if (pathname === '/api/academic/conferences' && method === 'GET') {
+        const limit = Number(url.searchParams.get('limit'));
+        const offset = Number(url.searchParams.get('offset'));
+        const year = Number(url.searchParams.get('year'));
+        const page = await academic.searchConferences({
+          query: url.searchParams.get('query') ?? undefined,
+          category: url.searchParams.get('category') ?? undefined,
+          ccfRank: (url.searchParams.get('ccfRank') as 'A' | 'B' | 'C' | 'N' | null) ?? undefined,
+          year: Number.isInteger(year) && year >= 1900 && year <= 2200 ? year : undefined,
+          offset: Number.isInteger(offset) && offset >= 0 ? offset : undefined,
+          limit: Number.isInteger(limit) && limit > 0 ? limit : undefined,
+          displayTimezone: url.searchParams.get('timezone') ?? 'UTC',
+        }, { refresh: url.searchParams.get('refresh') === '1' });
+        sendJson(res, 200, page);
+        return;
+      }
+      if (pathname === '/api/academic/conference' && method === 'GET') {
+        const id = url.searchParams.get('id');
+        if (!id) throw new ApiError(400, 'missing-conference-id', 'Conference name, key or edition id is required.');
+        const detail = await academic.getConference(id, url.searchParams.get('timezone') ?? 'UTC');
+        const editions = normalizeConferenceDetail(detail.conference, detail.fetchedAt, detail.source.sourceUrl, url.searchParams.get('timezone') ?? 'UTC');
+        sendJson(res, 200, { ...detail, editions, ambiguous: detail.conference.ambiguous === true, matches: detail.conference.matches ?? [] });
+        return;
+      }
+      if (pathname === '/api/academic/conference-filters' && method === 'GET') {
+        sendJson(res, 200, await academic.getFilterOptions());
+        return;
+      }
+      if (pathname === '/api/academic/upcoming' && method === 'GET') {
+        const days = Number(url.searchParams.get('days') ?? 90);
+        sendJson(res, 200, await academic.getUpcoming(Number.isInteger(days) ? days : 90, url.searchParams.get('timezone') ?? 'UTC'));
+        return;
+      }
+
       // ---- AI Research Copilot (V0.4) ----
       if (pathname.startsWith('/api/ai/')) {
         const handled = await handleAiRoute(getAiServices(), req, res, pathname, url, method);

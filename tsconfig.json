@@ -39,6 +39,7 @@
     "src",
     "shared",
     "server",
+    "desktop",
     "tests",
     "vite.config.ts"
   ]

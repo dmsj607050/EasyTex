@@ -530,6 +530,10 @@ export function buildBackupPayload(): Record<string, unknown> {
   const projectState = useProjectStore.getState();
   const ai = useAiStore.getState();
   const safeAiSettings = redactBackupSecrets({ ...app.settings.ai, apiKey: '' });
+  // Fail rather than silently export an incomplete backup if storage is unreadable.
+  const rawWriting = window.localStorage.getItem('eastex.writing-architecture.v1');
+  const writingArchitecture: unknown = rawWriting === null ? [] : JSON.parse(rawWriting);
+  if (!Array.isArray(writingArchitecture)) throw new Error('Invalid writing architecture records');
   return {
     app: 'EasyTex',
     kind: 'eastex-project-backup',
@@ -548,6 +552,7 @@ export function buildBackupPayload(): Record<string, unknown> {
     submissions: projectState.submissions,
     reviewComments: projectState.reviewComments,
     venues: projectState.venues,
+    writingArchitecture: redactBackupSecrets(writingArchitecture),
     ai: redactBackupSecrets({ messages: ai.messages, citations: ai.citations }),
   };
 }

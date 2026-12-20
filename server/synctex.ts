@@ -6,6 +6,7 @@ import { resolveExecutable } from './environment';
 import { getArtifactAbsolutePath, readJobFingerprint, readJobMeta, type JobMeta } from './jobStore';
 import { ApiError, getProjectRoot } from './paths';
 import { computeProjectFingerprint } from './projectFiles';
+import { candidateDir } from './visualStore';
 
 interface SyncRecord {
   page: number;
@@ -48,7 +49,7 @@ function isWithin(root: string, target: string): boolean {
   return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
 }
 
-function mapSynctexInputToProject(ctx: { workRoot: string; compileDir: string }, input: string, projectId: string, dataDir: string): string | null {
+function mapSynctexInputToProject(ctx: { meta: JobMeta; workRoot: string; compileDir: string }, input: string, projectId: string, dataDir: string): string | null {
   let value = input.trim().replace(/\\/g, '/').replace(/^"|"$/g, '');
   if (!value) return null;
   let abs: string;
@@ -58,10 +59,29 @@ function mapSynctexInputToProject(ctx: { workRoot: string; compileDir: string },
     abs = path.resolve(ctx.compileDir, ...value.replace(/^\.\//, '').split('/'));
   }
   if (!isWithin(ctx.workRoot, abs)) {
-    // Some SyncTeX builds report paths relative to the project root; try that.
-    const alt = path.resolve(ctx.workRoot, ...value.replace(/^\.\//, '').split('/'));
-    if (!isWithin(ctx.workRoot, alt)) return null;
-    abs = alt;
+    // A promoted trial was compiled before its directory moved into builds/.
+    // Accept only paths under that specific candidate's original work tree.
+    let relocated: string | null = null;
+    if (ctx.meta.promotedFromCandidate && path.isAbsolute(abs)) {
+      try {
+        const oldWorkRoot = path.resolve(candidateDir(dataDir, projectId, ctx.meta.promotedFromCandidate), ...ctx.meta.workRel.split('/'));
+        if (isWithin(oldWorkRoot, abs)) {
+          relocated = path.resolve(ctx.workRoot, path.relative(oldWorkRoot, abs));
+        }
+      } catch {
+        // Invalid historical metadata cannot be used as a mapping source.
+      }
+    }
+    if (relocated && isWithin(ctx.workRoot, relocated)) {
+      abs = relocated;
+    } else if (!path.isAbsolute(value)) {
+      // Some SyncTeX builds report paths relative to the project root.
+      const alt = path.resolve(ctx.workRoot, ...value.replace(/^\.\//, '').split('/'));
+      if (!isWithin(ctx.workRoot, alt)) return null;
+      abs = alt;
+    } else {
+      return null;
+    }
   }
   const projectRoot = getProjectRoot(dataDir, projectId);
   const rel = path.relative(ctx.workRoot, abs).replace(/\\/g, '/');
@@ -127,7 +147,7 @@ function reverseAt(meta: JobMeta, compileDir: string, workRoot: string, pdfName:
   const res = runSynctex(['edit', '-o', page + ':' + x + ':' + y + ':' + pdfName], compileDir);
   const hit = parseEditOutput(res.stdout + '\n' + res.stderr);
   if (!hit) return null;
-  const file = mapSynctexInputToProject({ workRoot, compileDir }, hit.rawInput, projectId, dataDir);
+  const file = mapSynctexInputToProject({ meta, workRoot, compileDir }, hit.rawInput, projectId, dataDir);
   if (!file) return null;
   return { file, line: hit.line, column: hit.column, hit };
 }

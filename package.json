@@ -1,9 +1,31 @@
 {
   "name": "eastex",
   "private": true,
-  "version": "0.4.0",
+  "version": "0.6.0",
   "type": "module",
-  "description": "EasyTex V0.4 — AI Research Copilot: project-scoped AI research IDE with local LaTeX/PDF layout verification, PDF literature knowledge base, terminology, protected bilingual writing, trial-validated AI plans and auditable tools",
+  "main": "desktop-dist/main.mjs",
+  "build": {
+    "appId": "com.eastex.desktop",
+    "productName": "EasyTex",
+    "directories": {
+      "output": "desktop-release"
+    },
+    "files": [
+      "dist/**/*",
+      "desktop-dist/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
+  },
+  "description": "EasyTex V0.6.0 — AI research IDE with real LaTeX/PDF layout verification, CCFDDL targets/calendar/ICS, and multi-author real-time collaboration.",
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "build": "tsc --noEmit && vite build",
@@ -12,12 +34,18 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "node scripts/e2e.mjs",
+    "test:e2e:account": "node scripts/e2e-account.mjs",
+    "test:e2e:collab": "node scripts/e2e-collab.mjs",
     "capture": "node scripts/capture.mjs",
     "capture:v04": "node scripts/capture-v04.mjs",
     "dev:web": "vite",
     "preview:web": "vite preview --host 127.0.0.1 --port 4173",
     "service": "node --import tsx server/index.ts",
-    "test:latex": "vitest run tests"
+    "test:latex": "vitest run tests",
+    "desktop:build": "npm run build && node desktop/build.mjs",
+    "desktop:start": "npm run desktop:build && electron .",
+    "desktop:pack": "npm run desktop:build && electron-builder --win --dir",
+    "desktop:dist": "npm run desktop:build && electron-builder --win nsis"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.1",
@@ -32,19 +60,33 @@
     "latex-utensils": "^7.0.0",
     "lucide-react": "^1.91.0",
     "monaco-editor": "^0.58.0",
+    "nodemailer": "^7.0.13",
     "pdfjs-dist": "^6.5.438",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tailwind-merge": "^3.7.3",
+    "ws": "^8.23.4",
+    "y-indexeddb": "^9.0.12",
+    "y-monaco": "^0.1.6",
+    "y-protocols": "^1.0.7",
+    "y-websocket": "^3.1.0",
+    "yjs": "^13.6.33",
     "zustand": "^5.1.0"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
     "@types/katex": "^0.16.8",
     "@types/node": "^26.6.12",
+    "@types/nodemailer": "^8.0.2",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "@types/ws": "^8.18.2",
     "@vitejs/plugin-react": "^6.3.1",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "imapflow": "^2.15.1",
+    "mailparser": "^3.15.6",
     "playwright": "^1.66.0",
     "tailwindcss": "^4.3.5",
     "tsx": "^4.23.16",

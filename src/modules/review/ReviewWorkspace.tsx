@@ -167,9 +167,6 @@ export default function ReviewWorkspace() {
                   {project.name}
                 </Badge>
               ) : null}
-              <Badge variant="warn" dot>
-                {t('review.demoBadge')}
-              </Badge>
             </>
           }
           actions={

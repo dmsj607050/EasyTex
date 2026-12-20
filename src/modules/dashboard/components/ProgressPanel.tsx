@@ -106,8 +106,6 @@ export function ProgressPanel({
         icon={Gauge}
         tone="accent"
         title={t('dashboard.progress.title')}
-        demo={t('dashboard.progress.demo')}
-        demoTooltip={t('dashboard.demo.tooltip')}
       />
       <div className="flex flex-1 flex-col gap-3.5 px-4 py-3.5">
         <div className="flex items-center gap-4">

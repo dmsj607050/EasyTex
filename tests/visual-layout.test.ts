@@ -360,6 +360,23 @@ describeVisual('EasyTex V0.3 visual LaTeX engine (real TeX)', () => {
       expect(afterObj.widthExpression).toBe('0.65\\linewidth');
       expectClose(afterObj.bodyRect?.width ?? 0, 0.65 * tw, 2.0, 'post-apply image body width');
       expect(afterObj.page).toBe(1);
+
+      // The promoted candidate moved directories; its SyncTeX input paths must
+      // still resolve to the project's source after that move.
+      const sourceLine = newSource.slice(0, newSource.indexOf('\\includegraphics')).split('\n').length;
+      const forward = await svc.synctexForward(service, {
+        projectId, jobId: applyBody.promotedJobId!, file: 'main.tex', line: sourceLine, column: 1,
+      });
+      expect(forward.status).toBe(200);
+      expect(forward.body.ok).toBe(true);
+      const reverse = await svc.synctexReverse(service, {
+        projectId, jobId: applyBody.promotedJobId!, page: forward.body.page,
+        x: forward.body.x + Math.max(0, forward.body.width) / 2,
+        y: forward.body.y + Math.max(0, forward.body.height) * 0.6,
+      });
+      expect(reverse.status).toBe(200);
+      expect(reverse.body.ok).toBe(true);
+      expect(reverse.body.file).toBe('main.tex');
     }, 90_000);
   });
 

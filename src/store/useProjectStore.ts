@@ -16,19 +16,17 @@ import type {
   Term,
   Venue,
 } from '@/types';
-import {
-  seedDocuments,
-  seedExperiments,
-  seedFigures,
-  seedProjects,
-  seedReferences,
-  seedReviewComments,
-  seedSubmissions,
-  seedTables,
-  seedTasks,
-  seedTerms,
-  seedVenues,
-} from '@/data/seed';
+const seedProjects: Project[] = [];
+const seedDocuments: Document[] = [];
+const seedFigures: Figure[] = [];
+const seedTables: PaperTable[] = [];
+const seedReferences: Reference[] = [];
+const seedTerms: Term[] = [];
+const seedExperiments: Experiment[] = [];
+const seedTasks: Task[] = [];
+const seedSubmissions: Submission[] = [];
+const seedReviewComments: ReviewComment[] = [];
+const seedVenues: Venue[] = [];
 
 interface ProjectData {
   projects: Project[];
@@ -90,6 +88,7 @@ interface ProjectActions {
   updateReviewComment: (id: string, patch: Partial<ReviewComment>) => void;
   deleteReviewComment: (id: string) => void;
 
+  addVenue: (venue: Venue) => void;
   updateVenue: (id: string, patch: Partial<Venue>) => void;
   toggleVenueFavorite: (id: string) => void;
 
@@ -98,6 +97,7 @@ interface ProjectActions {
   deleteFileAsset: (projectId: string, path: string) => void;
 
   resetDemo: () => void;
+  importBackup: (payload: Partial<ProjectData>) => void;
 }
 
 export type ProjectStore = ProjectData & ProjectActions;
@@ -222,6 +222,7 @@ export const useProjectStore = create<ProjectStore>()(
       deleteReviewComment: (id) =>
         set((state) => ({ reviewComments: state.reviewComments.filter((c) => c.id !== id) })),
 
+      addVenue: (venue) => set((state) => ({ venues: state.venues.some((item) => item.id === venue.id) ? state.venues : [venue, ...state.venues] })),
       updateVenue: (id, patch) =>
         set((state) => ({ venues: state.venues.map((v) => (v.id === id ? { ...v, ...patch } : v)) })),
       toggleVenueFavorite: (id) =>
@@ -241,10 +242,25 @@ export const useProjectStore = create<ProjectStore>()(
         })),
 
       resetDemo: () => set(initialProjectData()),
+      importBackup: (payload) => set((state) => ({
+        ...state,
+        projects: payload.projects ?? state.projects,
+        documents: payload.documents ?? state.documents,
+        figures: payload.figures ?? state.figures,
+        tables: payload.tables ?? state.tables,
+        references: payload.references ?? state.references,
+        terms: payload.terms ?? state.terms,
+        experiments: payload.experiments ?? state.experiments,
+        tasks: payload.tasks ?? state.tasks,
+        submissions: payload.submissions ?? state.submissions,
+        reviewComments: payload.reviewComments ?? state.reviewComments,
+        venues: payload.venues ?? state.venues,
+        fileAssets: payload.fileAssets ?? state.fileAssets,
+      })), 
     }),
     {
       name: 'eastex.project.v1',
-      version: 1,
+      version: 2,
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => ({
         projects: state.projects,
@@ -260,13 +276,32 @@ export const useProjectStore = create<ProjectStore>()(
         venues: state.venues,
         fileAssets: state.fileAssets,
       }),
+      migrate: (persistedState) => {
+        const persisted = (persistedState ?? {}) as Partial<ProjectData>;
+        const legacySeedIds = new Set(['proj-geoanchor', 'proj-lumina', 'proj-sketchmesh']);
+        const removedProjects = new Set((persisted.projects ?? []).filter((project) => legacySeedIds.has(project.id)).map((project) => project.id));
+        return {
+          ...persisted,
+          projects: (persisted.projects ?? []).filter((project) => !removedProjects.has(project.id)),
+          documents: (persisted.documents ?? []).filter((item) => !removedProjects.has(item.projectId)),
+          figures: (persisted.figures ?? []).filter((item) => !removedProjects.has(item.projectId)),
+          tables: (persisted.tables ?? []).filter((item) => !removedProjects.has(item.projectId)),
+          references: (persisted.references ?? []).filter((item) => !removedProjects.has(item.projectId)),
+          terms: (persisted.terms ?? []).filter((item) => !removedProjects.has(item.projectId)),
+          experiments: (persisted.experiments ?? []).filter((item) => !removedProjects.has(item.projectId)),
+          tasks: (persisted.tasks ?? []).filter((item) => !removedProjects.has(item.projectId)),
+          submissions: (persisted.submissions ?? []).filter((item) => !removedProjects.has(item.projectId)),
+          reviewComments: (persisted.reviewComments ?? []).filter((item) => !removedProjects.has(item.projectId)),
+          fileAssets: (persisted.fileAssets ?? []).filter((item) => !removedProjects.has(item.projectId)),
+          venues: persisted.venues ?? [],
+        } as ProjectData;
+      },
       merge: (persistedState, currentState) => {
         const persisted = (persistedState ?? {}) as Partial<ProjectData>;
-        if (!persisted.projects?.length) return currentState;
         return {
           ...currentState,
           ...persisted,
-          projects: persisted.projects,
+          projects: persisted.projects ?? currentState.projects,
           documents: persisted.documents ?? currentState.documents,
           figures: persisted.figures ?? currentState.figures,
           tables: persisted.tables ?? currentState.tables,
@@ -276,7 +311,7 @@ export const useProjectStore = create<ProjectStore>()(
           tasks: persisted.tasks ?? currentState.tasks,
           submissions: persisted.submissions ?? currentState.submissions,
           reviewComments: persisted.reviewComments ?? currentState.reviewComments,
-          venues: persisted.venues?.length ? persisted.venues : currentState.venues,
+          venues: persisted.venues ?? currentState.venues,
           fileAssets: persisted.fileAssets ?? currentState.fileAssets ?? [],
         };
       },

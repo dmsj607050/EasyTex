@@ -56,15 +56,15 @@ export const DEFAULT_SETTINGS: AppSettings = {
     synctex: true,
     shellEscape: false,
     outputDir: 'build',
-    installStatus: 'demo',
+    installStatus: 'missing',
     texliveVersion: 'Not detected yet',
     autoCompile: false,
     autoCompileDelay: 1500,
     timeoutSec: 60,
   },
   ai: {
-    provider: 'eastex-demo',
-    model: 'eastex-research-demo',
+    provider: 'custom',
+    model: '',
     apiKey: '',
     endpoint: '',
     temperature: 0.4,
@@ -113,21 +113,9 @@ export function deepMerge<T>(base: T, patch: DeepPartial<T> | undefined): T {
   return out as T;
 }
 
-const seedEditorTabs: Record<string, WorkspaceTab[]> = {
-  'proj-geoanchor': [
-    { id: 'file:doc-geo-main', kind: 'file', fileId: 'doc-geo-main', closable: false },
-    { id: 'table:tab-main', kind: 'table', tableId: 'tab-main', closable: true },
-    { id: 'layout', kind: 'layout', closable: true },
-  ],
-  'proj-lumina': [{ id: 'file:doc-lumina-main', kind: 'file', fileId: 'doc-lumina-main', closable: false }],
-  'proj-sketchmesh': [{ id: 'file:doc-sketch-main', kind: 'file', fileId: 'doc-sketch-main', closable: false }],
-};
+const seedEditorTabs: Record<string, WorkspaceTab[]> = {};
 
-const seedActiveTabs: Record<string, string> = {
-  'proj-geoanchor': 'file:doc-geo-main',
-  'proj-lumina': 'file:doc-lumina-main',
-  'proj-sketchmesh': 'file:doc-sketch-main',
-};
+const seedActiveTabs: Record<string, string> = {};
 
 export const DEFAULT_LAYOUT: AppLayout = {
   sidebarWidth: 236,
@@ -142,8 +130,8 @@ export const DEFAULT_EDITOR_UI: EditorUiState = {
   previewMode: 'auto',
   compileOpen: false,
   findOpen: false,
-  selectedFigureId: 'fig-arch',
-  selectedTableId: 'tab-main',
+  selectedFigureId: null,
+  selectedTableId: null,
 };
 
 interface AppState {
@@ -156,6 +144,8 @@ interface AppState {
   editorUi: EditorUiState;
   dialog: DialogType;
   paletteOpen: boolean;
+  settingsOpen: boolean;
+  setSettingsOpen: (open: boolean) => void;
 
   setActiveModule: (module: ModuleId) => void;
   setActiveProject: (projectId: string) => void;
@@ -186,7 +176,7 @@ function initialAppState(): PersistedAppState {
   return {
     settings: DEFAULT_SETTINGS,
     activeModule: 'dashboard',
-    activeProjectId: 'proj-geoanchor',
+    activeProjectId: '',
     layout: { ...DEFAULT_LAYOUT },
     editorTabs: seedEditorTabs,
     editorActiveTab: seedActiveTabs,
@@ -200,8 +190,10 @@ export const useAppStore = create<AppState>()(
       ...initialAppState(),
       dialog: null,
       paletteOpen: false,
+      settingsOpen: false,
+      setSettingsOpen: (open) => set({ settingsOpen: open }),
 
-      setActiveModule: (module) => set({ activeModule: module }),
+      setActiveModule: (module) => set(module === 'settings' ? { settingsOpen: true } : { activeModule: module, settingsOpen: false }),
 
       setActiveProject: (projectId) => set({ activeProjectId: projectId }),
 
@@ -303,7 +295,7 @@ export const useAppStore = create<AppState>()(
     }),
     {
       name: 'eastex.app.v1',
-      version: 1,
+      version: 2,
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => ({
         // V0.4: API keys live only in the local AI service session memory / env.
@@ -319,6 +311,17 @@ export const useAppStore = create<AppState>()(
         editorActiveTab: state.editorActiveTab,
         editorUi: state.editorUi,
       }),
+      migrate: (persistedState) => {
+        const persisted = (persistedState ?? {}) as Partial<PersistedAppState>;
+        const legacyIds = new Set(['proj-geoanchor', 'proj-lumina', 'proj-sketchmesh']);
+        return {
+          ...persisted,
+          activeProjectId: legacyIds.has(persisted.activeProjectId ?? '') ? '' : persisted.activeProjectId,
+          editorTabs: Object.fromEntries(Object.entries(persisted.editorTabs ?? {}).filter(([id]) => !legacyIds.has(id))),
+          editorActiveTab: Object.fromEntries(Object.entries(persisted.editorActiveTab ?? {}).filter(([id]) => !legacyIds.has(id))),
+          editorUi: { ...DEFAULT_EDITOR_UI, ...(persisted.editorUi ?? {}), selectedFigureId: null, selectedTableId: null },
+        };
+      },
       merge: (persistedState, currentState) => {
         const persisted = (persistedState ?? {}) as Partial<PersistedAppState>;
         const persistedSettings = persisted.settings ?? ({} as Partial<AppSettings>);
@@ -326,11 +329,21 @@ export const useAppStore = create<AppState>()(
         const rawAi = (persistedSettings as { ai?: Partial<AppSettings['ai']> }).ai;
         const sanitizedPersistedSettings = {
           ...persistedSettings,
-          ...(rawAi ? { ai: { ...rawAi, apiKey: '' } } : {}),
+          ...(rawAi
+            ? {
+                ai: {
+                  ...rawAi,
+                  apiKey: '',
+                  ...(rawAi.provider === 'eastex-demo' ? { provider: 'custom', model: '' } : {}),
+                },
+              }
+            : {}),
         } as Partial<AppSettings>;
         return {
           ...currentState,
           ...persisted,
+          activeModule: persisted.activeModule === 'settings' ? 'dashboard' : (persisted.activeModule ?? currentState.activeModule),
+          settingsOpen: persisted.activeModule === 'settings',
           settings: deepMerge(DEFAULT_SETTINGS, {
             ...sanitizedPersistedSettings,
             shortcuts: { ...DEFAULT_SHORTCUTS, ...(sanitizedPersistedSettings.shortcuts ?? {}) },

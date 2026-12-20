@@ -122,7 +122,6 @@ export async function runLocalCompile(projectId: string, options: RunCompileOpti
     compileSource: 'local',
     cancelRequested: false,
     mainFile: requestBase.mainFile,
-    pages: before.pdfJobId ? before.pdfPages || before.pages : before.pages,
     currentPage: before.currentPage || 1,
   });
   useAppStore.getState().setEditorUi({ compileOpen: true });
@@ -177,7 +176,6 @@ export async function runLocalCompile(projectId: string, options: RunCompileOpti
       warnings: result.warnings,
       lastCompiledAt: result.finishedAt,
       durationMs: result.durationMs,
-      pages: pdfPages || result.pages || prev.pages,
       currentPage: prev.currentPage || 1,
       jobId: result.jobId,
       pdfJobId: pdfJobId ?? null,
@@ -239,7 +237,7 @@ export async function runLocalCompile(projectId: string, options: RunCompileOpti
         'error',
         unavailable ? t('latex.toast.serviceDownTitle', undefined, 'Local LaTeX service unavailable') : t('latex.toast.errorTitle', undefined, 'Compile failed'),
         unavailable
-          ? t('latex.toast.serviceDownDesc', undefined, 'Start EasyTex with npm run dev or npm run preview so the loopback service is running. Demo compile remains available from the log panel.')
+          ? t('latex.toast.serviceDownDesc', undefined, 'Start EasyTex with npm run dev or npm run preview so the local compilation service is running.')
           : message,
       );
     }
@@ -301,7 +299,6 @@ export async function loadLatestCompile(projectId: string): Promise<CompileResul
           warnings: attempt.warnings ?? 0,
           lastCompiledAt: attempt.finishedAt,
           durationMs: attempt.durationMs,
-          pages: 0,
           currentPage: 1,
           jobId: attempt.jobId,
           pdfJobId: null,
@@ -319,8 +316,7 @@ export async function loadLatestCompile(projectId: string): Promise<CompileResul
         });
         return attempt;
       }
-      // No compiled PDF for this project: reset to a clean idle state so the
-      // preview falls back to demo mode.
+      // No compiled PDF for this project: reset to a clean idle state.
       useEditorStore.getState().resetCompile();
       return null;
     }
@@ -338,7 +334,6 @@ export async function loadLatestCompile(projectId: string): Promise<CompileResul
       warnings: effective.warnings ?? 0,
       lastCompiledAt: effective.finishedAt,
       durationMs: effective.durationMs,
-      pages: pdf?.pages ?? result.pages ?? 2,
       currentPage: 1,
       jobId: effective.jobId,
       pdfJobId: pdf?.jobId ?? null,
@@ -356,7 +351,7 @@ export async function loadLatestCompile(projectId: string): Promise<CompileResul
     });
     return result;
   } catch {
-    // Service unavailable / project has no local files: keep demo mode.
+    // Service unavailable or project has no local source files; keep the compile state idle.
     return null;
   }
 }

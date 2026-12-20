@@ -22,7 +22,6 @@ import { isEditableTarget, matchesShortcut } from '@/lib/shortcuts';
 import { ensureProjectEditorTabs, findMainDocument } from '@/lib/sourceInsert';
 import { openDocumentTab, openEditorAtLine, openLayoutTab, openTableTab } from '@/lib/navigation';
 import { saveAllWithToast } from '@/lib/editorActions';
-import { runDemoCompile, type CompileInput } from '@/services/compiler';
 import { getSourceMappingService } from '@/services/sourceMapping';
 import { errorMessage } from '@/services/localServiceClient';
 import { cn } from '@/lib/cn';
@@ -72,8 +71,8 @@ type EditorMode = EditorUiState['mode'];
 /**
  * EasyTex Editor workspace — the center pane of the Paper Editor module.
  *
- * Owns the document tab bar, toolbar, source/visual/split views, demo PDF
- * preview, compile log dock, find & replace, formula modal, the V0.4 AI writing
+ * Owns the document tab bar, toolbar, source/visual/split views, PDF preview,
+ * compile log dock, find & replace, formula modal, the V0.4 AI writing
  * drawer and the figure layout studio. The lead's left sidebar handles the file tree and
  * the global AI panel sits on the right; this component coordinates with both
  * through the shared stores and the editor command bus.
@@ -353,19 +352,6 @@ export default function EditorWorkspace() {
       void triggerCompileRef.current(false);
     },
   });
-
-  const handleMaximizeSource = useCallback(() => {
-    if (visual.interactionMode === 'layout') visual.exitLayout();
-    setEditorUi({ mode: 'split' });
-    setMaximize('source');
-  }, [setEditorUi, visual]);
-
-  const handleMaximizePdf = useCallback(() => {
-    setEditorUi({ mode: 'split' });
-    setMaximize('pdf');
-  }, [setEditorUi]);
-
-  const handleRestoreMaximize = useCallback(() => setMaximize('none'), []);
 
   /* Maximize only applies to an active file tab in split mode. */
   useEffect(() => {
@@ -666,88 +652,7 @@ export default function EditorWorkspace() {
     void cancelLocalCompile();
   }, []);
 
-  /** Explicit demo compile fallback (clearly labelled as simulated). */
-  const handleRunDemoCompile = useCallback(async () => {
-    if (useEditorStore.getState().compile.status === 'compiling') return;
-    const projectState = useProjectStore.getState();
-    const appState = useAppStore.getState();
-    const pDocs = projectState.documents.filter((doc) => doc.projectId === activeProjectId);
-    const activeDocNow = activeFileDoc ?? findMainDocument(activeProjectId, pDocs);
-    const projectNow = projectState.projects.find((item) => item.id === activeProjectId);
-    const pTables = projectState.tables.filter((table) => table.projectId === activeProjectId);
-    const pFigures = projectState.figures.filter((figure) => figure.projectId === activeProjectId);
-    const pRefs = projectState.references.filter((ref) => ref.projectId === activeProjectId);
-    const input: CompileInput = {
-      projectId: activeProjectId,
-      projectName: projectNow?.name ?? 'paper',
-      title: projectNow?.title ?? activeDocNow?.name ?? 'Untitled manuscript',
-      documentName: activeDocNow?.name ?? 'main.tex',
-      engine: appState.settings.latex.engine,
-      bibliography: appState.settings.latex.bibliography === 'auto' ? 'biber' : appState.settings.latex.bibliography,
-      lineCount: (activeDocNow?.content ?? '').split('\n').length,
-      tableCount: pTables.length,
-      figureCount: pFigures.length,
-      referenceCount: pRefs.length,
-    };
-    const runId = compileRunRef.current + 1;
-    compileRunRef.current = runId;
-    const before = useEditorStore.getState().compile;
-    useEditorStore.getState().setCompile({
-      status: 'compiling',
-      logs: [],
-      diagnostics: [],
-      errors: 0,
-      warnings: 0,
-      durationMs: null,
-      jobId: null,
-      cached: false,
-      exitCode: null,
-      dockTab: 'log',
-      message: null,
-      startedAt: new Date().toISOString(),
-      compileSource: 'demo',
-      cancelRequested: false,
-      lastCompiledAt: null,
-      stale: before.stale,
-      pages: 2,
-      currentPage: 1,
-    });
-    setEditorUi({ compileOpen: true, previewMode: 'demo' });
-    try {
-      const result = await runDemoCompile(input, (line) => {
-        if (compileRunRef.current === runId) useEditorStore.getState().appendCompileLog(line);
-      });
-      if (compileRunRef.current !== runId) return;
-      useEditorStore.getState().setCompile({
-        status: result.ok ? 'success' : 'error',
-        logs: result.logs,
-        diagnostics: [],
-        lastCompiledAt: result.finishedAt,
-        durationMs: result.durationMs,
-        pages: result.pages,
-        warnings: result.warnings,
-        errors: result.errors,
-        currentPage: 1,
-        compileSource: 'demo',
-        cached: false,
-        exitCode: null,
-        dockTab: 'log',
-        message: null,
-      });
-      if (result.ok) {
-        toastSuccess(
-          t('editor.compile.toastSuccessTitle'),
-          t('editor.compile.toastSuccessDesc', { pages: result.pages, warnings: result.warnings }),
-        );
-      } else {
-        toastError(t('editor.compile.toastErrorTitle'), t('editor.compile.toastErrorDesc'));
-      }
-    } catch {
-      if (compileRunRef.current !== runId) return;
-      useEditorStore.getState().setCompile({ status: 'error', errors: 1, warnings: 0, durationMs: null, compileSource: 'demo' });
-      toastError(t('editor.compile.toastErrorTitle'), t('editor.compile.toastErrorDesc'));
-    }
-  }, [activeFileDoc, activeProjectId, setEditorUi, t]);
+  /* The local compiler is the only supported build path. */
 
   /* ----------------------------- SyncTeX ----------------------------- */
 
@@ -796,7 +701,6 @@ export default function EditorWorkspace() {
       setSyncTarget({ page: result.page, x: result.x, y: result.y, width: result.width, height: result.height, nonce: syncNonceRef.current });
       const appNow = useAppStore.getState();
       if (appNow.editorUi.mode === 'source') appNow.setEditorUi({ mode: 'split' });
-      if ((appNow.editorUi.previewMode ?? 'auto') === 'demo') appNow.setEditorUi({ previewMode: 'real' });
       if (result.approximate) {
         toastWarning(
           t('latex.sync.forwardApprox', { page: result.page }, 'Jumped to PDF page {page} (approximate position)'),
@@ -1350,10 +1254,6 @@ export default function EditorWorkspace() {
         layoutEditAvailable={visual.layoutEditAvailable}
         layoutEditTitle={visual.layoutEditTitle}
         onToggleLayoutEdit={visual.toggleLayoutEdit}
-        maximized={maximize}
-        onMaximizeSource={handleMaximizeSource}
-        onMaximizePdf={handleMaximizePdf}
-        onRestoreMaximize={handleRestoreMaximize}
         aiWritingOpen={aiWritingOpen}
         aiWritingAvailable={hasFileTab || Boolean(mainDoc)}
         onToggleAiWriting={toggleAiWriting}
@@ -1595,7 +1495,6 @@ export default function EditorWorkspace() {
           onCancel={() => void handleCancelCompile()}
           onClose={handleCloseCompile}
           onClear={handleClearCompile}
-          onRunDemo={() => void handleRunDemoCompile()}
           onOpenDiagnostic={handleOpenDiagnostic}
           onAiAssist={handleProblemAiAssist}
           onSwitchTab={(tab) => setCompile({ dockTab: tab })}

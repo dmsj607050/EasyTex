@@ -8,7 +8,7 @@ import { toastError, toastSuccess } from '@/store/useToastStore';
 import { openMainEditor } from '@/lib/navigation';
 import { insertGeneratedTable } from '@/lib/sourceInsert';
 import { uid } from '@/lib/format';
-import { Badge, Button, EmptyState } from '@/components/ui';
+import { Button, EmptyState } from '@/components/ui';
 import { analyzeTableHighlights } from './highlights';
 import { generateTableLatex } from './latex';
 import { tableDraftOf, useTableHistory, type TableDraft } from './useTableHistory';
@@ -367,9 +367,6 @@ function SmartTableEditor({ table }: { table: PaperTable }) {
                 <h1 className="text-[18px] font-semibold leading-tight tracking-[-0.02em] text-ink">
                   {t('smartTable.title')}
                 </h1>
-                <Badge variant="warn" size="xs" dot title={t('smartTable.demoHint')}>
-                  {t('smartTable.demoBadge')}
-                </Badge>
               </div>
               <p className="mt-1 max-w-[640px] text-[12px] leading-relaxed text-muted">
                 {t('smartTable.subtitle')}

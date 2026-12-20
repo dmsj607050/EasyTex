@@ -338,6 +338,11 @@ function canvasToBlob(canvas: HTMLCanvasElement): Promise<Blob> {
 
 /* ----------------------------- Public export functions ----------------------------- */
 
+/** Render the current figure as a PNG that LaTeX engines can include. */
+export async function renderFigurePng(figure: Figure, chartSvg?: SVGSVGElement | null): Promise<Blob> {
+  return canvasToBlob(await rasterizeVisual(await prepareVisual(figure, chartSvg)));
+}
+
 async function exportSvg(visual: PreparedVisual): Promise<ExportOutcome> {
   const blob = new Blob([visual.svgFileText], { type: 'image/svg+xml;charset=utf-8' });
   const filename = visual.filenameBase + '.svg';

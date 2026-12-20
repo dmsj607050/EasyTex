@@ -5,16 +5,14 @@ import {
   Download,
   FileSpreadsheet,
   LoaderCircle,
-  Sparkles,
   Upload,
   X,
 } from 'lucide-react';
 import { Badge, Button, Modal } from '@/components/ui';
 import { useI18n } from '@/i18n';
-import { toastError, toastInfo, toastSuccess, toastWarning } from '@/store/useToastStore';
+import { toastError, toastSuccess, toastWarning } from '@/store/useToastStore';
 import type { Experiment } from '@/types';
 import {
-  CSV_SAMPLE,
   CSV_TEMPLATE,
   CSV_TEMPLATE_FILENAME,
   parseExperimentCsv,
@@ -84,8 +82,8 @@ function describeError(error: CsvParseError, t: ReturnType<typeof useI18n>['t'])
 
 /**
  * CSV import modal: upload a .csv/.txt file or paste text, see a live parsed
- * preview with validation errors, and import every row as a simulated
- * experiment tagged ['csv-import'] and loggedBy 'CSV Import'.
+ * preview with validation errors, and import every row as a local experiment
+ * tagged ['csv-import'] and loggedBy 'CSV Import'.
  */
 export function CsvImportModal({
   open,
@@ -210,18 +208,6 @@ export function CsvImportModal({
     toastWarning(t('experiment.csv.errorsTitle', { count: parsed.errors.length }), t('experiment.csv.errorFix'));
   };
 
-  const handleFillSample = () => {
-    setText(CSV_SAMPLE);
-    setFileError(null);
-    setFileInfo(null);
-    lastErrorToastRef.current = '';
-    resetFileInput();
-    window.setTimeout(() => {
-      if (textareaRef.current) textareaRef.current.scrollTop = 0;
-    }, 40);
-    toastInfo(t('experiment.csv.sampleLoaded'), t('experiment.csv.previewCount', { count: parseExperimentCsv(CSV_SAMPLE).rows.length }));
-  };
-
   const handleClear = () => {
     setText('');
     setFileError(null);
@@ -269,7 +255,6 @@ export function CsvImportModal({
       params: [],
       tags: ['csv-import'],
       color: projectColor,
-      isMock: true,
       loggedBy: 'CSV Import',
     }));
   };
@@ -393,9 +378,6 @@ export function CsvImportModal({
               {t('experiment.csv.pasteLabel')}
             </label>
             <div className="flex flex-wrap items-center gap-1.5">
-              <Button variant="subtle" size="xs" icon={Sparkles} onClick={handleFillSample} data-testid="exp-csv-sample">
-                {t('experiment.csv.sample')}
-              </Button>
               <Button variant="ghost" size="xs" icon={Download} onClick={handleDownloadTemplate} data-testid="exp-csv-template">
                 {t('experiment.csv.downloadTemplate')}
               </Button>
@@ -415,15 +397,10 @@ export function CsvImportModal({
             spellCheck={false}
             autoComplete="off"
             className="input-base h-auto w-full resize-y py-2 font-mono text-[11px] leading-relaxed"
-            aria-describedby="exp-csv-schema-note"
             data-testid="exp-csv-text"
             onChange={(event) => handleTextChange(event.target.value)}
             onBlur={handleTextBlur}
           />
-          <p id="exp-csv-schema-note" className="mt-1.5 flex items-start gap-1.5 text-[10.5px] leading-relaxed text-warn">
-            <span className="demo-dot mt-1" aria-hidden="true" />
-            {t('experiment.csv.demoNote')}
-          </p>
         </div>
 
         {/* Preview + validation */}

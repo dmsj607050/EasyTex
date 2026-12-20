@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { CircleCheck, FlaskConical, FolderOpen, Plus, Table2, Upload } from 'lucide-react';
-import { Badge, Button, EmptyState, PageHeader } from '@/components/ui';
+import { Download, FlaskConical, FolderOpen, Plus, Table2, Upload } from 'lucide-react';
+import { Badge, Button, PageHeader } from '@/components/ui';
 import { useI18n } from '@/i18n';
 import { openTableTab } from '@/lib/navigation';
 import { useAppStore } from '@/store/useAppStore';
@@ -28,9 +28,8 @@ interface CompareSelectionState {
 /**
  * Experiment workbench (实验工作台).
  *
- * Owns: header + demo-data warning + stats strip + Experiments / Compare tabs,
- * selection state, modals, Smart Table conversion and CSV import wiring.
- * All experiment data is simulated demo data stored in the local project store.
+ * Owns the experiment list, statistics, comparison, local CSV import and
+ * conversion of recorded metrics into a Smart Table.
  */
 export default function ExperimentWorkspace() {
   const { t } = useI18n();
@@ -54,8 +53,8 @@ export default function ExperimentWorkspace() {
     projectId: activeProjectId,
     tab: 'experiments',
   });
-  const [newOpen, setNewOpen] = useState(false);
   const [csvOpen, setCsvOpen] = useState(false);
+  const [newOpen, setNewOpen] = useState(false);
 
   const project = useMemo(() => projects.find((item) => item.id === activeProjectId), [projects, activeProjectId]);
   const projectExps = useMemo(
@@ -94,8 +93,8 @@ export default function ExperimentWorkspace() {
   useEffect(() => {
     if (prevProjectRef.current === activeProjectId) return;
     prevProjectRef.current = activeProjectId;
-    setNewOpen(false);
     setCsvOpen(false);
+    setNewOpen(false);
   }, [activeProjectId]);
 
   /* ----------------------------- Callbacks ----------------------------- */
@@ -150,10 +149,37 @@ export default function ExperimentWorkspace() {
     setCompareState({ projectId: activeProjectId, ids: [], touched: true });
   }, [activeProjectId]);
 
-  const openNew = useCallback(() => setNewOpen(true), []);
+  const openNew = useCallback(() => {
+    if (!project) { toastWarning(t('experiment.new.noProject')); return; }
+    setNewOpen(true);
+  }, [project, t]);
+  const handleCreate = useCallback((experiment: Experiment) => {
+    if (useAppStore.getState().activeProjectId !== experiment.projectId || !useProjectStore.getState().projects.some((item) => item.id === experiment.projectId)) {
+      setNewOpen(false);
+      toastWarning(t('experiment.new.noProject'));
+      return;
+    }
+    addExperiment(experiment);
+    setSelectionByProject((prev) => ({ ...prev, [experiment.projectId]: experiment.id }));
+    setTabState({ projectId: experiment.projectId, tab: 'experiments' });
+    setNewOpen(false);
+    toastSuccess(t('experiment.new.created'), t('experiment.new.createdDesc', { name: experiment.name, runId: experiment.runId }));
+  }, [addExperiment, t]);
   const openCsv = useCallback(() => setCsvOpen(true), []);
-  const closeNew = useCallback(() => setNewOpen(false), []);
   const closeCsv = useCallback(() => setCsvOpen(false), []);
+  const exportExperiments = useCallback(() => {
+    const header = ['id', 'name', 'runId', 'status', 'dataset', 'backbone', 'createdAt', 'updatedAt', 'metrics', 'params', 'notes'];
+    const quote = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+    const rows = projectExps.map((experiment) => [experiment.id, experiment.name, experiment.runId, experiment.status, experiment.dataset, experiment.backbone, experiment.createdAt, experiment.updatedAt, JSON.stringify(experiment.metrics), JSON.stringify(experiment.params), experiment.notes].map(quote).join(','));
+    const blob = new Blob([[header.map(quote).join(','), ...rows].join('\n')], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `eastex-${activeProjectId}-experiments.csv`;
+    anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toastSuccess(t('experiment.export.success'));
+  }, [activeProjectId, projectExps, t]);
 
   const handleDelete = useCallback(
     (experimentId: string, displayName: string) => {
@@ -170,20 +196,6 @@ export default function ExperimentWorkspace() {
       toastSuccess(t('experiment.detail.deleted'), t('experiment.detail.deletedDesc', { name: displayName }));
     },
     [activeProjectId, deleteExperiment, t],
-  );
-
-  const handleCreate = useCallback(
-    (experiment: Experiment) => {
-      addExperiment(experiment);
-      setSelectionByProject((prev) => ({ ...prev, [activeProjectId]: experiment.id }));
-      setTabState({ projectId: activeProjectId, tab: 'experiments' });
-      setNewOpen(false);
-      toastSuccess(
-        t('experiment.new.created'),
-        t('experiment.new.createdDesc', { name: experiment.name, runId: experiment.runId }),
-      );
-    },
-    [activeProjectId, addExperiment, t],
   );
 
   const handleImport = useCallback(
@@ -234,24 +246,6 @@ export default function ExperimentWorkspace() {
     window.requestAnimationFrame(() => document.getElementById(targetId)?.focus());
   };
 
-  // Dataset placeholder: most frequent dataset in the active project.
-  const datasetPlaceholder = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const experiment of projectExps) {
-      const dataset = experiment.dataset.trim();
-      if (dataset) counts.set(dataset, (counts.get(dataset) ?? 0) + 1);
-    }
-    let best = '';
-    let bestCount = 0;
-    for (const [dataset, count] of counts) {
-      if (count > bestCount) {
-        best = dataset;
-        bestCount = count;
-      }
-    }
-    return best;
-  }, [projectExps]);
-
   const tabClass = (active: boolean) =>
     [
       'inline-flex h-9 items-center gap-1.5 rounded-t-md border-b-2 px-2.5 text-[12.5px] font-medium transition-colors duration-100',
@@ -266,84 +260,38 @@ export default function ExperimentWorkspace() {
       active ? 'border-accent-line/60 bg-accent-soft text-accent' : 'border-line bg-surface-2 text-muted',
     ].join(' ');
 
-  const renderEmptyDetail = () => {
-    const projectEmpty = projectExps.length === 0;
-    return (
-      <div data-testid="exp-empty-detail" className="min-w-0 space-y-3">
-        <EmptyState
-          icon={FlaskConical}
-          title={projectEmpty ? t('experiment.empty.projectTitle') : t('experiment.empty.title')}
-          description={projectEmpty ? t('experiment.empty.projectDesc') : t('experiment.empty.desc')}
-          className="bg-surface/40 px-5 py-8"
-          action={
-            projectEmpty ? (
-              <div className="flex flex-wrap items-center justify-center gap-2">
-                <Button variant="primary" size="sm" icon={Plus} onClick={openNew} data-testid="exp-empty-detail-add">
-                  {t('experiment.empty.ctaLog')}
-                </Button>
-                <Button variant="outline" size="sm" icon={Upload} onClick={openCsv} data-testid="exp-empty-detail-import">
-                  {t('experiment.empty.ctaImport')}
-                </Button>
-              </div>
-            ) : undefined
-          }
-        />
-        {projectEmpty ? (
-          <div className="panel-card px-3.5 py-3">
-            <div className="eyebrow mb-2">{t('experiment.empty.hintsTitle')}</div>
-            <ul className="space-y-2 text-[11.5px] leading-relaxed text-ink-2">
-              {[
-                t('experiment.empty.hintMetrics'),
-                t('experiment.empty.hintCompare'),
-                t('experiment.empty.hintTable'),
-              ].map((hint) => (
-                <li key={hint} className="flex items-start gap-2">
-                  <CircleCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ok" aria-hidden="true" />
-                  <span>{hint}</span>
-                </li>
-              ))}
-            </ul>
-            <p className="mt-2.5 flex items-start gap-1.5 border-t border-line pt-2 text-[10.5px] leading-relaxed text-warn">
-              <span className="demo-dot mt-1" aria-hidden="true" />
-              {t('experiment.demoNote')}
-            </p>
-          </div>
-        ) : null}
+  const renderEmptyDetail = () => (
+    <div data-testid="exp-empty-detail" className="exp-welcome">
+      <div className="exp-welcome-icon"><FlaskConical className="h-5 w-5" aria-hidden="true" /></div>
+      <div className="exp-welcome-content">
+        <p className="eyebrow">{t('experiment.eyebrow')}</p>
+        <h2 className="mt-2 text-[19px] font-semibold tracking-tight text-ink">{projectExps.length === 0 ? t('experiment.empty.projectTitle') : t('experiment.empty.title')}</h2>
+        <p className="mt-2 max-w-[420px] text-[12px] leading-6 text-muted">{projectExps.length === 0 ? t('experiment.empty.projectDesc') : t('experiment.empty.desc')}</p>
+        {projectExps.length === 0 && <div className="mt-5 flex flex-wrap gap-2"><Button variant="primary" size="sm" icon={Plus} onClick={openNew}>{t('experiment.action.log')}</Button><Button variant="secondary" size="sm" icon={Upload} onClick={openCsv} data-testid="exp-empty-detail-import">{t('experiment.empty.ctaImport')}</Button></div>}
       </div>
-    );
-  };
-
+    </div>
+  );
   return (
     <div
       className="exp-root flex h-full min-h-0 w-full flex-col overflow-y-auto overflow-x-hidden bg-canvas"
       data-testid="experiment-workspace"
     >
-      <div className="mx-auto w-full max-w-[860px] px-4 py-4">
+      <div className="mx-auto w-full max-w-[1160px] px-5 py-5">
         <PageHeader
           eyebrow={t('experiment.eyebrow')}
           icon={FlaskConical}
           title={t('experiment.title')}
           description={t('experiment.subtitle')}
           meta={
-            <>
-              <Badge variant="outline" size="xs" className="gap-1.5" data-testid="exp-project-badge">
-                <FolderOpen className="h-3 w-3" aria-hidden="true" />
-                {t('experiment.projectLabel')} · {project?.name ?? '—'}
-              </Badge>
-              <Badge variant="warn" size="xs" dot data-testid="exp-demo-badge">
-                {t('experiment.demoBadge')}
-              </Badge>
-              <span className="text-[11px] leading-relaxed text-warn" data-testid="exp-demo-note">
-                {t('experiment.demoNote')}
-              </span>
-            </>
+            <Badge variant="outline" size="xs" className="gap-1.5" data-testid="exp-project-badge">
+              <FolderOpen className="h-3 w-3" aria-hidden="true" />
+              {t('experiment.projectLabel')} · {project?.name ?? '—'}
+            </Badge>
           }
           actions={
             <>
-              <Button variant="primary" size="sm" icon={Plus} onClick={openNew} data-testid="exp-add">
-                {t('experiment.action.log')}
-              </Button>
-              <Button variant="secondary" size="sm" icon={Upload} onClick={openCsv} data-testid="exp-import-csv">
+              <Button variant="primary" size="sm" icon={Plus} onClick={openNew} data-testid="exp-create">{t('experiment.action.log')}</Button>
+              <Button variant="secondary" size="sm" icon={Download} onClick={exportExperiments} disabled={projectExps.length === 0}>{t('experiment.export.button')}</Button><Button variant="secondary" size="sm" icon={Upload} onClick={openCsv} data-testid="exp-import-csv">
                 {t('experiment.action.import')}
               </Button>
             </>
@@ -393,7 +341,9 @@ export default function ExperimentWorkspace() {
         {/* ----------------------------- Tab content ----------------------------- */}
         <div className="mt-3.5">
           {tab === 'experiments' ? (
-            <div id="exp-panel-list" role="tabpanel" aria-labelledby="exp-tab-btn-list" className="exp-split">
+            projectExps.length === 0 ? (
+              <div id="exp-panel-list" role="tabpanel" aria-labelledby="exp-tab-btn-list">{renderEmptyDetail()}</div>
+            ) : <div id="exp-panel-list" role="tabpanel" aria-labelledby="exp-tab-btn-list" className="exp-split">
               <ExperimentList
                 key={activeProjectId}
                 experiments={projectExps}
@@ -431,21 +381,9 @@ export default function ExperimentWorkspace() {
           )}
         </div>
 
-        <footer className="mt-6 flex flex-wrap items-center justify-center gap-1.5 pb-1 text-center text-[10px] leading-relaxed text-faint">
-          <span className="demo-dot" aria-hidden="true" />
-          {t('experiment.footerNote')}
-        </footer>
       </div>
 
-      <NewExperimentModal
-        open={newOpen}
-        onClose={closeNew}
-        projectId={activeProjectId}
-        projectColor={project?.color}
-        existingExperiments={experiments}
-        datasetPlaceholder={datasetPlaceholder || undefined}
-        onCreate={handleCreate}
-      />
+      <NewExperimentModal open={newOpen} onClose={() => setNewOpen(false)} projectId={activeProjectId} projectColor={project?.color} existingExperiments={experiments} onCreate={handleCreate} />
       <CsvImportModal
         open={csvOpen}
         onClose={closeCsv}

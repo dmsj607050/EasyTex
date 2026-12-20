@@ -58,8 +58,6 @@ export function DeadlinePanel({ project, venues }: DeadlinePanelProps) {
         tone="warn"
         title={t('dashboard.deadlines.title')}
         meta={t('dashboard.deadlines.meta', { count: list.length })}
-        demo={t('dashboard.deadlines.demo')}
-        demoTooltip={t('dashboard.demo.tooltip')}
       />
 
       {list.length === 0 ? (

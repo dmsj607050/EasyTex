@@ -3,6 +3,32 @@
  * Colors always come from the shared design tokens so both themes work.
  * ============================================================ */
 
+.exp-welcome {
+  display: flex;
+  align-items: flex-start;
+  gap: 20px;
+  padding: clamp(24px, 4vw, 48px);
+  min-height: 230px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: linear-gradient(135deg, var(--surface), var(--canvas));
+}
+.exp-welcome-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+  border-radius: 12px;
+}
+.exp-welcome-content { min-width: 0; }
+@container exp (max-width: 520px) {
+  .exp-welcome { flex-direction: column; gap: 14px; }
+}
+
 .exp-root {
   container-type: inline-size;
   container-name: exp;

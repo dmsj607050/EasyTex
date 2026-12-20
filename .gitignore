@@ -1,5 +1,7 @@
 node_modules/
 dist/
+desktop-dist/
+desktop-release/
 shots/
 docs/screenshots/.fixtures/
 .eastex/
@@ -10,3 +12,4 @@ coverage/
 .env
 .env.*
 .DS_Store
+.workbuddy-ai/

@@ -13,8 +13,8 @@ export const latexMessages: LocaleMessages = {
     en: 'Compile with local LaTeX (Ctrl+Enter)',
   },
   'editor.toolbar.modeSplitTitle': {
-    zh: '分栏模式：源码 + 真实 PDF / 演示预览',
-    en: 'Split mode: source + real PDF / demo preview',
+    zh: '分栏模式：源码 + PDF / 演示预览',
+    en: 'Split mode: source + PDF / demo preview',
   },
   'status.compileReady': { zh: '未编译', en: 'Not compiled' },
   'status.compileSuccess': { zh: '编译通过', en: 'Build passed' },
@@ -24,7 +24,7 @@ export const latexMessages: LocaleMessages = {
   'status.compileCancelled': { zh: '编译已取消', en: 'Compile cancelled' },
   'status.compileTimeout': { zh: '编译超时', en: 'Compile timed out' },
   'status.demoBuild': { zh: '演示编译', en: 'demo build' },
-  'status.realBuild': { zh: '真实编译', en: 'real LaTeX' },
+  'status.realBuild': { zh: '编译', en: 'LaTeX' },
   'status.openCompileLog': { zh: '打开构建面板', en: 'Open build panel' },
   'status.demoCompileHint': { zh: '演示编译（非真实 TeX）', en: 'Demo compile (not real TeX)' },
   'status.realCompileHint': { zh: '真实本地 LaTeX 编译（点击打开构建面板）', en: 'Real local LaTeX build (click to open build panel)' },
@@ -38,8 +38,8 @@ export const latexMessages: LocaleMessages = {
     en: 'Real TeX engine used for local compilation; the engine must be installed locally.',
   },
   'settings.latex.engineHint': {
-    zh: '真实编译通过回环本地服务执行，强制禁用 Shell Escape。若本机缺少 TeX，可继续使用演示预览。',
-    en: 'Real builds run through the loopback local service with shell escape forced off. If TeX is missing, demo preview remains available.',
+    zh: '编译通过回环本地服务执行，强制禁用 Shell Escape。若本机缺少 TeX，可继续使用演示预览。',
+    en: 'Builds run through the loopback local service with shell escape forced off. If TeX is missing, demo preview remains available.',
   },
   'settings.latex.synctexDesc': {
     zh: '生成 .synctex.gz，支持源码 → PDF 正向定位与 Ctrl+点击 PDF 反向定位。',
@@ -69,14 +69,14 @@ export const latexMessages: LocaleMessages = {
   },
   'latex.toolbar.autoCompile': { zh: '自动编译', en: 'Auto compile' },
 
-  'latex.toast.successTitle': { zh: '真实编译通过', en: 'Real build passed' },
+  'latex.toast.successTitle': { zh: '编译通过', en: 'Build passed' },
   'latex.toast.warningTitle': { zh: '编译完成，有警告', en: 'Build completed with warnings' },
   'latex.toast.successDesc': {
     zh: '{pages} 页 · {warnings} 个警告 · 耗时 {seconds} s（本地真实 LaTeX）',
     en: '{pages} page(s) · {warnings} warning(s) · {seconds}s (real local LaTeX)',
   },
   'latex.toast.cached': { zh: '已复用缓存', en: 'cache reused' },
-  'latex.toast.errorTitle': { zh: '真实编译失败', en: 'Real build failed' },
+  'latex.toast.errorTitle': { zh: '编译失败', en: 'Build failed' },
   'latex.toast.errorDesc': {
     zh: '请查看 Problems 与 Build Log；上一次成功的 PDF 已保留并标记为旧版本。',
     en: 'Check Problems and Build Log; the previous successful PDF is kept and marked stale.',
@@ -88,8 +88,8 @@ export const latexMessages: LocaleMessages = {
   'latex.toast.noMainDesc': { zh: '请先打开或创建 .tex 文件，并在文件树中将其设为主入口。', en: 'Open or create a .tex file and mark it as the main entry first.' },
   'latex.toast.serviceDownTitle': { zh: '本地 LaTeX 服务不可用', en: 'Local LaTeX service unavailable' },
   'latex.toast.serviceDownDesc': {
-    zh: '请使用 npm run dev / npm run preview 启动本地服务；仍可在构建面板中运行演示编译。',
-    en: 'Start EasyTex with npm run dev / npm run preview to launch the loopback service; demo compile is still available in the build panel.',
+    zh: '请使用 npm run dev 或 npm run preview 启动本地服务后重试。',
+    en: 'Start EasyTex with npm run dev or npm run preview and try again.',
   },
   'latex.toast.savedTitle': { zh: '项目已保存到本地文件', en: 'Project saved to local files' },
   'latex.toast.savedDesc': { zh: '源码已写入本地项目目录，可立即编译。', en: 'Sources were written to the local project directory and are ready to compile.' },
@@ -133,7 +133,7 @@ export const latexMessages: LocaleMessages = {
   'latex.panel.runDemo': { zh: '运行演示编译', en: 'Run demo compile' },
   'latex.panel.demoNote': {
     zh: '当前为演示编译（模拟日志与 2 页演示预览），不是真实 LaTeX 结果。',
-    en: 'This is a demo compile (simulated logs + 2-page demo preview), not a real LaTeX result.',
+    en: 'This is a demo compile (simulated logs + 2-page demo preview), not a LaTeX result.',
   },
   'latex.panel.starting': { zh: '正在启动本地 LaTeX 编译…', en: 'Starting local LaTeX build…' },
   'latex.panel.cleared': { zh: '日志已清空。', en: 'Logs cleared.' },
@@ -154,31 +154,31 @@ export const latexMessages: LocaleMessages = {
 
   /* ----------------------------- preview pane ----------------------------- */
   'latex.preview.modeAria': { zh: '预览模式', en: 'Preview mode' },
-  'latex.preview.real': { zh: '真实 PDF', en: 'Real PDF' },
+  'latex.preview.real': { zh: 'PDF', en: 'PDF' },
   'latex.preview.demo': { zh: '演示预览', en: 'Demo preview' },
-  'latex.preview.realBadge': { zh: 'PDF.js 真实编译产物', en: 'Real PDF.js build output' },
+  'latex.preview.realBadge': { zh: 'PDF.js 编译产物', en: 'PDF.js build output' },
   'latex.preview.demoBadge': { zh: '演示预览 · 非真实', en: 'Demo preview · not real' },
   'latex.preview.staleBanner': {
     zh: '当前显示的是上一次成功编译的 PDF，并非最新源码的编译结果。请重新编译。',
     en: 'This is the previous successful PDF, not the latest source build. Recompile to refresh.',
   },
   'latex.preview.noRealYet': {
-    zh: '尚未生成真实 PDF。运行真实编译后，这里会显示 PDF.js 渲染的编译结果；在此之前默认显示演示预览。',
-    en: 'No real PDF yet. Run a real compile to view the PDF.js rendering here; until then the demo preview is shown.',
+    zh: '尚未生成PDF。运行编译后，这里会显示 PDF.js 渲染的编译结果；在此之前默认显示演示预览。',
+    en: 'No PDF yet. Run a compile to view the PDF.js rendering here; until then the demo preview is shown.',
   },
-  'latex.preview.demoFallbackTitle': { zh: '真实 PDF 不可用', en: 'Real PDF unavailable' },
+  'latex.preview.demoFallbackTitle': { zh: 'PDF 不可用', en: 'PDF unavailable' },
   'latex.preview.demoFallbackDesc': {
-    zh: '本地服务未连接或尚未成功编译。当前显示演示预览（非真实 PDF），可运行演示编译或修复服务后重试。',
-    en: 'The local service is offline or no build has succeeded yet. The demo preview (not a real PDF) is shown; run a demo compile or reconnect the service.',
+    zh: '本地服务未连接或尚未成功编译。当前显示演示预览（非PDF），可运行演示编译或修复服务后重试。',
+    en: 'The local service is offline or no build has succeeded yet. The demo preview (not a PDF) is shown; run a demo compile or reconnect the service.',
   },
   'latex.preview.openDemo': { zh: '查看演示预览', en: 'View demo preview' },
-  'latex.preview.openReal': { zh: '查看真实 PDF', en: 'View real PDF' },
-  'latex.preview.compileNow': { zh: '编译生成真实 PDF', en: 'Compile real PDF' },
+  'latex.preview.openReal': { zh: '查看PDF', en: 'View PDF' },
+  'latex.preview.compileNow': { zh: '编译生成PDF', en: 'Compile PDF' },
   'latex.preview.engineMeta': { zh: '{engine} · {pages} 页', en: '{engine} · {pages} p.' },
   'latex.preview.trustBadge': { zh: '外部导入项目 · 受限编译', en: 'Imported project · restricted build' },
   'latex.preview.trustedBadge': { zh: '可信本地项目', en: 'Trusted local project' },
   'latex.preview.pdfStaleTitle': { zh: 'PDF 不是最新源码的编译结果', en: 'PDF is not the latest build of current sources' },
-  'latex.preview.realAvailable': { zh: '真实 PDF 已生成，当前显示的是演示预览；切换到“真实 PDF”查看编译结果。', en: 'A real PDF is available — switch to Real PDF to view the compiled output.' },
+  'latex.preview.realAvailable': { zh: 'PDF 已生成，当前显示的是演示预览；切换到“PDF”查看编译结果。', en: 'A PDF is available — switch to PDF to view the compiled output.' },
 
   /* ----------------------------- SyncTeX ----------------------------- */
   'latex.sync.forwardSuccess': { zh: '已定位到 PDF 第 {page} 页', en: 'Jumped to PDF page {page}' },
@@ -194,7 +194,7 @@ export const latexMessages: LocaleMessages = {
   'latex.sync.reverseFileMissing': { zh: 'SyncTeX 指向的源文件不在项目中：{file}', en: 'SyncTeX points to a file outside the project: {file}' },
   'latex.sync.reverseBusy': { zh: '正在定位源码…', en: 'Resolving source…' },
   'latex.sync.hint': { zh: 'Ctrl/Cmd + 点击 PDF 内容可跳回源码', en: 'Ctrl/Cmd + click PDF content to jump to source' },
-  'latex.sync.needRealPdf': { zh: 'SyncTeX 仅适用于真实编译生成的 PDF', en: 'SyncTeX only applies to a real compiled PDF' },
+  'latex.sync.needRealPdf': { zh: 'SyncTeX 仅适用于编译生成的 PDF', en: 'SyncTeX only applies to a compiled PDF' },
   'latex.sync.needTrusted': { zh: '请先编译当前项目并等待 PDF 生成', en: 'Compile the project and wait for the PDF first' },
 
   /* ----------------------------- trust / import ----------------------------- */
@@ -264,7 +264,7 @@ export const latexMessages: LocaleMessages = {
   'settings.latex.synctexToolMissing': { zh: '未找到 synctex 工具，双向定位不可用', en: 'synctex utility not found; source mapping unavailable' },
   'settings.latex.engineUnavailable': { zh: '未安装', en: 'not installed' },
   'settings.latex.envMissingHelp': {
-    zh: '安装 TeX Live 或 MiKTeX（含 latexmk、三种引擎、bibtex、biber、synctex）后重启本地服务即可使用真实编译。',
+    zh: '安装 TeX Live 或 MiKTeX（含 latexmk、三种引擎、bibtex、biber、synctex）后重启本地服务即可使用编译。',
     en: 'Install TeX Live or MiKTeX (with latexmk, the three engines, bibtex, biber, synctex), restart the local service, then retry.',
   },
 
@@ -273,7 +273,7 @@ export const latexMessages: LocaleMessages = {
   'latex.menu.exportZipDesc': { zh: '下载完整项目文件（源码 + 图片/PDF 资产）；可用于备份或重新导入。', en: 'Download all project files (sources + image/PDF assets) as a ZIP archive.' },
   'latex.menu.exportZipTitle': { zh: '项目 ZIP 已导出', en: 'Project exported as ZIP' },
   'latex.menu.exportZipError': { zh: '导出项目 ZIP 失败', en: 'Could not export project ZIP' },
-  'latex.menu.compileDesc': { zh: '调用本机真实 LaTeX 引擎编译当前主入口；离线时可运行演示编译。', en: 'Run the real local LaTeX engine on the main entry; demo fallback is available offline.' },
+  'latex.menu.compileDesc': { zh: '调用本机 LaTeX 引擎编译当前主入口。', en: 'Run the local LaTeX engine on the main entry.' },
 
   /* ----------------------------- import dialog V0.2 ----------------------------- */
   'dialog.import.chooseFilesV2': { zh: '选择文件、文件夹或 ZIP 导入', en: 'Choose files, a folder or a ZIP archive' },

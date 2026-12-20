@@ -9,7 +9,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { Badge, Button, IconButton, Modal, ProgressBar } from '@/components/ui';
+import { Button, IconButton, Modal, ProgressBar } from '@/components/ui';
 import { useI18n } from '@/i18n';
 import { formatDateTime } from '@/lib/format';
 import { toastSuccess, toastWarning } from '@/store/useToastStore';
@@ -125,15 +125,6 @@ export function ExperimentDetail({ experiment, updateExperiment, notify, onDelet
               data-testid="exp-copy-runid"
               onClick={handleCopyRunId}
             />
-            <Badge
-              variant="warn"
-              size="xs"
-              dot
-              title={t('experiment.detail.demoNote')}
-              data-testid="exp-detail-demo-badge"
-            >
-              {t('experiment.detail.demoBadge')}
-            </Badge>
             <span
               className="ml-auto inline-flex items-center gap-1.5 text-[10.5px] font-medium text-muted"
               data-testid="exp-save-indicator"
@@ -405,10 +396,6 @@ export function ExperimentDetail({ experiment, updateExperiment, notify, onDelet
             name: draft.name.trim() || experiment.name,
             runId: experiment.runId,
           })}
-        </p>
-        <p className="mt-2 flex items-start gap-1.5 text-[11px] leading-relaxed text-warn">
-          <span className="demo-dot mt-1" aria-hidden="true" />
-          {t('experiment.detail.demoNote')}
         </p>
       </Modal>
     </div>

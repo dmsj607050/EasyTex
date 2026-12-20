@@ -72,12 +72,19 @@ export function PersistedDocsPanel({
   const ocrCount = documents.filter((doc) => doc.textStatus === 'needs-ocr').length;
 
   return (
-    <section
+    <details
       data-testid="lit-kb-panel"
-      aria-label={t('literature.kb.aria')}
-      className="shrink-0 border-b border-line bg-panel/55"
+      className="group shrink-0 border-b border-line bg-panel/55"
     >
-      <div className="px-3.5 py-2 lg:px-4">
+      <summary className="flex cursor-pointer list-none items-center gap-2 px-3.5 py-2 text-[11.5px] text-muted marker:hidden hover:bg-surface/50 lg:px-4 [&::-webkit-details-marker]:hidden">
+        <Database className="h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />
+        <span className="font-semibold text-ink">{t('literature.kb.title')}</span>
+        <Badge variant="neutral" size="xs">{t('literature.kb.docCount', { count: documents.length })}</Badge>
+        <span className="hidden min-w-0 flex-1 truncate text-[10.5px] md:inline">{t('literature.kb.subtitle')}</span>
+        <span className="ml-auto shrink-0 text-[10.5px] text-muted group-open:hidden">{t('literature.kb.expand', undefined, '展开')}</span>
+        <span className="ml-auto hidden shrink-0 text-[10.5px] text-muted group-open:inline">{t('literature.kb.collapse', undefined, '收起')}</span>
+      </summary>
+      <div className="border-t border-line-soft px-3.5 py-2 lg:px-4">
         {/* Row 1: heading + summary + actions */}
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
           <span className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-ink">
@@ -139,21 +146,23 @@ export function PersistedDocsPanel({
         </div>
 
         {/* Row 2: persisted documents */}
-        <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-faint">
-            <BookMarked className="h-3 w-3" aria-hidden="true" />
-            {t('literature.kb.docsHeading')}
-          </span>
-          <span data-testid="lit-kb-scope" className="min-w-0 truncate text-[10.5px] text-muted" title={extractionScopeLabel}>
-            {extractionScopeLabel}
-          </span>
-          {uploadingFiles.length > 0 ? (
-            <span data-testid="lit-uploading" className="inline-flex items-center gap-1 text-[10.5px] font-medium text-accent">
-              <LoaderCircle className="h-3 w-3 animate-spin-slow" aria-hidden="true" />
-              {t('literature.kb.uploading', { name: uploadingFiles[0] })}
+        {(documents.length > 0 || docsLoading || docsError || uploadingFiles.length > 0) ? (
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-faint">
+              <BookMarked className="h-3 w-3" aria-hidden="true" />
+              {t('literature.kb.docsHeading')}
             </span>
-          ) : null}
-        </div>
+            <span data-testid="lit-kb-scope" className="min-w-0 truncate text-[10.5px] text-muted" title={extractionScopeLabel}>
+              {extractionScopeLabel}
+            </span>
+            {uploadingFiles.length > 0 ? (
+              <span data-testid="lit-uploading" className="inline-flex items-center gap-1 text-[10.5px] font-medium text-accent">
+                <LoaderCircle className="h-3 w-3 animate-spin-slow" aria-hidden="true" />
+                {t('literature.kb.uploading', { name: uploadingFiles[0] })}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
 
         <div data-testid="lit-persisted-list" className="mt-1.5 flex gap-2 overflow-x-auto pb-0.5">
           {docsLoading && documents.length === 0 ? (
@@ -429,7 +438,7 @@ export function PersistedDocsPanel({
         ) : null}
         </div>
       </div>
-    </section>
+    </details>
   );
 }
 

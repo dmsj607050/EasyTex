@@ -43,8 +43,6 @@ export function ExperimentPanel({
         tone="violet"
         title={t('dashboard.exp.title')}
         meta={meta}
-        demo={t('dashboard.exp.demo')}
-        demoTooltip={t('dashboard.demo.tooltip')}
       />
 
       {total === 0 ? (

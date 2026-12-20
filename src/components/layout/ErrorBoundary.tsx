@@ -1,12 +1,9 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { CircleAlert, RotateCcw } from 'lucide-react';
-import { useAppStore } from '@/store/useAppStore';
-import { useProjectStore } from '@/store/useProjectStore';
-import { useAiStore } from '@/store/useAiStore';
 import { useI18n } from '@/i18n';
 import { Button } from '@/components/ui';
 
-function ErrorFallback({ error, onReload, onReset }: { error: Error | null; onReload: () => void; onReset: () => void }) {
+function ErrorFallback({ error, onReload }: { error: Error | null; onReload: () => void }) {
   const { t } = useI18n();
   return (
     <div className="flex h-full w-full items-center justify-center bg-center p-6" data-testid="error-boundary">
@@ -21,7 +18,6 @@ function ErrorFallback({ error, onReload, onReset }: { error: Error | null; onRe
         ) : null}
         <div className="mt-4 flex flex-wrap gap-2">
           <Button variant="primary" size="sm" icon={RotateCcw} onClick={onReload}>{t('error.reload')}</Button>
-          <Button variant="outline" size="sm" onClick={onReset}>{t('error.resetDemo')}</Button>
         </div>
       </div>
     </div>
@@ -61,13 +57,6 @@ export class ErrorBoundary extends Component<Props, State> {
           error={this.state.error}
           onReload={() => {
             this.setState({ error: null });
-          }}
-          onReset={() => {
-            useProjectStore.getState().resetDemo();
-            useAppStore.getState().resetAppState();
-            useAiStore.getState().reset();
-            this.setState({ error: null });
-            window.location.reload();
           }}
         />
       );

@@ -1,18 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   BookOpen,
   FileCode2,
   HardDrive,
-  Info,
   Keyboard,
   Palette,
-  Settings,
   Sparkles,
   Terminal,
   type LucideIcon,
 } from 'lucide-react';
 import { useI18n } from '@/i18n';
-import { Badge, PageHeader } from '@/components/ui';
 import { cn } from '@/lib/cn';
 import { useAppStore } from '@/store/useAppStore';
 import { AiSection } from './AiSection';
@@ -46,10 +43,7 @@ const SECTIONS: SectionMeta[] = [
 export default function SettingsWorkspace() {
   const { t } = useI18n();
   const settings = useAppStore((state) => state.settings);
-  const reduceMotion = settings.reduceMotion;
-
   const rootRef = useRef<HTMLDivElement>(null);
-  const layoutRef = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState<SectionId>('appearance');
 
   /* Subtle "saved locally" indicator: settings persist immediately through
@@ -75,55 +69,9 @@ export default function SettingsWorkspace() {
     };
   }, []);
 
-  /* Scroll spy for the sticky section navigation. */
-  const updateActive = useCallback(() => {
-    const root = rootRef.current;
-    if (!root) return;
-    const rootTop = root.getBoundingClientRect().top;
-    const wide = layoutRef.current ? layoutRef.current.clientWidth >= 720 : true;
-    const threshold = wide ? 140 : 150;
-    let current: SectionId = 'appearance';
-    for (const section of SECTIONS) {
-      const el = document.getElementById('settings-section-' + section.id);
-      if (!el) continue;
-      if (el.getBoundingClientRect().top - rootTop <= threshold) current = section.id;
-    }
-    if (root.scrollTop + root.clientHeight >= root.scrollHeight - 8) current = 'storage';
-    setActive(current);
-  }, []);
-
-  useEffect(() => {
-    const root = rootRef.current;
-    if (!root) return undefined;
-    let raf = 0;
-    const schedule = () => {
-      if (raf) return;
-      raf = window.requestAnimationFrame(() => {
-        raf = 0;
-        updateActive();
-      });
-    };
-    root.addEventListener('scroll', schedule, { passive: true });
-    window.addEventListener('resize', schedule);
-    let observer: ResizeObserver | undefined;
-    if (typeof ResizeObserver !== 'undefined' && layoutRef.current) {
-      observer = new ResizeObserver(schedule);
-      observer.observe(layoutRef.current);
-    }
-    updateActive();
-    return () => {
-      root.removeEventListener('scroll', schedule);
-      window.removeEventListener('resize', schedule);
-      if (observer) observer.disconnect();
-      if (raf) window.cancelAnimationFrame(raf);
-    };
-  }, [updateActive]);
-
   const handleNavigate = (id: SectionId) => {
     setActive(id);
-    const el = document.getElementById('settings-section-' + id);
-    if (!el) return;
-    el.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+    rootRef.current?.scrollTo({ top: 0 });
   };
 
   const idleLabel = t('settings.savedIdle');
@@ -135,28 +83,8 @@ export default function SettingsWorkspace() {
       data-testid="settings-workspace"
       className="h-full min-h-0 overflow-y-auto bg-canvas text-ink"
     >
-      <div className="st-page mx-auto w-full max-w-[960px] px-5 py-5">
-        <PageHeader
-          eyebrow={t('settings.eyebrow')}
-          icon={Settings}
-          title={t('settings.title')}
-          description={t('settings.subtitle')}
-          meta={
-            <>
-              <Badge variant="warn" dot>
-                {t('settings.demoBadge')}
-              </Badge>
-              <SavedIndicator
-                testId="settings-saved-indicator"
-                justSaved={justSaved}
-                idleLabel={idleLabel}
-                savedLabel={savedLabel}
-              />
-            </>
-          }
-        />
-
-        <div ref={layoutRef} className="st-layout mt-4">
+      <div className="st-page mx-auto w-full px-5 py-4">
+        <div className="st-layout">
           <div className="st-nav-wrap">
             <nav aria-label={t('settings.nav.label')} className="st-nav">
               {SECTIONS.map((section) => {
@@ -212,20 +140,16 @@ export default function SettingsWorkspace() {
           </div>
 
           <div className="st-main space-y-7">
-            <AppearanceSection />
-            <EditorSection />
-            <LatexSection />
-            <AiSection />
-            <LiteratureSection />
-            <ShortcutsSection />
-            <StorageSection />
+            {active === 'appearance' && <AppearanceSection />}
+            {active === 'editor' && <EditorSection />}
+            {active === 'latex' && <LatexSection />}
+            {active === 'ai' && <AiSection />}
+            {active === 'literature' && <LiteratureSection />}
+            {active === 'shortcuts' && <ShortcutsSection />}
+            {active === 'storage' && <StorageSection />}
 
             <footer className="border-t border-line pt-3.5">
-              <p className="flex items-start gap-1.5 text-[10.5px] leading-relaxed text-faint">
-                <Info className="mt-[1px] h-3 w-3 shrink-0 text-accent" aria-hidden="true" />
-                <span>{t('settings.footer.demo')}</span>
-              </p>
-              <p className="mono mt-1.5 text-[10px] text-faint">{t('settings.footer.version')}</p>
+              <p className="mono text-[10px] text-faint">{t('settings.footer.version')}</p>
             </footer>
           </div>
         </div>

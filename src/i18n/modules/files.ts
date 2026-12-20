@@ -21,11 +21,11 @@ export const filesMessages: LocaleMessages = {
   'files.storage.local': { zh: '本地文件', en: 'Local files' },
   'files.storage.localHint': {
     zh: '文件保存在本地项目目录，可直接用于真实 LaTeX 编译。',
-    en: 'Files are stored in the local project folder and can be compiled with real LaTeX.',
+    en: 'Files are stored in the local project folder and can be compiled with LaTeX.',
   },
   'files.storage.browser': { zh: '浏览器存储（回退）', en: 'Browser storage (fallback)' },
   'files.storage.browserHint': {
-    zh: '本地服务不可用，文件暂存于浏览器 localStorage，无法真实编译；建议导出 ZIP 备份。',
+    zh: '本地服务不可用，文件暂存于浏览器 localStorage，无法编译；建议导出 ZIP 备份。',
     en: 'Local service unavailable; files live in browser localStorage and cannot be compiled. Export a ZIP backup.',
   },
   'files.storage.aria': { zh: '存储模式', en: 'Storage mode' },

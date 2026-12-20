@@ -16,8 +16,6 @@ export interface CompileState {
   diagnostics: LatexDiagnostic[];
   lastCompiledAt: string | null;
   durationMs: number | null;
-  /** Page count of the currently previewed document (real PDF when available). */
-  pages: number;
   currentPage: number;
   warnings: number;
   errors: number;
@@ -36,7 +34,7 @@ export interface CompileState {
   mainFile: string | null;
   message: string | null;
   startedAt: string | null;
-  compileSource: 'local' | 'demo' | null;
+  compileSource: 'local' | null;
   cancelRequested: boolean;
 }
 
@@ -74,7 +72,6 @@ export const initialCompile = (): CompileState => ({
   diagnostics: [],
   lastCompiledAt: null,
   durationMs: null,
-  pages: 2,
   currentPage: 1,
   warnings: 0,
   errors: 0,

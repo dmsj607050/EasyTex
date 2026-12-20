@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  Info,
   LayoutDashboard,
   LayoutTemplate,
   Plus,
@@ -161,13 +160,6 @@ export default function Dashboard() {
                 <span className="h-3 w-px bg-line-strong" aria-hidden="true" />
                 <span className="text-[11px] text-muted">{dateText}</span>
               </div>
-              <span
-                className="inline-flex items-center gap-1.5 text-[10px] text-faint"
-                title={t('dashboard.demo.tooltip')}
-              >
-                <span className="demo-dot" aria-hidden="true" />
-                {t('dashboard.prototypeBadge')}
-              </span>
             </div>
 
             <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
@@ -326,24 +318,13 @@ export default function Dashboard() {
                     {t('dashboard.empty.import')}
                   </Button>
                 </div>
-                <p className="flex items-start gap-1.5 text-[10.5px] leading-snug text-faint">
-                  <Info className="mt-[1px] h-3 w-3 shrink-0" aria-hidden="true" />
-                  {t('dashboard.empty.demo')}
-                </p>
               </div>
             </section>
           )}
 
           <TemplatesStrip />
 
-          <footer className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-t border-line-soft pb-1 pt-3 text-[10px] leading-snug text-faint">
-            <span className="inline-flex max-w-3xl items-start gap-1.5">
-              <span className="mt-[4px] h-1.5 w-1.5 shrink-0 rounded-full bg-warn/80" aria-hidden="true" />
-              <span>
-                <span className="font-medium text-muted">{t('dashboard.footer.prototype')} · </span>
-                {t('dashboard.footer.note')}
-              </span>
-            </span>
+          <footer className="flex justify-end border-t border-line-soft pb-1 pt-3 text-[10px] leading-snug text-faint">
             <span className="inline-flex items-center gap-1.5">
               <span className="h-1.5 w-1.5 rounded-full bg-ok/70" aria-hidden="true" />
               {t('dashboard.footer.local')}

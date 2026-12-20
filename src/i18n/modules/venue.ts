@@ -9,8 +9,8 @@ export const venueMessages: LocaleMessages = {
   'venue.eyebrow': { zh: '会议与期刊目录', en: 'Venue directory' },
   'venue.title': { zh: '投稿中心', en: 'Venue Center' },
   'venue.subtitle': {
-    zh: '浏览模拟会议与期刊目录，按研究方向匹配投稿目标，并在本地跟踪投稿计划与截稿倒计时。',
-    en: 'Browse the simulated conference and journal catalogue, match venues to your paper, and track submission targets and deadlines locally.',
+    zh: '查询 CCFDDL 社区维护的会议目录与截止日期。',
+    en: 'Search the CCFDDL community conference directory and deadlines.',
   },
   'venue.project.label': { zh: '当前项目', en: 'Active project' },
   'venue.demo.badge': { zh: '模拟数据', en: 'Demo data' },
@@ -414,8 +414,8 @@ export const venueMessages: LocaleMessages = {
   },
   'venue.noProject.cta': { zh: '前往科研首页', en: 'Go to Dashboard' },
   'venue.footer.note': {
-    zh: '演示数据：所有日期、指标与匹配分数均为本地模拟，请以会议 / 期刊官网为准。',
-    en: 'Demo data: all dates, metrics and match scores are local simulations; verify on the official venue site.',
+    zh: '数据由 CCFDDL 社区维护，投稿前请以会议官网信息为准。',
+    en: 'Data is maintained by the CCFDDL community. Verify submission information on the conference website.',
   },
   'venue.footer.version': {
     zh: '模拟目录 v{version} · 数据更新于 {date}',

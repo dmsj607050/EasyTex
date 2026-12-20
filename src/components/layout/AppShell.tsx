@@ -1,5 +1,6 @@
 import { Suspense, lazy, useEffect, useRef, type ComponentType, type LazyExoticComponent } from 'react';
-import { LoaderCircle, Sparkles } from 'lucide-react';
+import { LoaderCircle, Settings, Sparkles } from 'lucide-react';
+import { Modal } from '@/components/ui';
 import type { ModuleId } from '@/types';
 import { useAppStore } from '@/store/useAppStore';
 import { useI18n } from '@/i18n';
@@ -18,6 +19,7 @@ import { AIAssistant } from '@/components/ai/AIAssistant';
 import { saveAllWithToast } from '@/lib/editorActions';
 import { initializeProjectFiles } from '@/lib/projectFiles';
 import { useToastStore } from '@/store/useToastStore';
+import { useCollabStore } from '@/store/useCollabStore';
 
 const MODULE_COMPONENTS: Record<ModuleId, LazyExoticComponent<ComponentType>> = {
   dashboard: lazy(() => import('@/modules/dashboard/Dashboard')),
@@ -29,6 +31,9 @@ const MODULE_COMPONENTS: Record<ModuleId, LazyExoticComponent<ComponentType>> = 
   review: lazy(() => import('@/modules/review/ReviewWorkspace')),
   settings: lazy(() => import('@/modules/settings/SettingsWorkspace')),
 };
+
+const SettingsDialogContent = MODULE_COMPONENTS.settings;
+const CollabWorkspace = lazy(() => import('@/modules/collab/CollabWorkspace').then((module) => ({ default: module.CollabWorkspace })));
 
 function ModuleSkeleton({ label }: { label: string }) {
   return (
@@ -53,6 +58,9 @@ export function AppShell() {
   const settings = useAppStore((s) => s.settings);
   const dialog = useAppStore((s) => s.dialog);
   const paletteOpen = useAppStore((s) => s.paletteOpen);
+  const settingsOpen = useAppStore((s) => s.settingsOpen);
+  const collabOpen = useCollabStore((s) => s.open);
+  const setSettingsOpen = useAppStore((s) => s.setSettingsOpen);
   const autoCollapsedRef = useRef(false);
 
   // Boot the V0.2 local-service + project filesystem bridge (hydrates seed
@@ -150,6 +158,16 @@ export function AppShell() {
   const ActiveModule = MODULE_COMPONENTS[activeModule];
   const meta = MODULE_META[activeModule];
 
+  if (collabOpen) {
+    return (
+      <ErrorBoundary resetKey="collab">
+        <Suspense fallback={<div className="flex h-full w-full items-center justify-center bg-canvas text-[12px] text-muted" data-testid="collab-loading">正在加载协作工作台…</div>}>
+          <CollabWorkspace onClose={() => useCollabStore.getState().setOpen(false)} />
+        </Suspense>
+      </ErrorBoundary>
+    );
+  }
+
   return (
     <div
       className="flex h-full w-full flex-col overflow-hidden bg-canvas text-ink"
@@ -221,13 +239,22 @@ export function AppShell() {
               </span>
             </button>
             <span className="rotate-180 select-none text-[9px] font-semibold uppercase tracking-[0.16em] text-faint [writing-mode:vertical-rl]">
-              AI · {t('ai.demoShort')}
+              {t('ai.title')}
             </span>
           </aside>
         )}
       </div>
       <StatusBar />
       <CommandPalette />
+      {settingsOpen ? (
+        <Modal open onClose={() => setSettingsOpen(false)} title={t('settings.title')} icon={<Settings className="h-4 w-4" />} size="xl" className="h-[min(680px,85vh)]" bodyClassName="overflow-hidden p-0">
+          <ErrorBoundary resetKey="settings">
+            <Suspense fallback={<ModuleSkeleton label={t('settings.title')} />}>
+              <SettingsDialogContent />
+            </Suspense>
+          </ErrorBoundary>
+        </Modal>
+      ) : null}
       <Dialogs />
       <Toaster />
     </div>

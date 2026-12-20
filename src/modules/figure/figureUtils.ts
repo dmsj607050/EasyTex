@@ -17,7 +17,7 @@ import { toFiniteNumber } from './charts/chartMath';
 export const PAPER_BG = '#fbfaf6';
 export const MAX_IMPORT_BYTES = 1.5 * 1024 * 1024;
 
-/** Figures that ship with the demo seed. They are marked as demo content in the UI. */
+/** Legacy figure IDs included in older starter data. */
 export const SEEDED_FIGURE_IDS = new Set(['fig-arch', 'fig-qual', 'fig-pareto', 'fig-teaser', 'fig-lumina']);
 
 export const DEFAULT_PALETTE = ['#4f84f2', '#c98b4a', '#5aa99a', '#8794a7', '#a99bf5', '#d98a9e'];
@@ -139,7 +139,7 @@ export function escapeLatex(input: string): string {
 }
 
 /** Build a complete LaTeX figure environment from the figure's current properties. */
-export function buildLatexSnippet(figure: Figure): string {
+export function buildLatexSnippet(figure: Figure, assetPath = latexAssetPath(figure)): string {
   const env = figure.columns === 'double' ? 'figure*' : 'figure';
   const placement = figure.placement || 'htbp';
   const width = Math.min(100, Math.max(35, Math.round(Number.isFinite(figure.widthPct) ? figure.widthPct : 90)));
@@ -150,7 +150,7 @@ export function buildLatexSnippet(figure: Figure): string {
   const lines: string[] = [];
   lines.push('\\begin{' + env + '}[' + placement + ']');
   lines.push('  \\centering');
-  lines.push('  \\includegraphics[width=' + widthArg + ']{' + latexAssetPath(figure) + '}');
+  lines.push('  \\includegraphics[width=' + widthArg + ']{' + assetPath + '}');
   if (caption) lines.push('  \\caption{' + caption + '}');
   if (label) lines.push('  \\label{' + label + '}');
   lines.push('\\end{' + env + '}');

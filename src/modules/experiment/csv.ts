@@ -294,22 +294,12 @@ export function parseExperimentCsv(input: string): CsvParseResult {
   return { rows, errors, metricColumns, header };
 }
 
-/* ----------------------------- Sample + template ----------------------------- */
+/* ----------------------------- Template ----------------------------- */
 
-/** Valid GeoAnchor-like sample CSV; all values are simulated demo data. */
-export const CSV_SAMPLE = [
-  'name,run_id,status,dataset,backbone,mIoU (%),OA (%),Params (M),FPS,notes',
-  'GeoAnchor CSV · ViT-B/16,GA-CSV-1301,completed,LoveDA → DeepGlobe (zero-shot),ViT-B/16,48.9,81.5,92.4,21.6,"CSV demo run for the ViT-B/16 reference (simulated demo data)"',
-  'GeoAnchor CSV · ViT-L/14,GA-CSV-1302,completed,LoveDA → DeepGlobe (zero-shot),ViT-L/14,52.6,83.9,308.1,9.5,"CSV demo run for the ViT-L/14 reference (simulated demo data)"',
-  'MaskCLIP CSV baseline,MC-CSV-1303,completed,LoveDA → DeepGlobe (zero-shot),ViT-B/16,39.2,74.9,86.2,24.1,"CSV demo baseline (simulated demo data)"',
-  'SCLIP CSV baseline,SC-CSV-1304,completed,LoveDA → DeepGlobe (zero-shot),ViT-B/16,42.6,77.4,86.2,23.7,"CSV demo baseline (simulated demo data)"',
-  'GeoAnchor CSV · queued run,GA-CSV-1305,queued,LoveDA → DeepGlobe (zero-shot),ViT-B/16,,,,,"Queued CSV demo run without metrics (simulated demo data)"',
-].join('\n');
-
-/** Downloadable template with one example row. */
+/** Downloadable CSV template with one editable example row. */
 export const CSV_TEMPLATE = [
   'name,run_id,status,dataset,backbone,mIoU (%),OA (%),Params (M),FPS,notes',
-  'My GeoAnchor run,RUN-001,completed,LoveDA → DeepGlobe (zero-shot),ViT-B/16,48.6,81.2,92.4,21.8,"Optional notes; quoted fields may contain commas, and empty cells are allowed"',
+  'Experiment name,RUN-001,completed,Dataset name,Model name,,,,,"Enter the actual measurements for this run"',
 ].join('\n');
 
 export const CSV_TEMPLATE_FILENAME = 'eastex-experiment-template.csv';

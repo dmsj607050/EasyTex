@@ -433,10 +433,10 @@ export const editorMessages: LocaleMessages = {
   },
   'editor.aiWriting.toolbarUnavailable': { zh: '请先打开一个文件或创建文档', en: 'Open a file or create a document first' },
   'editor.aiWriting.demoNote': {
-    zh: '当前为演示模式（未配置测试/本地/真实模型）：AI 写作可能不可用，请先在设置中启用模型。',
-    en: 'Demo mode (no test/local/real model configured): AI writing may be unavailable until a model is enabled in Settings.',
+    zh: '尚未启用 AI 模型，请先在设置中配置并启用模型。',
+    en: 'No AI model is active. Configure and activate a model in Settings.',
   },
-  'editor.aiWriting.demoErrorHint': { zh: '提示：也可在设置中启用 eastex-test 测试模型后重试。', en: 'Tip: enable the eastex-test provider in Settings and retry.' },
+  'editor.aiWriting.demoErrorHint': { zh: '请在设置中启用可用模型后重试。', en: 'Activate an available model in Settings and retry.' },
   'editor.aiWriting.model.real': { zh: '真实模型', en: 'Real model' },
   'editor.aiWriting.model.local': { zh: '本地模型', en: 'Local model' },
   'editor.aiWriting.model.test': { zh: '测试模型', en: 'Test model' },

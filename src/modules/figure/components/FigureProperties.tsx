@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Braces, Info, LayoutGrid, Trash2, Type } from 'lucide-react';
+import { Braces, LayoutGrid, Trash2, Type } from 'lucide-react';
 import type { Figure } from '@/types';
 import { useI18n } from '@/i18n';
 import { Button } from '@/components/ui';
@@ -8,7 +8,6 @@ import { CardSection, Field } from './Fields';
 
 export interface FigurePropertiesProps {
   figure: Figure;
-  isDemo: boolean;
   onPatch: (patch: Partial<Figure>) => void;
   onRequestDelete: () => void;
 }
@@ -23,7 +22,7 @@ const PLACEMENT_KEYS: Record<Figure['placement'], string> = {
 };
 
 /** Caption, LaTeX properties, layout summary, LaTeX snippet and delete action. */
-export function FigureProperties({ figure, isDemo, onPatch, onRequestDelete }: FigurePropertiesProps) {
+export function FigureProperties({ figure, onPatch, onRequestDelete }: FigurePropertiesProps) {
   const { t } = useI18n();
   const [tagsText, setTagsText] = useState(() => (figure.tags ?? []).join(', '));
 
@@ -55,7 +54,7 @@ export function FigureProperties({ figure, isDemo, onPatch, onRequestDelete }: F
   };
 
   return (
-    <div className="flex min-w-0 flex-col gap-3.5" data-testid="figure-properties">
+    <div className="figure-properties-grid grid min-w-0 grid-cols-1 gap-3.5" data-testid="figure-properties">
       <CardSection icon={Type} title={t('figure.props.title')} testId="figure-properties-card">
         <div className="flex flex-col gap-3">
           <Field label={t('figure.props.caption')} htmlFor="figure-prop-caption">
@@ -148,12 +147,6 @@ export function FigureProperties({ figure, isDemo, onPatch, onRequestDelete }: F
             />
           </Field>
 
-          {isDemo ? (
-            <p className="flex items-start gap-1.5 rounded-md border border-warn/25 bg-warn-soft px-2.5 py-2 text-[10.5px] leading-relaxed text-warn">
-              <Info className="mt-[1px] h-3 w-3 shrink-0" aria-hidden="true" />
-              <span>{t('figure.props.demoNote')}</span>
-            </p>
-          ) : null}
         </div>
       </CardSection>
 

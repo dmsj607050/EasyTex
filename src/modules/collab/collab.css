@@ -1,0 +1,303 @@
+/* ============================================================
+ * EasyTex collaboration workspace styles (V0.6 MVP)
+ *  - Full-screen overlay shell
+ *  - Remote selection / cursor decorations produced by y-monaco
+ *    (per-client colors & name labels are injected at runtime by
+ *     CollabEditor via a dynamic <style> element)
+ * ============================================================ */
+
+.collab-root {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--canvas);
+  color: var(--ink);
+  isolation: isolate;
+}
+
+.collab-surface {
+  background:
+    radial-gradient(1100px 500px at 80% -10%, var(--accent-softer), transparent 70%),
+    var(--canvas);
+}
+
+.collab-appbar {
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
+  border-bottom: 1px solid var(--line);
+  backdrop-filter: blur(8px);
+}
+
+.collab-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+}
+
+.collab-card-hover {
+  transition: border-color 120ms ease, background-color 120ms ease, transform 120ms ease, box-shadow 120ms ease;
+}
+.collab-card-hover:hover {
+  border-color: var(--accent-line);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-sm);
+}
+
+.collab-input {
+  width: 100%;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  color: var(--ink);
+  font-size: 12.5px;
+  padding: 0 9px;
+  height: 30px;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+textarea.collab-input {
+  height: auto;
+  padding: 7px 9px;
+  line-height: 1.55;
+  resize: vertical;
+}
+.collab-input::placeholder {
+  color: var(--faint);
+}
+.collab-input:hover {
+  border-color: var(--muted);
+}
+.collab-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.collab-input:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.collab-select {
+  height: 30px;
+  max-width: 100%;
+  padding: 0 26px 0 9px;
+  appearance: none;
+  background-color: var(--surface);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238794a7' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  color: var(--ink);
+  font-size: 12px;
+  cursor: pointer;
+}
+.collab-select:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.collab-select:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.collab-panel-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 100%;
+  padding: 0 2px;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: color 120ms ease, border-color 120ms ease;
+  background: transparent;
+  border-top: 0;
+  border-left: 0;
+  border-right: 0;
+  cursor: pointer;
+}
+.collab-panel-tab:hover {
+  color: var(--ink);
+}
+.collab-panel-tab[data-active='true'] {
+  color: var(--ink);
+  border-bottom-color: var(--accent);
+}
+
+.collab-scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.collab-mono {
+  font-family: var(--font-mono);
+  font-variant-ligatures: none;
+}
+
+.collab-tab-strip {
+  display: flex;
+  align-items: stretch;
+  min-height: 34px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.collab-tab-strip::-webkit-scrollbar {
+  display: none;
+}
+.collab-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  max-width: 220px;
+  padding: 0 8px 0 11px;
+  font-size: 12px;
+  color: var(--muted);
+  border-right: 1px solid var(--line);
+  border-top: 2px solid transparent;
+  background: transparent;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.collab-tab:hover {
+  color: var(--ink);
+  background: var(--surface-2);
+}
+.collab-tab[data-active='true'] {
+  color: var(--ink);
+  background: var(--center);
+  border-top-color: var(--accent);
+}
+.collab-tab[data-deleted='true'] {
+  color: var(--danger);
+}
+
+/* ---------------------- Monaco host + remote selections ---------------------- */
+.collab-editor-surface {
+  position: relative;
+  min-height: 0;
+  background: var(--center);
+}
+.collab-monaco-host {
+  position: absolute;
+  inset: 0;
+}
+.collab-editor-surface .monaco-editor {
+  --vscode-editor-background: var(--center);
+}
+
+.collab-editor-surface .yRemoteSelection {
+  background-color: rgba(110, 168, 255, 0.22);
+  border-radius: 2px;
+}
+.collab-editor-surface .yRemoteSelectionHead {
+  position: relative;
+  display: inline-block;
+  width: 0;
+  height: 1.25em;
+  vertical-align: text-bottom;
+  border-left: 2px solid #6ea8ff;
+  margin-left: -1px;
+  box-sizing: border-box;
+  pointer-events: none;
+  z-index: 4;
+}
+.collab-editor-surface .yRemoteSelectionHead::after {
+  position: absolute;
+  left: -2px;
+  top: -1.6em;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 1px 5px 2px;
+  border-radius: 3px 3px 3px 0;
+  font-family: var(--font-sans);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.35;
+  background: #6ea8ff;
+  color: #081120;
+  pointer-events: none;
+  z-index: 20;
+  opacity: 0.96;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+}
+
+/* ---------------------- small utility animations ---------------------- */
+@keyframes collab-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.collab-fade-in {
+  animation: collab-fade-in 140ms ease-out both;
+}
+@keyframes collab-pulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}
+.collab-pulse {
+  animation: collab-pulse 1.4s ease-in-out infinite;
+}
+
+/* ---------------------- diff rendering ---------------------- */
+.collab-diff-code {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+  tab-size: 2;
+}
+.collab-diff-line {
+  display: block;
+  padding: 0 6px;
+  border-left: 2px solid transparent;
+}
+.collab-diff-line[data-kind='added'] {
+  background: color-mix(in srgb, var(--ok) 13%, transparent);
+  border-left-color: var(--ok);
+  color: var(--ink);
+}
+.collab-diff-line[data-kind='removed'] {
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  border-left-color: var(--danger);
+  color: var(--ink-2);
+}
+.collab-diff-line[data-kind='equal'] {
+  color: var(--muted);
+}
+.collab-diff-prefix {
+  display: inline-block;
+  width: 1.3em;
+  user-select: none;
+  color: var(--faint);
+}
+
+/* Thin visual separation for the main columns */
+.collab-col-tree {
+  width: 228px;
+  flex: none;
+  background: var(--sidebar);
+  border-right: 1px solid var(--line);
+}
+.collab-col-panel {
+  width: 388px;
+  flex: none;
+  background: var(--panel);
+  border-left: 1px solid var(--line);
+}
+@media (max-width: 1340px) {
+  .collab-col-tree { width: 208px; }
+  .collab-col-panel { width: 360px; }
+}

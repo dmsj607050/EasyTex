@@ -16,8 +16,9 @@
 }
 
 @container (min-width: 880px) {
-  .figure-editor-grid {
-    grid-template-columns: minmax(0, 1fr) 320px;
+  .figure-properties-grid {
+    grid-template-columns: minmax(0, 1.4fr) minmax(220px, 1fr) minmax(220px, 1fr);
+    align-items: start;
   }
 }
 

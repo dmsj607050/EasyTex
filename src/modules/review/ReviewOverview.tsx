@@ -3,7 +3,6 @@ import {
   CalendarDays,
   Check,
   FileText,
-  FlaskConical,
   GitCommitHorizontal,
   ListChecks,
   MessageSquare,
@@ -93,14 +92,6 @@ export function ReviewOverview({ submission, comments, tasks, locale, t, onStatu
       aria-label={t('review.overview.aria')}
       className="panel-card mt-3 overflow-hidden"
     >
-      <div
-        data-testid="review-demo-notice"
-        className="flex items-start gap-2 border-b border-line bg-warn-soft/35 px-4 py-2 text-[11px] leading-snug text-warn"
-      >
-        <FlaskConical className="mt-[1px] h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-        <span>{t('review.demoNotice')}</span>
-      </div>
-
       <div className="p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 flex-1 basis-[260px]">

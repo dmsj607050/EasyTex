@@ -6,14 +6,7 @@ import {
   Eye,
   LayoutPanelTop,
   Maximize2,
-  Minimize2,
   Move,
-  PanelLeft,
-  PanelLeftClose,
-  PanelLeftOpen,
-  PanelRight,
-  PanelRightClose,
-  PanelRightOpen,
   Play,
   Save,
   Search,
@@ -52,11 +45,6 @@ interface EditorToolbarProps {
   layoutEditAvailable: boolean;
   layoutEditTitle: string;
   onToggleLayoutEdit: () => void;
-  /** V0.3 maximize / view controls */
-  maximized: 'none' | 'source' | 'pdf';
-  onMaximizeSource: () => void;
-  onMaximizePdf: () => void;
-  onRestoreMaximize: () => void;
   /** V0.4 AI writing drawer */
   aiWritingOpen: boolean;
   aiWritingAvailable: boolean;
@@ -91,10 +79,6 @@ export function EditorToolbar({
   layoutEditAvailable,
   layoutEditTitle,
   onToggleLayoutEdit,
-  maximized,
-  onMaximizeSource,
-  onMaximizePdf,
-  onRestoreMaximize,
   aiWritingOpen,
   aiWritingAvailable,
   onToggleAiWriting,
@@ -102,10 +86,6 @@ export function EditorToolbar({
   const { t } = useI18n();
   const shortcutsEnabled = useAppStore((state) => state.settings.shortcutsEnabled);
   const shortcuts = useAppStore((state) => state.settings.shortcuts);
-  const sidebarCollapsed = useAppStore((state) => state.layout.sidebarCollapsed);
-  const aiOpen = useAppStore((state) => state.layout.aiOpen);
-  const toggleSidebar = useAppStore((state) => state.toggleSidebar);
-  const toggleAi = useAppStore((state) => state.toggleAi);
   const compileStale = useEditorStore((state) => state.compile.stale);
   const layoutEditing = interactionMode === 'layout';
   const syncBlocked = layoutEditing || compileStale || !syncAvailable;
@@ -301,66 +281,6 @@ export function EditorToolbar({
           <span>{compiling ? t('editor.toolbar.compiling') : t('editor.toolbar.compile')}</span>
           {compileCombo ? <Kbd className="ed-tb-kbd ed-kbd-hint">{compactCombo(compileCombo)}</Kbd> : null}
         </Button>
-
-        <span className="ed-toolbar-sep" aria-hidden="true" />
-
-        <div className="ed-view-controls" role="group" aria-label={t('visual.view.controlsAria')}>
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            icon={PanelLeft}
-            active={maximized === 'source'}
-            aria-pressed={maximized === 'source'}
-            title={t('visual.view.maximizeSource')}
-            aria-label={t('visual.view.maximizeSource')}
-            onClick={onMaximizeSource}
-            data-testid="editor-maximize-source"
-          />
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            icon={PanelRight}
-            active={maximized === 'pdf'}
-            aria-pressed={maximized === 'pdf'}
-            title={t('visual.view.maximizePdf')}
-            aria-label={t('visual.view.maximizePdf')}
-            onClick={onMaximizePdf}
-            data-testid="editor-maximize-pdf"
-          />
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            icon={Minimize2}
-            disabled={maximized === 'none'}
-            title={t('visual.view.restore')}
-            aria-label={t('visual.view.restore')}
-            onClick={onRestoreMaximize}
-            data-testid="editor-maximize-restore"
-          />
-          <span className="ed-toolbar-sep" aria-hidden="true" />
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            icon={sidebarCollapsed ? PanelLeftOpen : PanelLeftClose}
-            active={sidebarCollapsed}
-            aria-pressed={sidebarCollapsed}
-            title={sidebarCollapsed ? t('visual.view.showSidebar') : t('visual.view.hideSidebar')}
-            aria-label={sidebarCollapsed ? t('visual.view.showSidebar') : t('visual.view.hideSidebar')}
-            onClick={() => toggleSidebar(!sidebarCollapsed)}
-            data-testid="editor-hide-sidebar"
-          />
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            icon={aiOpen ? PanelRightClose : PanelRightOpen}
-            active={!aiOpen}
-            aria-pressed={!aiOpen}
-            title={aiOpen ? t('visual.view.hideAi') : t('visual.view.showAi')}
-            aria-label={aiOpen ? t('visual.view.hideAi') : t('visual.view.showAi')}
-            onClick={() => toggleAi(!aiOpen)}
-            data-testid="editor-hide-ai"
-          />
-        </div>
       </div>
     </div>
   );

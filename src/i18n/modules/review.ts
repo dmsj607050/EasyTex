@@ -159,18 +159,18 @@ export const reviewMessages: LocaleMessages = {
   },
   'review.empty.timeline': { zh: '查看时间线', en: 'View timeline' },
   'review.empty.venue': { zh: '前往投稿中心', en: 'Open Venue Center' },
-  'review.empty.demo': { zh: '模拟数据：当前投稿来自演示数据集，尚无审稿记录。', en: 'Demo data: this submission comes from the demo dataset and has no review records yet.' },
+  'review.empty.demo': { zh: '当前投稿暂无审稿记录。', en: 'This submission has no review records yet.' },
 
   /* AC card */
   'review.ac.title': { zh: 'AC 元审稿与决定说明', en: 'AC meta-review & decision note' },
   'review.ac.meta': { zh: '元审稿', en: 'Meta-review' },
   'review.ac.decision': { zh: '决定说明', en: 'Decision note' },
-  'review.ac.simulated': { zh: '模拟 AC 意见', en: 'Simulated AC' },
+  'review.ac.simulated': { zh: 'AC 意见', en: 'AC feedback' },
   'review.ac.empty': { zh: '尚无 AC 元审稿。', en: 'No meta-review yet.' },
 
   /* Rebuttal */
   'review.rebuttal.title': { zh: 'Rebuttal 草稿', en: 'Rebuttal draft' },
-  'review.rebuttal.demoBadge': { zh: '模拟草稿 · 仅本地保存', en: 'Demo draft · local only' },
+  'review.rebuttal.demoBadge': { zh: '仅本地保存', en: 'Local only' },
   'review.rebuttal.intro': {
     zh: '在此逐条回应审稿意见。草稿仅保存在浏览器本地，不会提交到任何投稿系统。',
     en: 'Respond to the reviewers point by point. This draft is saved in your browser only and is never submitted anywhere.',
@@ -233,7 +233,7 @@ export const reviewMessages: LocaleMessages = {
 
   /* Tasks */
   'review.tasks.title': { zh: '返修任务', en: 'Revision tasks' },
-  'review.tasks.demoHint': { zh: '仅显示关联当前投稿的任务；任务保存在本地演示数据中。', en: 'Shows tasks linked to this submission only; stored in local demo data.' },
+  'review.tasks.demoHint': { zh: '仅显示关联当前投稿的任务；任务保存在本地。', en: 'Shows tasks linked to this submission only; tasks are stored locally.' },
   'review.tasks.progress': { zh: '已完成 {done} / {total}', en: '{done} of {total} done' },
   'review.tasks.progressAria': { zh: '返修任务完成进度', en: 'Revision task progress' },
   'review.tasks.add': { zh: '添加任务', en: 'Add task' },
@@ -319,7 +319,7 @@ export const reviewMessages: LocaleMessages = {
   'review.revisions.historyTitle': { zh: '投稿流程记录', en: 'Submission history' },
   'review.revisions.historySubtitle': { zh: '只读时间线，来自演示数据集。', en: 'Read-only timeline from the demo dataset.' },
   'review.revisions.historyAria': { zh: '投稿流程只读时间线', en: 'Read-only submission history timeline' },
-  'review.revisions.simulatedBadge': { zh: '模拟数据', en: 'Simulated' },
+  'review.revisions.simulatedBadge': { zh: '本地记录', en: 'Local record' },
   'review.revisions.author': { zh: '执行人', en: 'Author' },
   'review.revisions.files': { zh: '涉及文件', en: 'Files' },
   'review.revisions.noDetail': { zh: '未填写详细说明', en: 'No detail provided' },

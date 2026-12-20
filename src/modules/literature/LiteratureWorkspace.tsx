@@ -599,7 +599,7 @@ export default function LiteratureWorkspace() {
       }),
       pdfName: file.name,
       addedAt: now,
-      isMock: true,
+      isMock: false,
     };
 
     /* Keep the V0.2 session object-URL fallback available even before/without persistence. */
@@ -1075,7 +1075,7 @@ export default function LiteratureWorkspace() {
 
       {/* Header */}
       <header className="shrink-0 bg-panel">
-        <div className="mx-auto w-full max-w-[1440px] px-4 pt-3 lg:px-5">
+        <div className="mx-auto w-full max-w-[1440px] px-4 pt-2 lg:px-5">
           <PageHeader
             icon={LibraryBig}
             eyebrow={t('literature.eyebrow')}
@@ -1188,14 +1188,15 @@ export default function LiteratureWorkspace() {
 
       {/* Demo data notice */}
       {hasDemoContent ? (
-        <div data-testid="lit-demo-notice" className="shrink-0 border-b border-line bg-surface/45">
-          <div className="mx-auto flex w-full max-w-[1440px] items-start gap-2 px-4 py-1.5 lg:px-5">
-            <Badge variant="warn" size="xs" dot className="mt-[1px] shrink-0">
-              {t('literature.demoBadge')}
-            </Badge>
-            <p className="min-w-0 flex-1 text-[11px] leading-relaxed text-muted">{t('literature.demoNotice')}</p>
-          </div>
-        </div>
+        <details data-testid="lit-demo-notice" className="group shrink-0 border-b border-line bg-surface/35">
+          <summary className="mx-auto flex w-full max-w-[1440px] cursor-pointer list-none items-center gap-2 px-4 py-1.5 text-[10.5px] text-muted lg:px-5 [&::-webkit-details-marker]:hidden">
+            <Badge variant="warn" size="xs" dot className="shrink-0">{t('literature.demoBadge')}</Badge>
+            <span className="min-w-0 flex-1 truncate">{t('literature.demoShort', undefined, '当前列表含演示文献')}</span>
+            <span className="shrink-0 text-faint group-open:hidden">{t('literature.demoDetails', undefined, '说明')}</span>
+            <span className="hidden shrink-0 text-faint group-open:inline">{t('literature.demoHide', undefined, '收起')}</span>
+          </summary>
+          <p className="mx-auto w-full max-w-[1440px] border-t border-line-soft px-4 py-2 text-[11px] leading-relaxed text-muted lg:px-5">{t('literature.demoNotice')}</p>
+        </details>
       ) : null}
 
       {/* Tabs */}

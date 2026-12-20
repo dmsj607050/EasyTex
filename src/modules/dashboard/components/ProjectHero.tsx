@@ -5,7 +5,6 @@ import {
   CalendarClock,
   Clock3,
   Image as ImageIcon,
-  Info,
   PenLine,
   Target,
 } from 'lucide-react';
@@ -179,10 +178,6 @@ export function ProjectHero({
           </div>
         </div>
       </div>
-      <div className="flex items-center gap-1.5 border-t border-line-soft bg-surface-2/50 px-4 py-2 text-[10px] leading-snug text-faint">
-        <Info className="h-3 w-3 shrink-0" aria-hidden="true" />
-        <span>{t('dashboard.hero.demoNotice')}</span>
-      </div>
     </section>
   );
 }
@@ -211,11 +206,6 @@ function HeroFigure({ figure }: { figure: Figure }) {
             <div className="absolute inset-0 grid place-items-center">
               <ImageIcon className="h-4 w-4 text-faint" aria-hidden="true" />
             </div>
-          ) : null}
-          {state === 'ok' ? (
-            <span className="absolute right-1 top-1 inline-flex h-[15px] items-center rounded-[3px] border border-line bg-surface/90 px-1 text-[8.5px] font-medium leading-none text-muted">
-              {t('dashboard.hero.thumbDemo')}
-            </span>
           ) : null}
         </div>
       </div>

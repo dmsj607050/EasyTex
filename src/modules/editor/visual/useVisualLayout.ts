@@ -660,9 +660,8 @@ export function useVisualLayout(options: UseVisualLayoutOptions) {
     if (activeTabKind !== 'file') {
       if (mainDocId) openDocumentTab(projectIdRef.current, mainDocId);
     }
-    const uiPatch: { mode?: 'split'; previewMode?: 'real'; compileOpen?: boolean } = {};
+    const uiPatch: { mode?: 'split'; compileOpen?: boolean } = {};
     if (app.editorUi.mode !== 'split') uiPatch.mode = 'split';
-    if ((app.editorUi.previewMode ?? 'auto') === 'demo') uiPatch.previewMode = 'real';
     /* Give the PDF + inspector room; the build log can be reopened from the status bar. */
     if (app.editorUi.compileOpen) uiPatch.compileOpen = false;
     if (Object.keys(uiPatch).length > 0) app.setEditorUi(uiPatch);
@@ -758,7 +757,7 @@ export function useVisualLayout(options: UseVisualLayoutOptions) {
     if (latest?.available && latest.result) {
       const result = latest.result;
       const pdf = result.pdf ?? result.currentPdf ?? null;
-      const pages = pdf?.pages ?? result.pages ?? currentCompile.pages;
+      const pages = pdf?.pages ?? result.pages ?? currentCompile.pdfPages;
       editorStore.setCompile({
         status: result.status === 'warning' ? 'warning' : 'success',
         logs: result.logs ?? [],
@@ -767,7 +766,6 @@ export function useVisualLayout(options: UseVisualLayoutOptions) {
         warnings: result.warnings ?? 0,
         lastCompiledAt: result.finishedAt ?? currentCompile.lastCompiledAt,
         durationMs: result.durationMs ?? currentCompile.durationMs,
-        pages,
         currentPage: Math.min(Math.max(1, currentCompile.currentPage || 1), Math.max(1, pages)),
         jobId: result.jobId ?? currentCompile.jobId,
         pdfJobId: pdf?.jobId ?? null,

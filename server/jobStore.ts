@@ -28,6 +28,8 @@ export interface JobMeta {
   kind?: 'official' | 'candidate';
   baseJobId?: string;
   baseFingerprint?: string;
+  /** Original candidate directory before promotion, for SyncTeX source paths. */
+  promotedFromCandidate?: string;
 }
 
 const JOB_ID_RE = /^job-[a-zA-Z0-9-]{6,80}$/;

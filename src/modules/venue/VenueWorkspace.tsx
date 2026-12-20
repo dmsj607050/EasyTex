@@ -1,542 +1,213 @@
-import { useCallback, useMemo, useState } from 'react';
-import type { KeyboardEvent } from 'react';
-import {
-  AlertTriangle,
-  ArrowLeft,
-  BookOpen,
-  CalendarDays,
-  Database,
-  FolderKanban,
-  Landmark,
-  Plus,
-  RotateCcw,
-  SearchX,
-  Star,
-  Target,
-} from 'lucide-react';
-import type { LucideIcon } from 'lucide-react';
-import type { CcfRank, Project, Venue } from '@/types';
-import {
-  buildTargetSubmission,
-  computeVenueMatches,
-  filterVenues,
-  getVenueMetadata,
-  matchesToMap,
-  type VenueMatch,
-  type VenueSort,
-} from '@/services/venues';
-import { RESEARCH_FIELDS } from '@/data/taxonomy';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, CalendarDays, Database, Download, FolderKanban, Landmark, RotateCcw, Target } from 'lucide-react';
 import { useAppStore } from '@/store/useAppStore';
 import { useProjectStore } from '@/store/useProjectStore';
-import { useToastStore } from '@/store/useToastStore';
+import { toastSuccess, toastWarning } from '@/store/useToastStore';
+import type { Submission, Venue } from '@/types';
+import { buildSubmissionIcs } from './ics';
 import { useI18n } from '@/i18n';
 import { navigateTo } from '@/lib/navigation';
-import { cn } from '@/lib/cn';
-import { formatDate } from '@/lib/format';
 import { Badge, Button, EmptyState, PageHeader } from '@/components/ui';
-import { RecommendedStrip } from './RecommendedStrip';
-import { VenueFilterBar } from './VenueFilterBar';
-import { ConferenceCard, JournalCard } from './VenueCards';
-import { VenueDetailModal } from './VenueDetailModal';
-import { CalendarPanel } from './CalendarPanel';
-import { TargetsPanel } from './TargetsPanel';
-import { AddTargetModal } from './AddTargetModal';
-import { venueDisplayName } from './venueUtils';
+import { formatDate } from '@/lib/format';
+import { getAcademicConference, searchAcademicConferences, type ConferenceDetailResult, type ConferenceEdition } from '@/services/academic';
 
-type VenueTab = 'conferences' | 'journals' | 'calendar' | 'targets';
+function ProjectCalendar({ locale, projectId }: { locale: 'zh' | 'en'; projectId: string }) {
+  const isZh = locale === 'zh';
+  const submissions = useProjectStore((state) => state.submissions);
+  const venues = useProjectStore((state) => state.venues);
+  const venueMap = new Map(venues.map((item) => [item.id, item]));
+  const events = submissions.filter((item) => item.projectId === projectId).map((item) => ({ submission: item, venue: venueMap.get(item.venueId) })).filter((item) => item.venue?.submissionDeadline).sort((a, b) => String(a.venue?.submissionDeadline).localeCompare(String(b.venue?.submissionDeadline)));
+  return <section className="mt-3 rounded-xl border border-line bg-surface p-4" data-testid="project-venue-calendar"><div className="flex items-center gap-2"><CalendarDays className="h-4 w-4 text-accent" aria-hidden="true" /><div><h2 className="text-sm font-semibold text-ink">{isZh ? '当前项目日历' : 'Project calendar'}</h2><p className="mt-1 text-xs text-muted">{isZh ? '仅显示当前项目已保存且来源提供日期的会议目标。' : 'Only saved project targets with source-provided dates are shown.'}</p></div></div>{events.length === 0 ? <p className="mt-3 rounded-lg border border-dashed border-line-strong px-3 py-5 text-center text-xs text-muted">{isZh ? '暂无可显示的会议日期；未知日期不会被估算。' : 'No displayable conference dates; unknown dates are not estimated.'}</p> : <div className="mt-3 grid grid-cols-1 gap-2 md:grid-cols-2">{events.map(({ submission, venue }) => <article key={submission.id} className="rounded-lg border border-line bg-canvas p-3"><div className="flex items-center justify-between gap-2"><strong className="text-sm text-ink">{venue?.shortName || submission.venueShort}</strong><Badge variant="accent" size="xs">{venue?.submissionDeadline}</Badge></div><p className="mt-1 text-[11px] text-muted">{venue?.timezone || (isZh ? '时区未知' : 'Timezone unknown')} · {venue?.source || 'CCFDDL'}</p></article>)}</div>}</section>;
+}
 
-const TABS: Array<{ id: VenueTab; icon: LucideIcon }> = [
-  { id: 'conferences', icon: Landmark },
-  { id: 'journals', icon: BookOpen },
-  { id: 'calendar', icon: CalendarDays },
-  { id: 'targets', icon: Target },
-];
+function ProjectTargets({ locale, projectId }: { locale: 'zh' | 'en'; projectId: string }) {
+  const isZh = locale === 'zh';
+  const submissions = useProjectStore((state) => state.submissions);
+  const venues = useProjectStore((state) => state.venues);
+  const deleteSubmission = useProjectStore((state) => state.deleteSubmission);
+  const projectTargets = submissions.filter((item) => item.projectId === projectId);
+  const venueMap = new Map(venues.map((item) => [item.id, item]));
+  return (
+    <section className="mt-3 rounded-xl border border-line bg-surface p-4" data-testid="project-venue-targets">
+      <div className="flex items-center justify-between gap-3"><div><h2 className="text-sm font-semibold text-ink">{isZh ? '当前项目会议目标' : 'Project conference targets'}</h2><p className="mt-1 text-xs text-muted">{isZh ? '只显示已保存到当前项目的真实来源记录。' : 'Only records saved to this project are shown.'}</p></div><Badge variant="outline">{projectTargets.length}</Badge></div>
+      {projectTargets.length === 0 ? <p className="mt-3 rounded-lg border border-dashed border-line-strong px-3 py-5 text-center text-xs text-muted">{isZh ? '尚未加入会议目标。' : 'No conference targets yet.'}</p> : <div className="mt-3 space-y-2">{projectTargets.map((target) => { const venue = venueMap.get(target.venueId); const deadline = venue?.submissionDeadline; return <article key={target.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-canvas px-3 py-2.5"><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><strong className="text-sm text-ink">{target.venueName}</strong><Badge variant="neutral" size="xs">{target.status}</Badge></div><p className="mt-1 text-xs text-muted">{deadline ? `${isZh ? '截止：' : 'Deadline: '}${deadline}` : (isZh ? '截止日期：来源未提供' : 'Deadline: unavailable from source')}</p><p className="mt-1 text-[10px] text-faint">{venue?.source || 'CCFDDL'} · {target.notes || (isZh ? '无备注' : 'No notes')}</p></div><Button size="xs" variant="ghost" onClick={() => deleteSubmission(target.id)}>{isZh ? '移除' : 'Remove'}</Button></article>; })}</div>}
+    </section>
+  );
+}
+
+function AcademicConferenceExplorer({ locale, projectId, projectName }: { locale: 'zh' | 'en'; projectId: string; projectName: string }) {
+  const isZh = locale === 'zh';
+  const [search, setSearch] = useState('');
+  const [rank, setRank] = useState<'A' | 'B' | 'C' | 'all'>('all');
+  const [offset, setOffset] = useState(0);
+  const [items, setItems] = useState<ConferenceEdition[]>([]);
+  const [total, setTotal] = useState(0);
+  const [nextOffset, setNextOffset] = useState<number | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [stale, setStale] = useState(false);
+  const [fetchedAt, setFetchedAt] = useState<string | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const forceRefreshRef = useRef(false);
+  const [detail, setDetail] = useState<ConferenceDetailResult | null>(null);
+  const [detailLoading, setDetailLoading] = useState<string | null>(null);
+  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  const submissions = useProjectStore((state) => state.submissions);
+  const addSubmission = useProjectStore((state) => state.addSubmission);
+  const addVenue = useProjectStore((state) => state.addVenue);
+  const projectSubmissions = submissions.filter((item) => item.projectId === projectId);
+  const venues = useProjectStore((state) => state.venues);
+  const targetIds = new Set(projectSubmissions.map((item) => item.venueId));
+  const exportIcs = () => {
+    const content = buildSubmissionIcs(projectName, projectSubmissions, venues);
+    const blob = new Blob([content], { type: 'text/calendar;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `eastex-${projectId}-deadlines.ics`;
+    anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toastSuccess(isZh ? '日历文件已导出' : 'Calendar file exported', isZh ? '请在日历应用中导入 ICS 文件' : 'Import the ICS file into your calendar application');
+  };
+
+  const addEditionToProject = (edition: ConferenceEdition) => {
+    if (targetIds.has(edition.id)) {
+      toastWarning(isZh ? '该会议已经加入当前项目' : 'This conference is already in the project');
+      return;
+    }
+    const now = new Date().toISOString();
+    const venue: Venue = {
+      id: edition.id,
+      kind: 'conference',
+      name: edition.title,
+      shortName: edition.title,
+      year: edition.year ?? undefined,
+      fields: edition.category ? [edition.category] : [],
+      ccf: edition.ccfRank === 'A' || edition.ccfRank === 'B' || edition.ccfRank === 'C' ? edition.ccfRank : 'N/A',
+      website: edition.website ?? '',
+      description: edition.description,
+      location: edition.place ?? undefined,
+      source: edition.sources[0]?.sourceUrl ?? 'CCFDDL',
+      lastUpdated: edition.fetchedAt,
+      isMock: false,
+      timezone: edition.deadlines.find((item) => item.timezone)?.timezone ?? timezone,
+      submissionDeadline: edition.deadlines.find((item) => item.kind === 'deadline')?.displayTime ?? undefined,
+    };
+    addVenue(venue);
+    const submission: Submission = {
+      id: `ccfddl-${edition.id}-${projectId}`,
+      projectId,
+      venueId: venue.id,
+      venueName: venue.name,
+      venueShort: venue.shortName,
+      venueKind: 'conference',
+      paperTitle: '',
+      status: 'draft',
+      isMock: false,
+      notes: `来源：CCFDDL；届次：${edition.year ?? '未知'}；抓取时间：${edition.fetchedAt}`,
+      history: [],
+    };
+    addSubmission(submission);
+    toastSuccess(isZh ? '已加入当前项目' : 'Added to current project', edition.title);
+  };
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    const refreshRequest = forceRefreshRef.current;
+    void searchAcademicConferences({ query: search.trim() || undefined, ccfRank: rank === 'all' ? undefined : rank, offset, limit: 50, displayTimezone: timezone }, { refresh: refreshRequest })
+      .then((page) => {
+        if (!active) return;
+        setItems((current) => offset ? Array.from(new Map([...current, ...page.items].map((item) => [item.id, item])).values()) : page.items);
+        setTotal(page.total);
+        setNextOffset(page.nextOffset);
+        setStale(page.stale);
+        setFetchedAt(page.fetchedAt);
+        if (refreshRequest) forceRefreshRef.current = false;
+        setError(null);
+      })
+      .catch((reason: unknown) => { if (active) setError(reason instanceof Error ? reason.message : String(reason)); })
+      .finally(() => { if (active) setLoading(false); if (refreshRequest) forceRefreshRef.current = false; });
+    return () => { active = false; };
+  }, [search, rank, offset, refreshKey, timezone]);
+
+  const resetSearch = (value: string) => { setSearch(value); setOffset(0); setItems([]); setNextOffset(null); };
+  const refresh = () => { forceRefreshRef.current = true; setOffset(0); setItems([]); setNextOffset(null); setRefreshKey((value) => value + 1); };
+  const loadMore = () => { if (!loading && nextOffset !== null) setOffset(nextOffset); };
+  const loadConferenceDetail = async (conferenceKey: string) => {
+    setDetailLoading(conferenceKey);
+    try { setDetail(await getAcademicConference(conferenceKey, timezone)); }
+    catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
+    finally { setDetailLoading(null); }
+  };
+  const openDetail = (edition: ConferenceEdition) => void loadConferenceDetail(edition.seriesKey);
+
+  return (
+    <section className="rounded-xl border border-accent-line/50 bg-surface p-4" data-testid="academic-conference-explorer">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-sm font-semibold text-ink">{isZh ? 'CCFDDL 社区会议目录' : 'CCFDDL community conference directory'}</h2>
+          <p className="mt-1 text-xs text-muted">{isZh ? 'CCFDDL 社区维护的会议数据；投稿信息请以会议官网为准。' : 'Community-maintained CCFDDL conference data. Verify submission details on the conference website.'}</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Badge variant={stale ? 'warn' : 'outline'}>{stale ? (isZh ? '缓存数据' : 'Cached data') : (isZh ? '社区来源' : 'Community source')}</Badge>
+          <Button size="sm" variant="secondary" icon={RotateCcw} onClick={refresh} disabled={loading}>{isZh ? '刷新' : 'Refresh'}</Button><Button size="sm" variant="secondary" icon={Download} onClick={exportIcs} disabled={projectSubmissions.length === 0}>{isZh ? '导出 ICS' : 'Export ICS'}</Button>
+        </div>
+      </div>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <input aria-label={isZh ? '搜索会议' : 'Search conferences'} value={search} onChange={(event) => resetSearch(event.target.value)} placeholder={isZh ? '搜索会议名称或主题' : 'Search name or topic'} className="h-9 min-w-[220px] flex-1 rounded-md border border-line bg-canvas px-3 text-sm text-ink outline-none focus:border-accent" />
+        <select aria-label={isZh ? 'CCF 等级' : 'CCF rank'} value={rank} onChange={(event) => { setRank(event.target.value as 'A' | 'B' | 'C' | 'all'); setOffset(0); setItems([]); }} className="h-9 rounded-md border border-line bg-canvas px-3 text-sm text-ink">
+          <option value="all">{isZh ? '全部等级' : 'All ranks'}</option><option value="A">CCF A</option><option value="B">CCF B</option><option value="C">CCF C</option>
+        </select>
+      </div>
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-faint">
+        <span>{total} {isZh ? '条结果' : 'results'}{fetchedAt ? ` · ${isZh ? '抓取于' : 'Fetched'} ${formatDate(fetchedAt, locale)}` : ''} · {timezone}</span>
+        <span>{isZh ? '匹配度不是录用概率' : 'Match is not an acceptance probability'}</span>
+      </div>
+      {error ? <p role="alert" className="mt-3 rounded-md bg-danger-soft px-3 py-2 text-xs text-danger">{error}</p> : null}
+      {items.length ? <div className="mt-3 grid grid-cols-1 gap-2 md:grid-cols-2">
+        {items.map((edition) => <article key={edition.id} className="rounded-lg border border-line bg-canvas p-3">
+          <div className="flex items-start justify-between gap-2"><div><h3 className="text-sm font-semibold text-ink">{edition.title}{edition.year ? ` ${edition.year}` : ''}</h3><p className="mt-1 text-xs text-muted">{edition.category || (isZh ? '类别未提供' : 'Category unavailable')} · {edition.ccfRank ? `CCF ${edition.ccfRank}` : (isZh ? 'CCF 等级未知' : 'CCF rank unknown')}</p></div><Badge variant="outline">{isZh ? '社区数据' : 'Community'}</Badge></div>
+          <p className="mt-2 line-clamp-2 text-xs text-muted">{edition.description || (isZh ? '暂无简介' : 'No description available')}</p>
+          <div className="mt-3 flex flex-wrap items-center gap-3 text-xs">
+            {edition.website ? <a className="text-accent hover:underline" href={edition.website} target="_blank" rel="noreferrer">{isZh ? '会议官网' : 'Official site'}</a> : null}
+            <button type="button" className="font-medium text-accent hover:underline" onClick={() => void openDetail(edition)}>{detailLoading === edition.seriesKey ? (isZh ? '加载中…' : 'Loading…') : (isZh ? '查看届次与截止日期' : 'Editions and deadlines')}</button><button type="button" className="font-medium text-accent hover:underline" onClick={() => addEditionToProject(edition)}>{isZh ? '加入当前项目' : 'Add to project'}</button>
+          </div>
+        </article>)}
+      </div> : !loading && !error ? <p className="mt-4 rounded-lg bg-canvas px-3 py-5 text-center text-xs text-muted">{isZh ? '没有匹配的会议。' : 'No matching conferences.'}</p> : null}
+      {loading ? <p aria-live="polite" className="mt-3 text-xs text-muted">{isZh ? '正在查询 CCFDDL…' : 'Querying CCFDDL…'}</p> : null}
+      {nextOffset !== null ? <div className="mt-3 text-center"><Button variant="secondary" size="sm" onClick={loadMore} disabled={loading}>{isZh ? '加载更多' : 'Load more'}</Button></div> : null}
+      {detail ? <div role="dialog" aria-modal="true" aria-label={isZh ? '会议届次详情' : 'Conference edition details'} className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => setDetail(null)}><div className="max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-line bg-surface p-5 shadow-xl" onClick={(event) => event.stopPropagation()}><div className="flex items-start justify-between gap-3"><div><h3 className="text-base font-semibold text-ink">{String(detail.conference.title ?? detail.conference.conference ?? '')}</h3><p className="mt-1 text-xs text-muted">{isZh ? '来源：CCFDDL 社区数据；请核验官网' : 'Source: CCFDDL community data; verify on the official site'} · {detail.stale ? (isZh ? '缓存' : 'Cached') : (isZh ? '最新抓取' : 'Fresh')}</p></div><Button variant="ghost" size="sm" onClick={() => setDetail(null)}>{isZh ? '关闭' : 'Close'}</Button></div>{detail.ambiguous && Array.isArray(detail.matches) ? <div className="mt-3 rounded-md border border-warn/30 bg-warn-soft p-3"><p className="text-xs font-semibold text-warn">{isZh ? '发现同名或相近会议，请选择准确条目' : 'Multiple similar conferences found. Choose the correct one.'}</p><div className="mt-2 flex flex-wrap gap-2">{detail.matches.map((match, index) => <button key={index} type="button" className="rounded border border-warn/30 px-2 py-1 text-xs text-ink" onClick={() => { const key = typeof match === 'object' && match !== null ? String((match as Record<string, unknown>).conference_key ?? (match as Record<string, unknown>).key ?? '') : String(match); if (key) void loadConferenceDetail(key); }}>{typeof match === 'string' ? match : JSON.stringify(match)}</button>)}</div><p className="mt-2 text-[11px] text-muted">{isZh ? '候选项仅展示；需选择匹配 conference_key 的候选以重新查询详情。' : 'Candidates are listed for disambiguation; select a matching conference_key to reload details.'}</p></div> : null}<div className="mt-4 space-y-3">{(detail.editions ?? []).map((edition) => <article key={edition.id} className="rounded-lg border border-line bg-canvas p-3"><h4 className="text-sm font-semibold text-ink">{String(edition.year ?? '')}</h4><dl className="mt-2 grid gap-2 text-xs sm:grid-cols-2">{Object.entries(edition).filter(([key, value]) => !['id', 'year', 'edition'].includes(key) && value !== null && value !== undefined && value !== '').map(([key, value]) => <div key={key}><dt className="text-faint">{key}</dt><dd className="break-words text-ink-2">{typeof value === 'object' ? JSON.stringify(value) : String(value)}</dd></div>)}</dl></article>)}</div></div></div> : null}
+    </section>
+  );
+}
 
 export default function VenueWorkspace() {
   const { t, locale } = useI18n();
-  const push = useToastStore((s) => s.push);
   const activeProjectId = useAppStore((s) => s.activeProjectId);
   const projects = useProjectStore((s) => s.projects);
-  const venues = useProjectStore((s) => s.venues);
-  const allSubmissions = useProjectStore((s) => s.submissions);
-  const meta = useMemo(() => getVenueMetadata(), []);
-
-  const project = useMemo<Project | undefined>(
-    () => projects.find((p) => p.id === activeProjectId) ?? projects[0],
-    [projects, activeProjectId],
-  );
-  const projectSubmissions = useMemo(
-    () => (project ? allSubmissions.filter((s) => s.projectId === project.id) : []),
-    [allSubmissions, project],
-  );
-
-  const [tab, setTab] = useState<VenueTab>('conferences');
-  const [search, setSearch] = useState('');
-  const [ccf, setCcf] = useState<CcfRank | 'all'>('all');
-  const [field, setField] = useState<string | 'all'>('all');
-  const [favoritesOnly, setFavoritesOnly] = useState(false);
-  const [sort, setSort] = useState<VenueSort>('match');
-  const [detailVenueId, setDetailVenueId] = useState<string | null>(null);
-  const [addOpen, setAddOpen] = useState(false);
-
-  const matches = useMemo<VenueMatch[]>(
-    () => (project ? computeVenueMatches(project, venues, locale) : []),
-    [project, venues, locale],
-  );
-  const matchesMap = useMemo(() => matchesToMap(matches), [matches]);
-  const targetedVenueIds = useMemo(
-    () => new Set(projectSubmissions.map((s) => s.venueId)),
-    [projectSubmissions],
-  );
-  const fieldsPresent = useMemo(
-    () => RESEARCH_FIELDS.filter((f) => venues.some((v) => v.fields.includes(f.id))).map((f) => f.id),
-    [venues],
-  );
-  const conferenceCount = useMemo(() => venues.filter((v) => v.kind === 'conference').length, [venues]);
-  const journalCount = useMemo(() => venues.filter((v) => v.kind === 'journal').length, [venues]);
-
-  const listKind = tab === 'journals' ? 'journal' : 'conference';
-  const kindVenues = useMemo(() => venues.filter((v) => v.kind === listKind), [venues, listKind]);
-  const filtered = useMemo(
-    () =>
-      filterVenues(kindVenues, {
-        search,
-        ccf,
-        field,
-        favoritesOnly,
-        sort,
-        project,
-        locale,
-        matches: matchesMap,
-      }),
-    [kindVenues, search, ccf, field, favoritesOnly, sort, project, locale, matchesMap],
-  );
-  const recommended = useMemo(
-    () => matches.filter((m) => m.venue.kind === listKind).slice(0, 3),
-    [matches, listKind],
-  );
-  const kindFavCount = useMemo(() => kindVenues.filter((v) => v.favorite).length, [kindVenues]);
-  const kindHasFavorite = kindFavCount > 0;
-  const dirty = search.trim() !== '' || ccf !== 'all' || field !== 'all' || favoritesOnly || sort !== 'match';
-
-  const detailVenue = useMemo(
-    () => (detailVenueId ? venues.find((v) => v.id === detailVenueId) ?? null : null),
-    [detailVenueId, venues],
-  );
-  const detailMatch = detailVenue ? matchesMap[detailVenue.id] : undefined;
-  const detailTargeted = detailVenue ? targetedVenueIds.has(detailVenue.id) : false;
-
-  const resetFilters = () => {
-    setSearch('');
-    setCcf('all');
-    setField('all');
-    setFavoritesOnly(false);
-    setSort('match');
-  };
-
-  const openVenue = useCallback((venue: Venue) => setDetailVenueId(venue.id), []);
-  const openVenueById = useCallback(
-    (venueId: string) => {
-      const exists = useProjectStore.getState().venues.some((v) => v.id === venueId);
-      if (exists) {
-        setDetailVenueId(venueId);
-        return;
-      }
-      push({
-        kind: 'warning',
-        title: t('venue.toast.venueMissing.title'),
-        description: t('venue.toast.venueMissing.desc'),
-      });
-    },
-    [push, t],
-  );
-  const closeDetail = useCallback(() => setDetailVenueId(null), []);
-  const closeAdd = useCallback(() => setAddOpen(false), []);
-
-  const toggleFavorite = useCallback(
-    (venue: Venue) => {
-      const state = useProjectStore.getState();
-      const live = state.venues.find((v) => v.id === venue.id) ?? venue;
-      const next = !live.favorite;
-      state.toggleVenueFavorite(live.id);
-      push({
-        kind: 'success',
-        title: t(next ? 'venue.toast.favOn.title' : 'venue.toast.favOff.title', { name: venueDisplayName(live) }),
-        description: t(next ? 'venue.toast.favOn.desc' : 'venue.toast.favOff.desc'),
-      });
-    },
-    [push, t],
-  );
-
-  const toggleReminder = useCallback(
-    (venue: Venue) => {
-      const state = useProjectStore.getState();
-      const live = state.venues.find((v) => v.id === venue.id) ?? venue;
-      if (live.reminder) {
-        state.updateVenue(live.id, { reminder: false });
-        push({
-          kind: 'info',
-          title: t('venue.toast.reminderOff.title'),
-          description: t('venue.toast.reminderOff.desc'),
-        });
-      } else {
-        const days = live.reminderDays ?? 7;
-        state.updateVenue(live.id, { reminder: true, reminderDays: days });
-        push({
-          kind: 'info',
-          title: t('venue.toast.reminderOn.title', { days }),
-          description: t('venue.toast.reminderOn.desc'),
-        });
-      }
-    },
-    [push, t],
-  );
-
-  const setReminderLead = useCallback(
-    (venue: Venue, days: number) => {
-      const state = useProjectStore.getState();
-      const live = state.venues.find((v) => v.id === venue.id) ?? venue;
-      state.updateVenue(live.id, { reminder: true, reminderDays: days });
-      push({
-        kind: 'info',
-        title: t('venue.toast.reminderLead.title', { days }),
-        description: t('venue.toast.reminderLead.desc'),
-      });
-    },
-    [push, t],
-  );
-
-  const addTarget = useCallback(
-    (venue: Venue, track?: string): boolean => {
-      if (!project) return false;
-      const state = useProjectStore.getState();
-      const liveProject = state.projects.find((p) => p.id === project.id) ?? project;
-      const liveVenue = state.venues.find((v) => v.id === venue.id) ?? venue;
-      const existing = state.submissions.filter((s) => s.projectId === liveProject.id);
-      if (existing.some((s) => s.venueId === liveVenue.id)) {
-        push({
-          kind: 'info',
-          title: t('venue.toast.targetExists.title'),
-          description: t('venue.toast.targetExists.desc', { name: venueDisplayName(liveVenue) }),
-        });
-        return false;
-      }
-      const submission = buildTargetSubmission({
-        project: liveProject,
-        venue: liveVenue,
-        track,
-        existingCount: existing.length,
-      });
-      state.addSubmission(submission);
-      if (submission.isPrimary) {
-        state.updateProject(liveProject.id, {
-          targetVenue: submission.venueName,
-          targetVenueId: liveVenue.id,
-        });
-      }
-      push({
-        kind: 'success',
-        title: t(
-          submission.isPrimary ? 'venue.toast.targetAddedPrimary.title' : 'venue.toast.targetAdded.title',
-          { name: venueDisplayName(liveVenue) },
-        ),
-        description: t(
-          submission.isPrimary ? 'venue.toast.targetAddedPrimary.desc' : 'venue.toast.targetAdded.desc',
-        ),
-      });
-      return true;
-    },
-    [project, push, t],
-  );
-
-  const onTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
-    let nextIndex: number | null = null;
-    if (event.key === 'ArrowRight') nextIndex = (index + 1) % TABS.length;
-    else if (event.key === 'ArrowLeft') nextIndex = (index - 1 + TABS.length) % TABS.length;
-    else if (event.key === 'Home') nextIndex = 0;
-    else if (event.key === 'End') nextIndex = TABS.length - 1;
-    if (nextIndex === null) return;
-    event.preventDefault();
-    const next = TABS[nextIndex];
-    setTab(next.id);
-    window.requestAnimationFrame(() => document.getElementById(`venue-tab-${next.id}`)?.focus());
-  };
+  const project = projects.find((item) => item.id === activeProjectId) ?? projects[0];
 
   if (!project) {
     return (
       <div data-testid="venue-workspace" className="flex h-full min-h-0 flex-col overflow-y-auto bg-canvas">
         <div className="mx-auto w-full max-w-[1320px] flex-1 px-4 py-5 sm:px-6">
-          <PageHeader
-            eyebrow={t('venue.eyebrow')}
-            icon={Landmark}
-            title={t('venue.title')}
-            description={t('venue.subtitle')}
-          />
+          <PageHeader eyebrow={t('venue.eyebrow')} icon={Landmark} title={t('venue.title')} description={t('venue.subtitle')} />
           <div className="mt-5" data-testid="venue-no-project">
-            <EmptyState
-              icon={Target}
-              title={t('venue.noProject.title')}
-              description={t('venue.noProject.desc')}
-              action={
-                <Button variant="primary" size="sm" icon={ArrowLeft} onClick={() => navigateTo('dashboard')}>
-                  {t('venue.noProject.cta')}
-                </Button>
-              }
-            />
+            <EmptyState icon={Target} title={t('venue.noProject.title')} description={t('venue.noProject.desc')} action={<Button variant="primary" size="sm" icon={ArrowLeft} onClick={() => navigateTo('dashboard')}>{t('venue.noProject.cta')}</Button>} />
           </div>
         </div>
       </div>
     );
   }
 
-  const tabCount = (id: VenueTab): number | null => {
-    if (id === 'conferences') return conferenceCount;
-    if (id === 'journals') return journalCount;
-    if (id === 'targets') return projectSubmissions.length;
-    return null;
-  };
-
-  const showList = tab === 'conferences' || tab === 'journals';
-  const favEmpty = favoritesOnly && !kindHasFavorite;
-  const listLabel = t(listKind === 'conference' ? 'venue.kind.conferencePlural' : 'venue.kind.journalPlural');
-
   return (
     <div data-testid="venue-workspace" className="flex h-full min-h-0 flex-col overflow-y-auto bg-canvas">
-      <div className="@container mx-auto w-full max-w-[1320px] flex-1 px-4 py-5 sm:px-6">
-        <PageHeader
-          eyebrow={t('venue.eyebrow')}
-          icon={Landmark}
-          title={t('venue.title')}
-          description={t('venue.subtitle')}
-          meta={
-            <>
-              <Badge variant="outline" data-testid="venue-project-badge" className="gap-1.5">
-                <FolderKanban className="h-3 w-3 text-accent" aria-hidden="true" />
-                {t('venue.project.label')}: {project.name}
-              </Badge>
-              <Badge variant="warn" dot data-testid="venue-demo-badge">
-                {t('venue.demo.badge')}
-              </Badge>
-              <Badge variant="outline" className="gap-1.5">
-                <Database className="h-3 w-3" aria-hidden="true" />
-                {t('venue.demo.sourceBadge')}
-              </Badge>
-              <Badge variant="neutral">
-                {t('venue.counts', { conferences: conferenceCount, journals: journalCount })}
-              </Badge>
-              <span className="text-[11px] text-faint">
-                {t('venue.updatedAt', { date: formatDate(meta.lastUpdated, locale) })}
-              </span>
-            </>
-          }
-        />
-
-        <div
-          data-testid="venue-demo-notice"
-          role="note"
-          className="mt-4 flex items-start gap-2.5 rounded-lg border border-warn/25 bg-warn-soft px-3.5 py-2.5"
-        >
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warn" aria-hidden="true" />
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[11.5px] font-semibold text-warn">{t('venue.demo.noticeTitle')}</span>
-              <Badge variant="outline" size="xs" className="border-warn/30 text-warn">
-                {t('venue.demo.short')}
-              </Badge>
-            </div>
-            <p className="mt-0.5 text-[11.5px] leading-relaxed text-ink-2">{t('venue.demo.notice')}</p>
-          </div>
-        </div>
-
-        <div className="sticky top-0 z-20 -mx-4 mt-3 border-b border-line bg-canvas/95 px-4 backdrop-blur-sm sm:-mx-6 sm:px-6">
-          <div
-            role="tablist"
-            aria-label={t('venue.tabs.aria')}
-            className="no-scrollbar flex items-center gap-1 overflow-x-auto"
-          >
-            {TABS.map(({ id, icon: Icon }, index) => {
-              const active = tab === id;
-              const count = tabCount(id);
-              return (
-                <button
-                  key={id}
-                  id={`venue-tab-${id}`}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  aria-controls={`venue-panel-${id}`}
-                  tabIndex={active ? 0 : -1}
-                  data-testid={`venue-tab-${id}`}
-                  onClick={() => setTab(id)}
-                  onKeyDown={(event) => onTabKeyDown(event, index)}
-                  className={cn(
-                    'relative inline-flex h-10 shrink-0 items-center gap-1.5 border-b-2 px-2.5 text-[12.5px] font-medium transition-colors',
-                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70',
-                    active ? 'border-accent text-ink' : 'border-transparent text-muted hover:text-ink',
-                  )}
-                >
-                  <Icon className={cn('h-3.5 w-3.5', active ? 'text-accent' : 'text-faint')} aria-hidden="true" />
-                  {t(`venue.tab.${id}`)}
-                  {count !== null ? (
-                    <span
-                      className={cn(
-                        'inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-sm border px-1 text-[10px] font-medium tabular-nums',
-                        active
-                          ? 'border-accent-line/60 bg-accent-soft text-accent'
-                          : 'border-line bg-surface-2/70 text-muted',
-                      )}
-                    >
-                      {count}
-                    </span>
-                  ) : null}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div
-          role="tabpanel"
-          id={`venue-panel-${tab}`}
-          aria-labelledby={`venue-tab-${tab}`}
-          className="pt-3.5"
-        >
-          {showList ? (
-            <div className="space-y-3">
-              {matches.length > 0 ? (
-                <RecommendedStrip
-                  project={project}
-                  kind={listKind}
-                  matches={recommended}
-                  submissions={projectSubmissions}
-                  onOpenDetail={openVenue}
-                  onAddTarget={addTarget}
-                  onToggleFavorite={toggleFavorite}
-                />
-              ) : null}
-
-              <VenueFilterBar
-                search={search}
-                onSearch={setSearch}
-                ccf={ccf}
-                onCcf={setCcf}
-                field={field}
-                onField={setField}
-                fieldsPresent={fieldsPresent}
-                sort={sort}
-                onSort={setSort}
-                favoritesOnly={favoritesOnly}
-                onToggleFavorites={() => setFavoritesOnly((value) => !value)}
-                onReset={resetFilters}
-                dirty={dirty}
-                shown={filtered.length}
-                total={kindVenues.length}
-                favCount={kindFavCount}
-              />
-
-              {filtered.length === 0 ? (
-                <div data-testid="venue-empty">
-                  <EmptyState
-                    icon={favEmpty ? Star : SearchX}
-                    title={t(favEmpty ? 'venue.empty.favTitle' : 'venue.empty.title')}
-                    description={t(favEmpty ? 'venue.empty.favDesc' : 'venue.empty.desc')}
-                    action={
-                      dirty ? (
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          icon={RotateCcw}
-                          data-testid="venue-filter-reset-empty"
-                          onClick={resetFilters}
-                        >
-                          {t('venue.empty.action')}
-                        </Button>
-                      ) : undefined
-                    }
-                  />
-                  <p className="mt-2 text-center text-[10.5px] text-faint">
-                    {t('venue.result.count', { shown: 0, total: kindVenues.length })} · {listLabel}
-                  </p>
-                </div>
-              ) : (
-                <div
-                  data-testid="venue-grid"
-                  className={cn(
-                    'grid grid-cols-1 gap-2.5 @min-[720px]:grid-cols-2',
-                    tab === 'journals' && '@min-[1180px]:grid-cols-3',
-                  )}
-                >
-                  {filtered.map((venue) =>
-                    tab === 'conferences' ? (
-                      <ConferenceCard
-                        key={venue.id}
-                        venue={venue}
-                        match={matchesMap[venue.id]}
-                        targeted={targetedVenueIds.has(venue.id)}
-                        onOpen={openVenue}
-                        onToggleFavorite={toggleFavorite}
-                        onToggleReminder={toggleReminder}
-                      />
-                    ) : (
-                      <JournalCard
-                        key={venue.id}
-                        venue={venue}
-                        match={matchesMap[venue.id]}
-                        targeted={targetedVenueIds.has(venue.id)}
-                        onOpen={openVenue}
-                        onToggleFavorite={toggleFavorite}
-                      />
-                    ),
-                  )}
-                </div>
-              )}
-            </div>
-          ) : tab === 'calendar' ? (
-            <CalendarPanel venues={venues} onOpenDetail={openVenueById} />
-          ) : (
-            <TargetsPanel
-              project={project}
-              venues={venues}
-              submissions={projectSubmissions}
-              onOpenVenue={openVenueById}
-              onOpenAdd={() => setAddOpen(true)}
-            />
-          )}
-        </div>
-
-        <footer className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3 text-[10.5px] leading-relaxed text-faint">
-          <span className="inline-flex items-start gap-1.5">
-            <Database className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
-            <span>{t('venue.footer.note')}</span>
-          </span>
-          <span className="mono">
-            {t('venue.footer.version', { version: meta.version, date: formatDate(meta.lastUpdated, locale) })}
-          </span>
-        </footer>
+      <div className="mx-auto w-full max-w-[1320px] flex-1 px-4 py-5 sm:px-6">
+        <PageHeader eyebrow={t('venue.eyebrow')} icon={Landmark} title={t('venue.title')} description={t('venue.subtitle')} meta={<><Badge variant="outline" className="gap-1.5"><FolderKanban className="h-3 w-3 text-accent" aria-hidden="true" />{t('venue.project.label')}: {project.name}</Badge><Badge variant="outline" className="gap-1.5"><Database className="h-3 w-3" aria-hidden="true" />{locale === 'zh' ? 'CCFDDL 社区数据' : 'CCFDDL community data'}</Badge></>} />
+        <div className="pt-3.5"><ProjectCalendar locale={locale} projectId={project.id} /><ProjectTargets locale={locale} projectId={project.id} /><AcademicConferenceExplorer locale={locale} projectId={project.id} projectName={project.name} /></div>
+        <footer className="mt-5 flex items-start gap-1.5 border-t border-line pt-3 text-[10.5px] leading-relaxed text-faint"><Database className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" /><span>{t('venue.footer.note')}</span></footer>
       </div>
-
-      <VenueDetailModal
-        venue={detailVenue}
-        match={detailMatch}
-        project={project}
-        targeted={detailTargeted}
-        onClose={closeDetail}
-        onToggleFavorite={toggleFavorite}
-        onToggleReminder={toggleReminder}
-        onSetReminderLead={setReminderLead}
-        onAddTarget={addTarget}
-      />
-
-      {addOpen ? (
-        <AddTargetModal
-          project={project}
-          venues={venues}
-          submissions={projectSubmissions}
-          matches={matchesMap}
-          onClose={closeAdd}
-          onAdd={addTarget}
-        />
-      ) : null}
     </div>
   );
 }

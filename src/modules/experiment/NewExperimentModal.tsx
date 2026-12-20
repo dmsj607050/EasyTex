@@ -17,12 +17,11 @@ interface NewExperimentModalProps {
   onCreate: (experiment: Experiment) => void;
 }
 
-const DEFAULT_STATUS: ExperimentStatus = 'running';
+const DEFAULT_STATUS: ExperimentStatus = 'queued';
 
 /**
- * 'Log experiment' modal. Creates a simulated demo run record; no training
- * is started. Only the name is required; the run id and experiment id are
- * generated and guaranteed unique.
+ * Create a manually entered experiment record; no training is started.
+ * The run id and experiment id are generated locally.
  */
 export function NewExperimentModal({
   open,
@@ -76,13 +75,13 @@ export function NewExperimentModal({
       backbone: backbone.trim() || undefined,
       createdAt: now,
       updatedAt: now,
-      progress: status === 'running' ? 0 : undefined,
+      progress: undefined,
       notes: notes.trim(),
       metrics: [],
       params: [],
       tags: [],
       color: projectColor,
-      isMock: true,
+      isMock: false,
     };
     onCreate(experiment);
   };
@@ -200,8 +199,7 @@ export function NewExperimentModal({
             </select>
           </div>
         </div>
-        <p className="flex items-start gap-1.5 text-[11px] leading-relaxed text-muted">
-          <span className="demo-dot mt-1" aria-hidden="true" />
+        <p className="text-[11px] leading-relaxed text-muted">
           {t('experiment.new.statusHint')}
         </p>
 
@@ -220,10 +218,6 @@ export function NewExperimentModal({
           />
         </div>
 
-        <p className="flex items-start gap-1.5 rounded-md border border-warn/25 bg-warn-soft px-2.5 py-2 text-[11px] leading-relaxed text-warn">
-          <span className="demo-dot mt-1" aria-hidden="true" />
-          {t('experiment.new.demoNote')}
-        </p>
       </form>
     </Modal>
   );

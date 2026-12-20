@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CSV_SAMPLE,
   CSV_TEMPLATE,
   parseCsvNumber,
   parseCsvRecords,
@@ -47,43 +46,25 @@ describe('parseCsvNumber', () => {
 });
 
 describe('parseExperimentCsv', () => {
-  it('parses the bundled sample into five simulated runs', () => {
-    const result = parseExperimentCsv(CSV_SAMPLE);
+  it('parses user supplied CSV rows without treating them as generated runs', () => {
+    const result = parseExperimentCsv('name,run_id,status,dataset,mIoU (%)\nActual run,RUN-42,completed,My dataset,48.6');
     expect(result.errors).toEqual([]);
-    expect(result.rows).toHaveLength(5);
-    expect(result.metricColumns.map((c) => [c.name, c.unit])).toEqual([
-      ['mIoU', '%'],
-      ['OA', '%'],
-      ['Params', 'M'],
-      ['FPS', undefined],
-    ]);
-
-    const first = result.rows[0];
-    expect(first.name).toBe('GeoAnchor CSV · ViT-B/16');
-    expect(first.runId).toBe('GA-CSV-1301');
-    expect(first.status).toBe('completed');
-    expect(first.dataset).toBe('LoveDA → DeepGlobe (zero-shot)');
-    expect(first.backbone).toBe('ViT-B/16');
-    expect(first.notes).toContain('simulated demo data');
-    expect(first.metrics).toEqual([
-      { name: 'mIoU', value: 48.9, unit: '%', direction: 'higher' },
-      { name: 'OA', value: 81.5, unit: '%', direction: 'higher' },
-      { name: 'Params', value: 92.4, unit: 'M', direction: 'lower' },
-      { name: 'FPS', value: 21.6, unit: undefined, direction: 'higher' },
-    ]);
-
-    const queued = result.rows[4];
-    expect(queued.status).toBe('queued');
-    expect(queued.metrics).toEqual([]);
-    expect(queued.notes).toContain('Queued CSV demo run');
+    expect(result.rows).toHaveLength(1);
+    expect(result.rows[0]).toMatchObject({
+      name: 'Actual run',
+      runId: 'RUN-42',
+      status: 'completed',
+      dataset: 'My dataset',
+    });
+    expect(result.rows[0].metrics).toEqual([{ name: 'mIoU', value: 48.6, unit: '%', direction: 'higher' }]);
   });
 
   it('parses the downloadable template cleanly', () => {
     const result = parseExperimentCsv(CSV_TEMPLATE);
     expect(result.errors).toEqual([]);
     expect(result.rows).toHaveLength(1);
-    expect(result.rows[0].name).toBe('My GeoAnchor run');
-    expect(result.rows[0].notes).toContain('quoted fields may contain commas');
+    expect(result.rows[0].name).toBe('Experiment name');
+    expect(result.rows[0].dataset).toBe('Dataset name');
   });
 
   it('defaults status to completed and tolerates missing optional columns', () => {

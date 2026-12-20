@@ -20,9 +20,8 @@ export interface AiModelBarProps {
 }
 
 /**
- * Model + scope bar shown when the local AI service has at least one config or
- * a model is active. Switching to the demo option sends activeConfigId: null;
- * the demo assistant (mockAiService) is used until a config is activated again.
+ * Model + scope bar shown when the local AI service has at least one config
+ * or a model is active.
  */
 export function AiModelBar({
   configState,
@@ -71,7 +70,7 @@ export function AiModelBar({
           disabled={switching}
           onChange={(event) => onModelChange(event.target.value)}
         >
-          <option value="__demo__">{t('ai.modelBar.demoOption')}</option>
+          {demoMode ? <option value="" disabled>{t('ai.notConfigured')}</option> : null}
           {configState.configs.map((config) => (
             <option key={config.id} value={config.id}>
               {config.name} · {providerShort(config)}

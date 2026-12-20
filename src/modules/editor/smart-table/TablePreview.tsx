@@ -45,7 +45,7 @@ function bodyCellClass(isGrid: boolean, index: number, lastIndex: number, isLast
 /**
  * Live paper preview of the table (always a fixed light paper surface, even in dark
  * theme). Shows caption, three-line / grid rules, direction arrows, bold best values,
- * underlined second-best values and the LaTeX label. Marked as a demo render.
+ * underlined second-best values and the LaTeX label.
  */
 export function TablePreview({ table, highlights }: TablePreviewProps) {
   const { t } = useI18n();
@@ -67,9 +67,6 @@ export function TablePreview({ table, highlights }: TablePreviewProps) {
           <h2 id={headingId} className="text-[12.5px] font-semibold tracking-[-0.01em] text-ink">
             {t('smartTable.preview.title')}
           </h2>
-          <Badge variant="warn" size="xs" dot title={t('smartTable.preview.demoHint')}>
-            {t('smartTable.preview.demoBadge')}
-          </Badge>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           <Badge variant="outline" size="xs" className="font-mono font-normal">
@@ -224,7 +221,6 @@ export function TablePreview({ table, highlights }: TablePreviewProps) {
             <span className="text-faint">{t('smartTable.legend.off')}</span>
           )}
         </div>
-        <span className="text-faint">{t('smartTable.preview.demoHint')}</span>
       </div>
     </section>
   );

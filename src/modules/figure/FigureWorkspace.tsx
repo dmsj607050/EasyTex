@@ -3,6 +3,10 @@ import { Image as ImageIcon, ImageOff, Info, LayoutGrid, Maximize2, Plus, Trash2
 import type { ChartConfig, Figure } from '@/types';
 import { useI18n } from '@/i18n';
 import { openLayoutTab } from '@/lib/navigation';
+import { ensureProjectFilesReady, importAssetFile } from '@/lib/projectFiles';
+import { findMainDocument, insertLatexAtCursor } from '@/lib/sourceInsert';
+import { getProjectFileSystem } from '@/services';
+import { useEditorStore } from '@/store/useEditorStore';
 import { Badge, Button, EmptyState, IconButton, Modal, PageHeader } from '@/components/ui';
 import { useAppStore } from '@/store/useAppStore';
 import { useProjectStore } from '@/store/useProjectStore';
@@ -14,7 +18,7 @@ import { EditorHeader } from './components/EditorHeader';
 import { FigureProperties } from './components/FigureProperties';
 import { NewFigureModal } from './components/NewFigureModal';
 import { PaperPreview } from './components/PaperPreview';
-import { ExportError, exportFigure, type ExportFormat } from './exportFigure';
+import { ExportError, exportFigure, renderFigurePng, type ExportFormat } from './exportFigure';
 import {
   MAX_IMPORT_BYTES,
   buildLayoutPatch,
@@ -22,7 +26,7 @@ import {
   copyTextToClipboard,
   createChartFigure,
   createImportedFigure,
-  isSeededFigure,
+  exportBaseName,
   isSupportedImageFile,
   readFileAsDataUrl,
 } from './figureUtils';
@@ -55,6 +59,9 @@ export default function FigureWorkspace() {
   const [railCollapsed, setRailCollapsed] = useState(false);
   const [newChartOpen, setNewChartOpen] = useState(false);
   const [exporting, setExporting] = useState<ExportFormat | null>(null);
+  const [inserting, setInserting] = useState(false);
+  const [insertOpen, setInsertOpen] = useState(false);
+  const [targetDocumentId, setTargetDocumentId] = useState('');
   const [zoomOpen, setZoomOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Figure | null>(null);
 
@@ -106,12 +113,12 @@ export default function FigureWorkspace() {
   useEffect(() => {
     setNewChartOpen(false);
     setZoomOpen(false);
+    setInsertOpen(false);
     setDeleteTarget(null);
   }, [activeProjectId]);
 
   const selected = projectFigures.find((figure) => figure.id === selectedId) ?? null;
   const chartConfig: ChartConfig | null = selected?.chartConfig ?? null;
-  const isDemo = selected ? isSeededFigure(selected) : false;
   const selectedWidthPct = selected ? Math.min(100, Math.max(35, Math.round(selected.widthPct || 90))) : 90;
 
   const savedLabel = useMemo(() => {
@@ -151,6 +158,61 @@ export default function FigureWorkspace() {
     const ok = await copyTextToClipboard(buildLatexSnippet(selected));
     if (ok) toastSuccess(t('figure.toast.copiedLatex'), t('figure.toast.copiedLatexDesc'));
     else toastError(t('figure.toast.copyFailed'), t('figure.toast.copyFailedDesc'));
+  };
+
+  const projectTexDocs = useProjectStore((state) => state.documents)
+    .filter((doc) => doc.projectId === activeProjectId && /\.tex$/i.test(doc.path));
+
+  const openInsertPaper = () => {
+    if (!projectTexDocs.length) {
+      toastError(t('figure.insert.noDocument'));
+      return;
+    }
+    const cursor = useEditorStore.getState().cursor;
+    const app = useAppStore.getState();
+    const activeTab = app.editorTabs[activeProjectId]?.find((tab) => tab.id === app.editorActiveTab[activeProjectId]);
+    const target = projectTexDocs.find((doc) => activeTab?.kind === 'file' && doc.id === activeTab.fileId)
+      ?? projectTexDocs.find((doc) => doc.id === cursor?.documentId)
+      ?? findMainDocument(activeProjectId, projectTexDocs);
+    setTargetDocumentId(target?.id ?? projectTexDocs[0].id);
+    setInsertOpen(true);
+  };
+
+  const handleInsertPaper = async () => {
+    if (!selected || inserting || !project) return;
+    const target = useProjectStore.getState().documents.find(
+      (doc) => doc.projectId === activeProjectId && doc.id === targetDocumentId && /\.tex$/i.test(doc.path),
+    );
+    if (!target) {
+      toastError(t('figure.insert.noDocument'));
+      return;
+    }
+    setInserting(true);
+    try {
+      const blob = await renderFigurePng(selected, chartSvgRef.current);
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      await ensureProjectFilesReady();
+      const entries = await getProjectFileSystem().listFiles(activeProjectId);
+      const existing = new Set(entries.map((entry) => entry.path.toLowerCase()));
+      const base = exportBaseName(selected);
+      let filename = base + '.png';
+      let suffix = 2;
+      while (existing.has(('figures/' + filename).toLowerCase())) filename = base + '-' + suffix++ + '.png';
+      if (useAppStore.getState().activeProjectId !== activeProjectId) throw new Error(t('figure.insert.projectChanged'));
+      const asset = await importAssetFile(activeProjectId, { name: filename, bytes, mime: 'image/png' }, 'figures');
+      if (useAppStore.getState().activeProjectId !== activeProjectId) {
+        toastInfo(t('figure.insert.savedOnly'), asset.path);
+        return;
+      }
+      insertLatexAtCursor(activeProjectId, target.id, buildLatexSnippet(selected, asset.path));
+      setInsertOpen(false);
+      useAppStore.getState().setActiveModule('editor');
+      toastInfo(t('figure.insert.saved'), t('figure.insert.savedDesc', { path: asset.path }));
+    } catch (error) {
+      toastError(t('figure.insert.failed'), error instanceof Error ? error.message : String(error));
+    } finally {
+      setInserting(false);
+    }
   };
 
   const handleCreateChart = (type: ChartConfig['chartType']) => {
@@ -261,10 +323,6 @@ export default function FigureWorkspace() {
                   {project.name}
                 </Badge>
               ) : null}
-              <span className="inline-flex items-start gap-1.5 text-[10.5px] leading-snug text-muted" data-testid="figure-demo-notice">
-                <span className="demo-dot mt-[5px]" aria-hidden="true" />
-                <span>{t('figure.demoNotice')}</span>
-              </span>
             </>
           }
           actions={
@@ -307,11 +365,12 @@ export default function FigureWorkspace() {
             <>
               <EditorHeader
                 figure={selected}
-                isDemo={isDemo}
                 savedLabel={savedLabel}
                 exporting={exporting}
                 onNameChange={(name) => handlePatch({ name })}
                 onCopyLatex={handleCopyLatex}
+                onInsert={openInsertPaper}
+                inserting={inserting}
                 onOpenLayout={handleOpenLayout}
                 onExport={handleExport}
               />
@@ -374,7 +433,6 @@ export default function FigureWorkspace() {
                     <div className="min-w-0">
                       <FigureProperties
                         figure={selected}
-                        isDemo={isDemo}
                         onPatch={handlePatch}
                         onRequestDelete={() => setDeleteTarget(selected)}
                       />
@@ -419,6 +477,32 @@ export default function FigureWorkspace() {
       </div>
 
       <NewFigureModal open={newChartOpen} onClose={() => setNewChartOpen(false)} onPick={handleCreateChart} />
+
+      <Modal
+        open={insertOpen}
+        onClose={() => { if (!inserting) setInsertOpen(false); }}
+        title={t('figure.insert.chooseTitle')}
+        description={t('figure.insert.chooseDescription')}
+        size="sm"
+        footer={
+          <>
+            <Button variant="ghost" size="sm" disabled={inserting} onClick={() => setInsertOpen(false)}>
+              {t('figure.insert.cancel')}
+            </Button>
+            <Button variant="primary" size="sm" loading={inserting} disabled={inserting || !targetDocumentId} onClick={handleInsertPaper} data-testid="figure-insert-confirm">
+              {t('figure.actions.insertPaper')}
+            </Button>
+          </>
+        }
+      >
+        <label htmlFor="figure-target-document" className="mb-2 block text-[12px] font-medium text-ink">
+          {t('figure.insert.documentLabel')}
+        </label>
+        <select id="figure-target-document" className="select-base w-full" value={targetDocumentId} onChange={(event) => setTargetDocumentId(event.target.value)} data-testid="figure-target-document">
+          {projectTexDocs.map((doc) => <option key={doc.id} value={doc.id}>{doc.path}</option>)}
+        </select>
+        <p className="mt-3 text-[11px] leading-relaxed text-muted">{t('figure.insert.snapshotHint')}</p>
+      </Modal>
 
       <Modal
         open={zoomOpen && Boolean(selected)}
@@ -487,11 +571,6 @@ export default function FigureWorkspace() {
       >
         <div data-testid="figure-delete-modal" className="flex flex-col gap-2.5 text-[12px] leading-relaxed text-ink-2">
           <p>{t('figure.props.removeConfirmBody', { name: deleteTarget?.name ?? '' })}</p>
-          {deleteTarget && isSeededFigure(deleteTarget) ? (
-            <p className="rounded-md border border-warn/25 bg-warn-soft px-2.5 py-2 text-[10.5px] leading-relaxed text-warn">
-              {t('figure.props.removeConfirmSeed')}
-            </p>
-          ) : null}
         </div>
       </Modal>
     </div>

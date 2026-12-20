@@ -16,6 +16,8 @@ import { pdfPreviewMessages } from './modules/pdfPreview';
 import { filesMessages } from './modules/files';
 import { diagnosticsMessages } from './modules/diagnostics';
 import { visualMessages } from './modules/visual';
+import { accountMessages } from './modules/account';
+import { collabMessages } from './modules/collab';
 import type { LocaleMessages } from './types';
 
 const messages: LocaleMessages = {
@@ -35,6 +37,8 @@ const messages: LocaleMessages = {
   ...pdfPreviewMessages,
   ...latexMessages,
   ...visualMessages,
+  ...accountMessages,
+  ...collabMessages,
 };
 
 export type TranslateFn = (

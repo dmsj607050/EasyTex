@@ -32,7 +32,6 @@ import { useProjectStore } from '@/store/useProjectStore';
 import { useAiStore, EMPTY_CITATIONS, EMPTY_MESSAGES, type AiUiContextMeta, type AiUiMessage, type AiUiNotice } from '@/store/useAiStore';
 import { useToastStore } from '@/store/useToastStore';
 import { useI18n } from '@/i18n';
-import { mockAiService } from '@/services/ai';
 import { getAiConfig, runAiChat, updateAiConfig } from '@/services/aiClient';
 import { classifyAiError } from '@/components/ai/aiHelpers';
 import { cn } from '@/lib/cn';
@@ -841,8 +840,10 @@ export function AIAssistant() {
       const currentLocale: 'zh' | 'en' = useAppStore.getState().settings.locale === 'en' ? 'en' : 'zh';
       const configNow = configStateRef.current;
       const info = activeModelInfo(configNow);
-      const useReal = !info.demoMode && Boolean(info.activeConfig);
-
+      if (info.demoMode || !info.activeConfig) {
+        showToast('warning', t('ai.notConfiguredTitle', undefined, 'AI model not configured'), t('ai.notConfiguredDesc', undefined, 'Configure and enable a model in Settings before sending a request.'));
+        return;
+      }
       const runMode: AiChatMode = options.mode ?? modeRef.current;
       const runSelection = options.selection !== undefined ? options.selection : selectionRef.current;
       const runDiagnostic = options.diagnostic !== undefined ? options.diagnostic : diagnosticRef.current;
@@ -894,10 +895,10 @@ export function AIAssistant() {
         content: '',
         createdAt: now,
         pending: true,
-        streaming: useReal,
+        streaming: true,
         projectId,
         model:
-          useReal && activeProvider && activeModel
+          activeProvider && activeModel
             ? { provider: activeProvider, model: activeModel, isTest: activeProvider === 'eastex-test', simulated: activeProvider === 'eastex-test' }
             : undefined,
         toolSteps: [],
@@ -912,28 +913,7 @@ export function AIAssistant() {
       if (!options.retryMessageId) clearCitations(projectId);
 
       try {
-        if (!useReal) {
-          /* ---------------- V0.1–V0.3 demo path (unchanged behavior) ---------------- */
-          const response = await mockAiService.chat({
-            message: text,
-            projectId,
-            citations: attached,
-            history: useAiStore.getState().messagesByProject[projectId]?.slice(-8) ?? [],
-            quickActionId: options.quickActionId,
-            locale: currentLocale,
-          });
-          updateMessage(projectId, pendingId, {
-            content: response.content,
-            citations: response.citations,
-            actions: response.actions,
-            pending: false,
-            streaming: false,
-            model: undefined,
-          });
-          return;
-        }
-
-        /* ---------------- V0.4 real/test model streaming path ---------------- */
+        /* Configured model streaming path. */
         const docs = useProjectStore.getState().documents.filter((doc) => doc.projectId === projectId);
         const projectStore = useProjectStore.getState();
         const mainNow = findMainDocument(projectId, docs);
@@ -1569,7 +1549,8 @@ export function AIAssistant() {
     if (!configState || modelSwitching || pending) return;
     setModelSwitching(true);
     try {
-      const nextActive = value === '__demo__' ? null : value;
+      if (!value) return;
+      const nextActive = value;
       const configs = configState.configs.map((config) => {
         const base = toModelConfig(config);
         return config.id === nextActive ? { ...base, enabled: true } : base;
@@ -1755,7 +1736,7 @@ export function AIAssistant() {
           activeConfig={activeConfig}
           demoMode={demoMode}
           switching={modelSwitching}
-          modelValue={demoMode || !activeConfig ? '__demo__' : activeConfig.id}
+          modelValue={demoMode || !activeConfig ? '' : activeConfig.id}
           onModelChange={(value) => void handleModelChange(value)}
           scopeMode={scopeModeState}
           onScopeChange={updateScopeMode}

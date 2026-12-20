@@ -37,6 +37,7 @@ export const FIXTURES_DIR = path.resolve(HERE, '..', 'fixtures', 'latex');
 
 export interface TestServiceOptions {
   allowedOrigins?: string[];
+  account?: { required?: boolean; apiBase?: string };
 }
 
 export interface TestService {
@@ -61,7 +62,7 @@ function sleep(ms: number): Promise<void> {
 export async function startTestService(options: TestServiceOptions = {}): Promise<TestService> {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'eastex-v02-'));
   const allowedOrigins = options.allowedOrigins ?? [TEST_ORIGIN];
-  const service = createLocalService({ dataDir, allowedOrigins });
+  const service = createLocalService({ dataDir, allowedOrigins, ...(options.account ? { account: options.account } : {}) });
   const port = await listenLocalService(service, 0);
   const baseUrl = 'http://127.0.0.1:' + port;
   const authRes = await fetch(baseUrl + '/api/auth', { method: 'POST', headers: { Origin: TEST_ORIGIN } });

@@ -10,7 +10,7 @@ V0.1 是一个以 Project 为中心的完整可交互前端原型：AI 助手、
 - 保留明确的演示回退与声明：AI、会议、示例文献/实验/审稿数据仍为模拟；无 TeX 或显式切换时仍有明确标注的演示预览；
 - 不把模拟结果伪装成真实结果：真实编译失败时不会生成假 PDF；旧 PDF 会标记“非最新源码”；不可靠的日志定位显示“未定位”而不编造行号。
 
-本版本不引入 Electron/Tauri、账户系统、远程服务或模型 API。应用仍是一个本地单用户工具：浏览器前端 + 本机回环地址上的 Node 服务。
+V0.5 的学术数据功能通过本机回环服务访问外部数据源，不改变本地单用户架构。浏览器前端仍只调用本地 Node 服务；`server/academic/` 中的 provider 负责 CCFDDL MCP 请求与来源追溯，缓存写入应用数据目录，`shared/academicContracts.ts` 定义跨前后端的规范化契约。该功能不将 CCFDDL 目录打包进应用。细节见 [ACADEMIC_INTELLIGENCE.md](ACADEMIC_INTELLIGENCE.md) 与 [DATA_SOURCES.md](DATA_SOURCES.md)。
 
 ## 2. 系统拓扑与运行方式
 
@@ -552,3 +552,16 @@ V0.4 在 V0.3 的真实编译/PDF/POM/补丁事务/试编译验证之上，新�
 ---
 
 *EasyTex V0.4 — AI Research Copilot：模型只建议，服务端验证，用户确认，事务可撤销；真实与模拟明确区分，不猜测、不伪造。*
+
+---
+
+## 13. V0.6 多作者协同编辑（增量架构）
+
+> 详细架构、权威关系、权限、冲突保护、测试与限制见 [COLLABORATION.md](COLLABORATION.md)；部署/回滚见 [COLLAB_DEPLOYMENT.md](COLLAB_DEPLOYMENT.md)。本节记录与既有本地优先架构的关系。
+
+- 既有本地单用户架构（本地 loopback 服务 + dataDir 项目文件 + 本地 TeX）保持原样。协同能力是**新增的服务器端协作面**：独立 eastex-collab 服务（127.0.0.1:4190，nginx /eastex-collab/，HTTPS+WSS），复用 eastex-account 身份（Bearer token 校验 + /api/account/lookup）；前端新增全屏 CollabWorkspace（顶栏“协作”入口），不替换原本地模块。
+- 权威关系：每文本文件一个服务端 Y.Doc（y-websocket 标准 sync/awareness 协议 + Yjs 持久化到 ydocs/）；文件元数据、成员/角色、邀请、评论、版本全部版本快照、编译 job、审计在 db.json（原子写入）；二进制/PDF 内容寻址 blobs/。版本恢复/导入/补丁都写 Y.Doc，所有客户端经 Yjs 收敛；共享编译由服务端快照 + 发起者本地 TeX 编译后上传，job 绑定 snapshotVersionId/baseDocVersion，任何后续编辑令 PDF stale。
+- 权限：owner/editor/commenter/viewer；REST 每次 requireProject，WS 建立鉴权并逐条检查 Yjs 写入（viewer/commenter 更新被忽略）；成员移除立即关闭其项目/Yjs WS。
+- 本地服务新增 /api/collab/session（下发 collab API base + 当前账号 token）与 /api/collab/local-compile（信任桌面：临时目录真实 TeX 编译快照，-no-shell-escape）。服务器不执行 LaTeX（无 TeX），避免未隔离的公网编译；协作成员应为可信实验室成员。
+- 与既有 AI/可视化/智能表格的关系：各自仍以本地项目为权威，尚未接入协作 Y.Doc；提供版本守卫补丁 API（POST files/:fid/patch，baseTextHash + 区间校验，409 conflict 保留他人修改），作为后续接入基础。此缺口已在 COLLABORATION.md 明确列为未完成。
+- 数据：新增 /var/www/eastex-collab/data（部署后），不迁移 accounts.json / 本地 .eastex；原项目通过文本导入复制进协作项目。部署前备份 nginx/pm2/account；完整回滚见部署文档。**截至本次提交未部署生产、未覆盖安装版。**
